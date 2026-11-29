@@ -30,6 +30,16 @@ PROFILES = {
         "extra": ROOT / "recipes/config/athrill-pixhawk/ardupilot-dos.txt",
         "scenario": "examples/ardupilot-hakoniwa/fly_and_attack.py",
     },
+    "px4-gazebo": {
+        "recipe_id": "athrill-pixhawk-px4-gazebo-x500-viewer",
+        "recipe": ROOT / "recipes/examples/athrill-pixhawk-px4-gazebo-x500-viewer.yaml",
+        "firmware": "PX4_ELF",
+        "firmware_url": "https://github.com/hakoniwalab/athrill-target-stm32/releases/download/v0.5.0/px4_fmu-v5_default.elf",
+        "firmware_sha256": "f8a78a13f3a545305cce45eeef677e4d436325ee6a6065b1753c387283f3d05e",
+        "extra": ROOT / "recipes/config/athrill-pixhawk/px4-gazebo-viewer.txt",
+        # flown by a person from QGroundControl: no scripted scenario
+        "gazebo": True,
+    },
 }
 
 
@@ -148,6 +158,57 @@ def fetch(profile: dict) -> int:
     return 0
 
 
+def must(rc: int, what: str) -> None:
+    if rc != 0:
+        raise RecipeError(f"{what} failed (exit {rc})")
+
+
+def build(profile: dict) -> int:
+    """athrill3 with Hakoniwa (JIT, tick skip) and the Gazebo sensor device, both against the
+    Foundation's Hakoniwa Core, in the Recipe workspace (only the profiles that need them)."""
+    if not profile.get("gazebo"):
+        raise RecipeError("This profile uses prebuilt artifacts; it has no build step")
+    variables = load_variables(profile)
+    foundation = variables["HAKO_FOUNDATION_INSTALL"]
+    target = Path(variables["ATHRILL_TARGET_ROOT"])
+    device = Path(variables["ATHRILL_DEVICE_ROOT"])
+    recipe_work = workspace(profile)
+    athrill_build = recipe_work / "build-athrill3"
+    device_build = recipe_work / "build-gz"
+    env = {key: value for key, value in os.environ.items() if key != "DYLD_LIBRARY_PATH"}
+    must(run([
+        "cmake", "-S", str(target), "-B", str(athrill_build), "-DCMAKE_BUILD_TYPE=Release",
+        "-DATHRILL_ENABLE_HAKONIWA=ON", "-DATHRILL_ENABLE_JIT=ON", "-DATHRILL_DEVICE_ENABLE_TICK_SKIP=ON",
+        f"-DCMAKE_PREFIX_PATH={foundation}",
+        f"-DATHRILL_SOURCE_DIR={variables['ATHRILL_ROOT']}",
+        f"-DATHRILL_ARM_COMMON_DIR={variables['ATHRILL_ARM_COMMON_ROOT']}",
+        f"-DATHRILL_SLJIT_DIR={variables['SLJIT_ROOT']}",
+        f"-DATHRILL_DEVICE_DIR={device}",
+    ], env=env), "athrill3 configure")
+    must(run(["cmake", "--build", str(athrill_build), "--target", "athrill3", "--parallel"], env=env),
+         "athrill3 build")
+    manifest = str(device / "board/gazebo/pixi.toml")
+    pixi_env = device / "board/gazebo/.pixi/envs/default"
+    must(run(["pixi", "install", "--manifest-path", manifest], env=env), "pixi install")
+    must(run([
+        "pixi", "run", "--manifest-path", manifest,
+        "cmake", "-S", str(device / "board/common"), "-B", str(device_build), "-DCMAKE_BUILD_TYPE=Release",
+        "-DATHRILL_ADDRESS_WIDTH=32", "-DHAKO_SENSOR_DEVICE_BUILD_GAZEBO=ON",
+        f"-DATHRILL_SOURCE_DIR={variables['ATHRILL_ROOT']}",
+        f"-DHAKO_PDU_REGISTRY_DIR={variables['HAKONIWA_PDU_REGISTRY_ROOT']}",
+        f"-DHAKONIWA_SENSOR_ADAPTER_DIR={variables['HAKONIWA_SENSOR_ADAPTER_ROOT']}",
+        f"-DHAKONIWA_SENSOR_ADAPTER_AIRSIM_DIR={variables['HAKONIWA_SENSOR_ADAPTER_AIRSIM_ROOT']}",
+        f"-DCMAKE_PREFIX_PATH={pixi_env};{foundation}",
+    ], env=env), "Gazebo sensor device configure")
+    must(run([
+        "pixi", "run", "--manifest-path", manifest,
+        "cmake", "--build", str(device_build), "--target", "hako_sensor_device_gz", "--parallel",
+    ], env=env), "Gazebo sensor device build")
+    print(f"[OK] {athrill_build / 'athrill3'}")
+    print(f"[OK] {device_build / 'libhako_sensor_device_gz.dylib'}")
+    return 0
+
+
 def prepare(profile: dict) -> int:
     variables = load_variables(profile)
     target = Path(variables["ATHRILL_TARGET_ROOT"])
@@ -177,6 +238,18 @@ def prepare(profile: dict) -> int:
             f"Firmware SHA-256 mismatch: {firmware}: {actual_sha256} != "
             f"{profile['firmware_sha256']}"
         )
+    if profile.get("gazebo"):
+        # the Gazebo link's run kit, inside its pixi environment (gz-sim, dtc)
+        env["PX4_GZ_MODELS"] = variables["PX4_GZ_MODELS"]
+        env["ATHRILL_TARGET_ROOT"] = str(target)
+        command = [
+            "pixi", "run", "--manifest-path", str(device / "board/gazebo/pixi.toml"),
+            str(device / "board/gazebo/examples/px4-x500/run.sh"),
+            str(firmware),
+            str(recipe_work / "build-athrill3/athrill3"),
+            str(recipe_work / "build-gz/libhako_sensor_device_gz.dylib"),
+        ]
+        return run(command, env=env)
     command = [
         str(target / profile["run"]),
         str(firmware),
@@ -214,7 +287,13 @@ def start(profile: dict) -> int:
     rc = run(command, env={**os.environ, **variables})
     if rc == 0:
         print(f"Viewer : {VIEWER_URL}")
-        print("Press Connect in the browser before running scenario.")
+        if profile.get("gazebo"):
+            print("Press Connect in the browser.")
+            print("QGroundControl: add a TCP link to 127.0.0.1:5760, connect, arm and take off.")
+            print(f"Follow : tail -f {workspace(profile) / 'logs/athrill.out'}")
+            print(f"Gazebo : the world log goes to {workspace(profile) / 'gz-log'}")
+        else:
+            print("Press Connect in the browser before running scenario.")
         print(f"Session: {session_file(profile)}")
     return rc
 
@@ -237,6 +316,8 @@ def control(profile: dict, command: str) -> int:
 
 
 def scenario(profile: dict, extra_args: list[str]) -> int:
+    if "scenario" not in profile:
+        raise RecipeError("This profile is flown from QGroundControl; it has no scripted scenario")
     if control(profile, "status") != 0:
         return 1
     variables = load_variables(profile)
@@ -259,7 +340,7 @@ def main() -> int:
     )
     parser.add_argument(
         "command",
-        choices=("fetch", "configure", "doctor", "prepare", "start", "status", "scenario", "stop", "url"),
+        choices=("fetch", "configure", "doctor", "build", "prepare", "start", "status", "scenario", "stop", "url"),
     )
     parser.add_argument("profile", choices=tuple(PROFILES))
     parser.add_argument("scenario_args", nargs=argparse.REMAINDER)
@@ -271,6 +352,8 @@ def main() -> int:
         return generic("configure", profile)
     if args.command == "doctor":
         return generic("doctor", profile)
+    if args.command == "build":
+        return build(profile)
     if args.command == "prepare":
         return prepare(profile)
     if args.command == "start":
