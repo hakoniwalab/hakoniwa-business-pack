@@ -204,8 +204,10 @@ def build(profile: dict) -> int:
         "pixi", "run", "--manifest-path", manifest,
         "cmake", "--build", str(device_build), "--target", "hako_sensor_device_gz", "--parallel",
     ], env=env), "Gazebo sensor device build")
-    print(f"[OK] {athrill_build / 'athrill3'}")
-    print(f"[OK] {device_build / 'libhako_sensor_device_gz.dylib'}")
+    for built in (athrill_build / "athrill3", Path(variables["HAKO_SENSOR_DEVICE_GZ"])):
+        if not built.is_file():
+            raise RecipeError(f"build did not produce {built}")
+        print(f"[OK] {built}")
     return 0
 
 
@@ -247,7 +249,7 @@ def prepare(profile: dict) -> int:
             str(device / "board/gazebo/examples/px4-x500/run.sh"),
             str(firmware),
             str(recipe_work / "build-athrill3/athrill3"),
-            str(recipe_work / "build-gz/libhako_sensor_device_gz.dylib"),
+            variables["HAKO_SENSOR_DEVICE_GZ"],
         ]
         return run(command, env=env)
     command = [

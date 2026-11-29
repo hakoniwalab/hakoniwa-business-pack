@@ -27,7 +27,7 @@
         "${ATHRILL_DEVICE_ROOT}/board/gazebo/examples/px4-x500/run.sh",
         "${PX4_ELF}",
         "${HAKO_RECIPE_WORKSPACE}/build-athrill3/athrill3",
-        "${HAKO_RECIPE_WORKSPACE}/build-gz/libhako_sensor_device_gz.dylib",
+        "${HAKO_SENSOR_DEVICE_GZ}",
         "${HAKO_RECIPE_REPOSITORY}/recipes/config/athrill-pixhawk/px4-gazebo-viewer.txt"
       ],
       "cwd": "${ATHRILL_DEVICE_ROOT}/board/gazebo",

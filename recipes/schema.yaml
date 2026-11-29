@@ -85,6 +85,7 @@ recipe_local_requirements:
           placeholders:
             - NATIVE_BIN_PREFIX
             - NATIVE_EXECUTABLE_SUFFIX
+            - NATIVE_SHARED_LIBRARY_SUFFIX
         kind:
           allowed:
             - file
@@ -100,7 +101,7 @@ recipe_runtime:
     - launcher
   environment:
     type: non_empty_mapping
-    values: strings expanded from RECIPE_REPOSITORY, RECIPE_WORKSPACE, FOUNDATION_ROOT, FOUNDATION_INSTALL, FOUNDATION_PYTHON, NATIVE_BIN_PREFIX, NATIVE_EXECUTABLE_SUFFIX, or DEPENDENCY:<id>
+    values: strings expanded from RECIPE_REPOSITORY, RECIPE_WORKSPACE, FOUNDATION_ROOT, FOUNDATION_INSTALL, FOUNDATION_PYTHON, NATIVE_BIN_PREFIX, NATIVE_EXECUTABLE_SUFFIX, NATIVE_SHARED_LIBRARY_SUFFIX, or DEPENDENCY:<id>
     secrets: forbidden
   launcher:
     required_fields:
