@@ -255,6 +255,7 @@ def native_platform_context() -> dict[str, str]:
     return {
         "NATIVE_BIN_PREFIX": prefix,
         "NATIVE_EXECUTABLE_SUFFIX": ".exe" if sys.platform == "win32" else "",
+        "NATIVE_SHARED_LIBRARY_SUFFIX": {"mac": ".dylib", "linux": ".so", "win": ".dll"}[prefix],
     }
 
 

@@ -468,6 +468,12 @@ class RecipeGuideTest(unittest.TestCase):
             variables, _ = guide.resolve_recipe_environment(Path("demo.yaml"), data)
         self.assertEqual(variables["DEMO_BIN"], "/recipe/bin/linux-demo")
 
+    def test_native_shared_library_suffix_per_platform(self) -> None:
+        for platform, suffix in (("darwin", ".dylib"), ("linux", ".so"), ("win32", ".dll")):
+            with mock.patch.object(guide.sys, "platform", platform):
+                context = guide.native_platform_context()
+            self.assertEqual(context["NATIVE_SHARED_LIBRARY_SUFFIX"], suffix, platform)
+
     def test_recipe_plan_clones_only_missing_default_git_dependency(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             repository = Path(temporary) / "recipe-repository"
