@@ -1,0 +1,457 @@
+id: athrill-pixhawk-px4-gazebo-x500-viewer
+title: Athrill Pixhawk 4 PX4 with the Gazebo x500, flown from QGroundControl, seen in a browser
+recipe_version: 0.1
+goal:
+  user_request: Fly the stock PX4 firmware on an emulated Pixhawk 4 with Gazebo physics from QGroundControl, and watch the x500 in 3D in a browser.
+  description: >
+    The unmodified PX4 v1.17.0 px4_fmu-v5 firmware runs on Athrill's emulated
+    Pixhawk 4 (light board, BMI055 only). Its physics is PX4's Gazebo x500 in
+    gz-sim 10, inside the Athrill process and stepped by Athrill's virtual time.
+    Athrill is the Hakoniwa asset and conductor; the sensor device publishes the
+    vehicle's pose as a visual-state PDU, the WebBridge streams it, and
+    hakoniwa-threejs-drone draws the x500. QGroundControl connects to PX4's
+    MAVLink over TCP and flies it. The Gazebo link writes a text line of the
+    vehicle's state to the Athrill log (tail -f) and Gazebo's own world log.
+feasibility:
+  status: feasible
+  confidence: high
+  rationale:
+    - The Gazebo link (athrill-device feat/gazebo-link) flew stock PX4 v1.17.0 px4_fmu-v5 to a 2.5 m hover with the release athrill3 v0.5.0 in a document test.
+    - The visual-state publication is the same sensor-device code as the in-process motor-status build used by the existing Athrill Pixhawk viewer Recipe.
+    - The viewer path (visual-state PDU, WebBridge, Three.js x500) is the one of athrill-pixhawk-ardupilot-dos-viewer.
+validation:
+  status: partially_verified
+  summary: The Gazebo flight and the document test passed without Hakoniwa; the managed Recipe run with the browser and QGroundControl still needs one recorded end-to-end run.
+  steps:
+    - id: gazebo_link_document_test
+      status: verified
+      evidence:
+        - repository: hakoniwalab/athrill-device
+          path: board/gazebo/README.md
+          revision: e0ca13f
+    - id: managed_recipe_e2e
+      status: not_tested
+      evidence: []
+constraints:
+  - macos-arm64-current-reference
+  - pixhawk4-fmuv5-light-board
+  - px4-v1.17.0-stock-firmware
+  - gz-sim-10-in-process
+  - local-browser
+  - qgroundcontrol-supplied-by-user
+  - functional-emulation-not-hardware-proof
+target_environment:
+  required_for: executable-demo
+  status: specified
+  os: macOS
+  os_version: 14 or newer
+  architecture: arm64
+  execution_mode: native
+  runtimes:
+    - name: Python
+      required: true
+      version: "3.12"
+      path: work/foundation/install/python
+    - name: pixi
+      required: true
+      version: current
+      path: host PATH (the Gazebo libraries of athrill-device board/gazebo)
+    - name: Browser
+      required: true
+      version: current
+      path: host
+    - name: QGroundControl
+      required: true
+      version: current
+      path: host
+  hakoniwa:
+    install_prefix: work/foundation/install
+    components_built: [hakoniwa-core-pro, hakoniwa-pdu-python, hakoniwa-pdu-bridge-core]
+execution_environment:
+  required_for: executable-demo
+  status: specified
+  workspace:
+    mode: managed
+  os: macOS
+  architecture: arm64
+  execution_mode: native
+  gui:
+    required: true
+    status: local-browser-and-qgroundcontrol
+  shared_memory:
+    required: true
+    access: requires-unsandboxed-command
+  python:
+    environment: foundation-venv
+    path: work/foundation/install/python
+    version: "3.12"
+    hakopy_available: required
+  hakoniwa:
+    install_prefix: work/foundation/install
+    hako_cmd_access: requires-unsandboxed-command
+  notes:
+    - Ports 5760 (MAVLink), 8000 (viewer) and 8765 (WebBridge) must be available.
+    - Firmware state, logs and Gazebo's world log are owned by work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer.
+foundation_contract:
+  mode: required
+  reason: Foundation owns Hakoniwa Core (linked by athrill3 and the sensor device), the Python Launcher, the PDU bridge, shared memory and component receipts.
+foundation_requirements:
+  hakoniwa-core-pro:
+    capabilities:
+      shared_memory: true
+      hako_cmd: true
+      python_binding: true
+  hakoniwa-pdu-python:
+    capabilities:
+      hako_launcher: true
+      shm_backend: true
+  hakoniwa-pdu-bridge-core:
+    capabilities:
+      hakoniwa_app: true
+      web_bridge: true
+recipe_local_requirements_schema_version: 1
+recipe_local_requirements:
+  athrill-target-stm32:
+    root:
+      default_path: ../athrill-target-stm32
+      override_env: ATHRILL_TARGET_STM32_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-target-stm32.git
+      revision: 4b43cb4face12713feddb822800a2e08b4a6b103
+    required_artifacts:
+      - path: CMakeLists.txt
+        kind: file
+      - path: examples/px4-sih/make-sd-image.sh
+        kind: executable
+      - path: examples/px4-hakoniwa/put-sd-file.py
+        kind: file
+  athrill-device-gazebo:
+    root:
+      default_path: ../athrill-device-gazebo
+      override_env: ATHRILL_DEVICE_GAZEBO_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-device.git
+      revision: e0ca13f
+    required_artifacts:
+      - path: board/gazebo/examples/px4-x500/run.sh
+        kind: executable
+      - path: board/gazebo/pixi.toml
+        kind: file
+      - path: board/common/CMakeLists.txt
+        kind: file
+  athrill:
+    root:
+      default_path: ../athrill
+      override_env: ATHRILL_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/athrill.git
+      revision: c78bab17e9515df93c1f75f5e3ba4769f658f1dd
+    required_artifacts:
+      - path: cmake/AthrillCore.cmake
+        kind: file
+  athrill-arm-common:
+    root:
+      default_path: ../athrill-arm-common
+      override_env: ATHRILL_ARM_COMMON_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-arm-common.git
+      revision: fbfc3c9062afe6fcc51efa83b545dd11a6eb3e1d
+    required_artifacts:
+      - path: CMakeLists.txt
+        kind: file
+  sljit:
+    root:
+      default_path: ../sljit
+      override_env: SLJIT_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/zherczeg/sljit.git
+      revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
+    required_artifacts:
+      - path: sljit_src/sljitLir.c
+        kind: file
+  hakoniwa-pdu-registry:
+    root:
+      default_path: ../hakoniwa-pdu-registry
+      override_env: HAKONIWA_PDU_REGISTRY_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-pdu-registry.git
+      revision: 428115be5f88d216885d689d086926e7fbe1ec96
+    required_artifacts:
+      - path: pdu/types
+        kind: directory
+  hakoniwa-sensor-adapter:
+    root:
+      default_path: ../hakoniwa-sensor-adapter
+      override_env: HAKONIWA_SENSOR_ADAPTER_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-sensor-adapter.git
+      revision: adbbf8154e055df1daf90f1472ab23c3d8531009
+    required_artifacts:
+      - path: src/host/sensor_host.cpp
+        kind: file
+  hakoniwa-sensor-adapter-airsim:
+    root:
+      default_path: ../hakoniwa-sensor-adapter-airsim
+      override_env: HAKONIWA_SENSOR_ADAPTER_AIRSIM_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-sensor-adapter-airsim.git
+      revision: b6c86c1053a8a3a2f44c849e25ab67ddef538315
+    required_artifacts:
+      - path: src/airsim_implementation.cpp
+        kind: file
+  px4-gazebo-models:
+    root:
+      default_path: ../PX4-gazebo-models
+      override_env: PX4_GAZEBO_MODELS_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/PX4/PX4-gazebo-models.git
+      revision: b6127f4ec20de867e215fb5f78ae88b80f371909
+    required_artifacts:
+      - path: models/x500/model.sdf
+        kind: file
+  hakoniwa-urban-mobility:
+    root:
+      default_path: ../hakoniwa-urban-mobility
+      override_env: HAKONIWA_URBAN_MOBILITY_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-urban-mobility.git
+      revision: 5208eac17c93a5255933c5fdd788b0187c873c30
+    required_artifacts:
+      - path: apps/realtime/realtime_pacer.py
+        kind: file
+      - path: config/realtime/pacer-asset.json
+        kind: file
+  hakoniwa-pdu-bridge-core:
+    root:
+      default_path: ../hakoniwa-pdu-bridge-core
+      override_env: HAKONIWA_PDU_BRIDGE_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-pdu-bridge-core.git
+      revision: e07190258c1790b37c3b3974fef1930340d8fce0
+    required_artifacts:
+      - path: config/web_bridge_disturb
+        kind: directory
+  hakoniwa-threejs-drone:
+    root:
+      default_path: ../hakoniwa-threejs-drone
+      override_env: HAKONIWA_THREEJS_DRONE_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-threejs-drone.git
+      revision: 562b7197c4a3f43d59fd2d56d529fed8062412ba
+    required_artifacts:
+      - path: tools/hako.py
+        kind: file
+      - path: config/viewer-config-disturb-x500.json
+        kind: file
+recipe_runtime_schema_version: 1
+recipe_runtime:
+  environment:
+    HAKO_FOUNDATION_INSTALL: ${FOUNDATION_INSTALL}
+    HAKO_FOUNDATION_PYTHON: ${FOUNDATION_PYTHON}
+    HAKO_RECIPE_REPOSITORY: ${RECIPE_REPOSITORY}
+    HAKO_RECIPE_WORKSPACE: ${RECIPE_WORKSPACE}
+    ATHRILL_TARGET_ROOT: ${DEPENDENCY:athrill-target-stm32}
+    ATHRILL_DEVICE_ROOT: ${DEPENDENCY:athrill-device-gazebo}
+    PX4_GZ_MODELS: ${DEPENDENCY:px4-gazebo-models}/models
+    ATHRILL_ROOT: ${DEPENDENCY:athrill}
+    ATHRILL_ARM_COMMON_ROOT: ${DEPENDENCY:athrill-arm-common}
+    SLJIT_ROOT: ${DEPENDENCY:sljit}
+    HAKONIWA_PDU_REGISTRY_ROOT: ${DEPENDENCY:hakoniwa-pdu-registry}
+    HAKONIWA_SENSOR_ADAPTER_ROOT: ${DEPENDENCY:hakoniwa-sensor-adapter}
+    HAKONIWA_SENSOR_ADAPTER_AIRSIM_ROOT: ${DEPENDENCY:hakoniwa-sensor-adapter-airsim}
+    HAKO_BRIDGE_ROOT: ${DEPENDENCY:hakoniwa-pdu-bridge-core}
+    HAKO_URBAN_ROOT: ${DEPENDENCY:hakoniwa-urban-mobility}
+    HAKO_THREEJS_ROOT: ${DEPENDENCY:hakoniwa-threejs-drone}
+    PX4_ELF: ${RECIPE_REPOSITORY}/work/inputs/px4-v1.17.0/px4_fmu-v5_default.elf
+  launcher:
+    template: recipes/launcher/athrill-pixhawk-px4-gazebo-x500-viewer.json
+    output: config/launcher.json
+    mode: immediate
+agency_boundary:
+  agent_actions:
+    - id: build_runtime
+      description: Build athrill3 and the Gazebo sensor device against the Foundation's Hakoniwa Core in the Recipe workspace.
+      autonomous: true
+      preconditions: [user_requested_execution]
+    - id: fetch_firmware
+      description: Download the stock PX4 v1.17.0 px4_fmu-v5 ELF of the athrill-target-stm32 v0.5.0 release and check its SHA-256.
+      autonomous: true
+      preconditions: [user_requested_execution]
+    - id: prepare_firmware_state
+      description: Create Recipe-owned F-RAM and SD-card state with the PX4 parameters of the Gazebo x500.
+      autonomous: true
+      preconditions: [user_requested_execution]
+    - id: start_and_stop_managed_runtime
+      description: Start or terminate only the Recipe-owned background Launcher session.
+      autonomous: true
+      preconditions: [user_requested_execution]
+  human_decisions: []
+  human_actions:
+    - id: connect_browser
+      description: Open the local viewer and press Connect to see the x500.
+      confirmation_required: true
+      required_before: [visual_observation]
+    - id: fly_from_qgroundcontrol
+      description: Add a TCP link to 127.0.0.1:5760 in QGroundControl, arm and take off.
+      confirmation_required: true
+      required_before: [flight]
+  required_permissions: [local-process-execution, shared-memory-runtime, local-network-ports]
+components:
+  - id: athrill
+    roles: [simulation_core, time_sync]
+  - id: athrill-target-stm32
+    roles: [simulation_core, integration_boundary]
+  - id: hakoniwalab-athrill-device
+    roles: [data_model, integration_boundary, physics_runtime]
+  - id: hakoniwa-core-pro
+    roles: [simulation_core, time_sync]
+  - id: hakoniwa-pdu-python
+    roles: [control_plane]
+  - id: hakoniwa-pdu-bridge-core
+    roles: [bridge]
+  - id: hakoniwa-threejs-drone
+    roles: [visualizer]
+connections:
+  - from: athrill-target-stm32
+    to: hakoniwalab-athrill-device
+    interface: Devicetree device callback ABI
+    contract:
+      status: verified
+      requires: [light Pixhawk 4 Devicetree made by run.sh from the committed pixhawk4-hakoniwa.dtb]
+      validation_notes: [The flight ran with athrill-target-stm32 main and with the v0.5.0 release athrill3.]
+  - from: hakoniwalab-athrill-device
+    to: gz-sim
+    interface: in-process gz::sim::Server, RunOnce per 500 us physics step, Actuators component in, ECM state out
+    contract:
+      status: verified
+      requires: [pixi environment of board/gazebo (gz-sim 10.5.0), PX4-gazebo-models x500]
+      validation_notes: [Take-off to 2.5 m and hover passed in the athrill-device document test.]
+  - from: hakoniwa-pdu-bridge-core
+    to: hakoniwa-threejs-drone
+    interface: WebSocket visual-state stream
+    contract:
+      status: partially_verified
+      requires: [disturb visual-state PDU and the x500 viewer config]
+      validation_notes: [Same path as athrill-pixhawk-ardupilot-dos-viewer; the Gazebo run's browser view is pending.]
+data_flow:
+  - PX4 drivers -> emulated Pixhawk 4 chips -> sensor host -> in-process Gazebo x500 -> visual-state PDU -> WebBridge -> Three.js
+  - real-time pacer asset -> Conductor time guard -> Athrill virtual time follows the wall clock
+  - QGroundControl -> MAVLink TCP 5760 -> PX4 TELEM1
+time_model:
+  mode: athrill-owned-hakoniwa-lockstep
+  notes:
+    - Athrill is the Hakoniwa conductor owner (1 ms step, 20 ms max delay) and runs without its own wall-clock sleeps.
+    - The real-time pacer of hakoniwa-urban-mobility (a 10 ms Hakoniwa asset whose time follows the wall clock) bounds the run to real time for QGroundControl and the viewer.
+    - Firmware, emulated devices, Gazebo physics and the visual publication advance from Athrill virtual time.
+artifact_sets: {}
+artifacts:
+  - id: launcher_session
+    kind: runtime-state
+    path: work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer/runtime/launcher-session.json
+    platforms: [macos-arm64]
+  - id: firmware_state
+    kind: directory
+    path: work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer/state
+    platforms: [macos-arm64]
+  - id: athrill3_build
+    kind: directory
+    path: work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer/build-athrill3
+    platforms: [macos-arm64]
+  - id: gazebo_sensor_device_build
+    kind: directory
+    path: work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer/build-gz
+    platforms: [macos-arm64]
+  - id: gazebo_world_log
+    kind: directory
+    path: work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer/gz-log
+    platforms: [macos-arm64]
+missing_pieces:
+  - Record one complete configure, prepare, start, browser connect, QGroundControl flight and stop run through the operator.
+  - Merge athrill-device feat/gazebo-link and pin its main revision.
+  - Linux libraries and a Linux pixi environment before claiming a portable Recipe.
+demo:
+  steps:
+    - id: fetch
+      command: python tools/recipe/athrill_pixhawk.py fetch px4-gazebo
+      expected: The pinned stock PX4 px4_fmu-v5 ELF is in work/inputs/px4-v1.17.0.
+    - id: configure
+      command: python tools/recipe/athrill_pixhawk.py configure px4-gazebo
+      expected: Foundation and every pinned local artifact are satisfied and the Recipe launcher is materialized.
+    - id: build
+      command: python tools/recipe/athrill_pixhawk.py build px4-gazebo
+      expected: athrill3 (Hakoniwa, JIT, tick skip) and libhako_sensor_device_gz.dylib, both against the Foundation's Hakoniwa Core, in the Recipe workspace.
+    - id: prepare
+      command: python tools/recipe/athrill_pixhawk.py prepare px4-gazebo
+      expected: Recipe-owned fram.bin and sd.img hold the Gazebo x500 parameters, without joining Hakoniwa.
+    - id: start
+      command: python tools/recipe/athrill_pixhawk.py start px4-gazebo
+      expected: The background Launcher reaches RUNNING and prints the viewer URL, the QGroundControl link and the log to follow.
+    - id: stop
+      command: python tools/recipe/athrill_pixhawk.py stop px4-gazebo
+      expected: Launcher normal termination stops only its managed Athrill, bridge and viewer processes.
+  observability:
+    success_signals:
+      - Launcher control status is RUNNING after start and TERMINATED after stop.
+      - The viewer connects and draws the x500 on the ground, then in the air after the QGroundControl take-off.
+      - logs/athrill.out shows PX4's console and GZ lines of the vehicle's state (tail -f).
+    failure_signals:
+      - QGroundControl does not connect to 127.0.0.1:5760.
+      - logs/athrill.err reports a hako_sensor_device_gz error or a Hakoniwa failure.
+      - The Launcher reports runtime-integrity ABORT or a managed asset exit.
+  cleanup:
+    owner: hakoniwa-launcher
+    provider: hakoniwa-pdu-python
+    mode: background-session
+    target: work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer/runtime/launcher-session.json
+    normal:
+      interactive: python tools/recipe/athrill_pixhawk.py stop px4-gazebo
+      signal: Launcher control terminate request
+    expected_behavior:
+      - Launcher terminates only the assets recorded in its owned session.
+      - Recipe-owned F-RAM, SD-card, logs and Gazebo's world log remain for inspection.
+    verification_checks:
+      - python tools/recipe/athrill_pixhawk.py status px4-gazebo reports TERMINATED.
+      - No Recipe-managed process remains on ports 5760, 8000 or 8765.
+    cautions:
+      - Do not delete /var/lib/hakoniwa/mmap files or lock files with a broad glob.
+expected_result: >
+  QGroundControl arms and flies the stock PX4 firmware on the emulated Pixhawk 4,
+  the browser shows the Gazebo x500 doing so, logs/athrill.out follows the flight
+  line by line, and the owned Launcher session stops cleanly.
+source_catalogs:
+  - component_id: athrill
+  - component_id: athrill-target-stm32
+  - component_id: hakoniwalab-athrill-device
+  - component_id: hakoniwa-core-pro
+  - component_id: hakoniwa-pdu-python
+  - component_id: hakoniwa-pdu-bridge-core
+  - component_id: hakoniwa-threejs-drone
+source_artifacts:
+  - repository: hakoniwalab/athrill-device
+    path: board/gazebo
+    revision: e0ca13f
+    description: The Gazebo link, its run kit and the reproduction procedure.
