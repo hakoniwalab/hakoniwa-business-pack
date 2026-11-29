@@ -16,7 +16,7 @@ feasibility:
   status: feasible
   confidence: high
   rationale:
-    - The Gazebo link (athrill-device feat/gazebo-link) flew stock PX4 v1.17.0 px4_fmu-v5 to a 2.5 m hover with the release athrill3 v0.5.0 in a document test.
+    - The Gazebo link (athrill-device main, hakoniwalab/athrill-device#183) flew stock PX4 v1.17.0 px4_fmu-v5 to a 2.5 m hover with the release athrill3 v0.5.0 in a document test.
     - The visual-state publication is the same sensor-device code as the in-process motor-status build used by the existing Athrill Pixhawk viewer Recipe.
     - The viewer path (visual-state PDU, WebBridge, Three.js x500) is the one of athrill-pixhawk-ardupilot-dos-viewer.
 validation:
@@ -347,9 +347,9 @@ connections:
       status: verified
       requires: [light Pixhawk 4 Devicetree made by run.sh from the committed pixhawk4-hakoniwa.dtb]
       validation_notes: [The flight ran with athrill-target-stm32 main and with the v0.5.0 release athrill3.]
-  - from: hakoniwalab-athrill-device
-    to: gz-sim
-    interface: in-process gz::sim::Server, RunOnce per 500 us physics step, Actuators component in, ECM state out
+  - from: athrill
+    to: hakoniwalab-athrill-device
+    interface: device plugin loaded by Athrill; its Gazebo link runs gz::sim::Server in process, RunOnce per 500 us physics step, Actuators component in, ECM state out
     contract:
       status: verified
       requires: [pixi environment of board/gazebo (gz-sim 10.5.0), PX4-gazebo-models x500]
@@ -360,7 +360,7 @@ connections:
     contract:
       status: partially_verified
       requires: [disturb visual-state PDU and the x500 viewer config]
-      validation_notes: [Same path as athrill-pixhawk-ardupilot-dos-viewer; the Gazebo run's browser view is pending.]
+      validation_notes: [Same path as athrill-pixhawk-ardupilot-dos-viewer; a QGroundControl flight was seen in the browser on 2026-11-29 (screen recording).]
 data_flow:
   - PX4 drivers -> emulated Pixhawk 4 chips -> sensor host -> in-process Gazebo x500 -> visual-state PDU -> WebBridge -> Three.js
   - real-time pacer asset -> Conductor time guard -> Athrill virtual time follows the wall clock
@@ -395,10 +395,8 @@ artifacts:
     path: work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer/gz-log
     platforms: [macos-arm64]
 missing_pieces:
-  - Record the browser's 3D view of a flight (a WebGL-capable browser).
   - Find where the rest of the time goes as a Hakoniwa asset (about 0.8 times real time against about 2 headless).
   - MAVLink on TELEM2 (a second client) gets the heartbeat but no home position.
-  - Merge athrill-device feat/gazebo-link and pin its main revision.
   - Linux libraries and a Linux pixi environment before claiming a portable Recipe.
 demo:
   steps:
