@@ -366,7 +366,7 @@ time_model:
   notes:
     - Athrill is the Hakoniwa conductor owner (conductor step dTc 10 ms, max_delay 100 ms) and runs without its own wall-clock sleeps; it synchronises each time it reaches the world time, so its asset step is dTc.
     - Every asset steps 10 ms (Athrill, the real-time pacer of hakoniwa-urban-mobility, the WebBridge), well inside max_delay, so they run side by side within the 100 ms window.
-    - The Hakoniwa steps are synchronisation granularity only: Gazebo runs inside the Athrill process at its own 500 us physics step on Athrill's virtual time, 20 steps per 10 ms, so the physics is the same with any dT.
+    - Each asset runs on its own time (Athrill on its virtual clock with Gazebo stepping 500 us inside it, the pacer on the wall clock, the bridge in 10 ms steps); the conductor only keeps them within max_delay, so the Hakoniwa steps set how often they meet, not the physics.
     - Firmware, emulated devices, Gazebo physics and the visual publication advance from Athrill virtual time.
 artifact_sets: {}
 artifacts:
