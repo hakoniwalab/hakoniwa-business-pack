@@ -28,7 +28,7 @@ validation:
       evidence:
         - repository: hakoniwalab/athrill-device
           path: board/gazebo/README.md
-          revision: b21c459
+          revision: b21c459e76abe4485d5097bcfb7fdf8bb8546d59
     - id: managed_recipe_e2e
       status: verified
       evidence:
@@ -141,7 +141,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-device.git
-      revision: b21c459
+      revision: b21c459e76abe4485d5097bcfb7fdf8bb8546d59
     required_artifacts:
       - path: board/gazebo/examples/px4-x500/run.sh
         kind: executable
@@ -460,5 +460,5 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/athrill-device
     path: board/gazebo
-    revision: b21c459
+    revision: b21c459e76abe4485d5097bcfb7fdf8bb8546d59
     description: The Gazebo link, its run kit and the reproduction procedure.
