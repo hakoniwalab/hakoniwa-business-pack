@@ -21,7 +21,7 @@ feasibility:
     - The viewer path (visual-state PDU, WebBridge, Three.js x500) is the one of athrill-pixhawk-ardupilot-dos-viewer.
 validation:
   status: partially_verified
-  summary: The Gazebo flight and the document test passed without Hakoniwa; the managed Recipe run with the browser and QGroundControl still needs one recorded end-to-end run.
+  summary: The Gazebo flight and the document test passed without Hakoniwa; the managed Recipe run (configure, build, prepare, start) flew from MAVLink and from QGroundControl at RTF 0.81-0.84 on macOS arm64; the browser's 3D view is not yet recorded.
   steps:
     - id: gazebo_link_document_test
       status: verified
@@ -30,6 +30,10 @@ validation:
           path: board/gazebo/README.md
           revision: e0ca13f
     - id: managed_recipe_e2e
+      status: verified
+      evidence:
+        - note: 2026-11-29 macOS arm64 (Apple M2 Pro), Launcher RUNNING with Athrill, pacer, WebBridge and viewer; take-off to 2.5 m and hover PASS (2.49-2.51 m, RTF 0.84) over TCP 5760, then a QGroundControl flight (pacer rtf 0.818).
+    - id: browser_3d_view
       status: not_tested
       evidence: []
 constraints:
@@ -391,7 +395,9 @@ artifacts:
     path: work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer/gz-log
     platforms: [macos-arm64]
 missing_pieces:
-  - Record one complete configure, prepare, start, browser connect, QGroundControl flight and stop run through the operator.
+  - Record the browser's 3D view of a flight (a WebGL-capable browser).
+  - Find where the rest of the time goes as a Hakoniwa asset (about 0.8 times real time against about 2 headless).
+  - MAVLink on TELEM2 (a second client) gets the heartbeat but no home position.
   - Merge athrill-device feat/gazebo-link and pin its main revision.
   - Linux libraries and a Linux pixi environment before claiming a portable Recipe.
 demo:
