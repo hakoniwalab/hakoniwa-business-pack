@@ -21,7 +21,7 @@ feasibility:
     - The viewer path (visual-state PDU, WebBridge, Three.js x500) is the one of athrill-pixhawk-ardupilot-dos-viewer.
 validation:
   status: partially_verified
-  summary: The Gazebo flight and the document test passed without Hakoniwa; the managed Recipe run (configure, build, prepare, start) flew from MAVLink and from QGroundControl at RTF 0.81-0.84 on macOS arm64; the browser's 3D view is not yet recorded.
+  summary: The Gazebo flight and the document test passed without Hakoniwa; the managed Recipe run (configure, build, prepare, start) flew from MAVLink and from QGroundControl on macOS arm64, seen in the browser's 3D view; with the WebBridge's real sleep off it runs at real time (RTF 1.00).
   steps:
     - id: gazebo_link_document_test
       status: verified
@@ -33,9 +33,11 @@ validation:
       status: verified
       evidence:
         - note: 2026-11-29 macOS arm64 (Apple M2 Pro), Launcher RUNNING with Athrill, pacer, WebBridge and viewer; take-off to 2.5 m and hover PASS (2.49-2.51 m, RTF 0.84) over TCP 5760, then a QGroundControl flight (pacer rtf 0.818).
+        - note: 2026-11-30 the same with the WebBridge's --disable-real-sleep; take-off to 2.5 m and hover PASS (2.47-2.49 m) at RTF 1.00 (pacer rtf 1.001, idle 100%).
     - id: browser_3d_view
-      status: not_tested
-      evidence: []
+      status: verified
+      evidence:
+        - note: 2026-11-29 screen recording of a QGroundControl flight (take-off, go-to legs, landing) with the x500 drawn by hakoniwa-threejs-drone in the browser.
 constraints:
   - macos-arm64-current-reference
   - pixhawk4-fmuv5-light-board
@@ -370,6 +372,7 @@ time_model:
   notes:
     - Athrill is the Hakoniwa conductor owner (conductor step dTc 10 ms, max_delay 100 ms) and runs without its own wall-clock sleeps; it synchronises each time it reaches the world time, so its asset step is dTc.
     - Every asset steps 10 ms (Athrill, the real-time pacer of hakoniwa-urban-mobility, the WebBridge), well inside max_delay, so they run side by side within the 100 ms window.
+    - Only the pacer sleeps on the wall clock. The WebBridge runs with --disable-real-sleep; its own 10 ms real sleep after every step held the whole run to about 0.8 times real time (measured 2026-11-30: 0.80-0.81 with it, 1.00 without it, 1.70-1.80 with neither it nor the pacer).
     - Each asset runs on its own time (Athrill on its virtual clock with Gazebo stepping 500 us inside it, the pacer on the wall clock, the bridge in 10 ms steps); the conductor only keeps them within max_delay, so the Hakoniwa steps set how often they meet, not the physics.
     - Firmware, emulated devices, Gazebo physics and the visual publication advance from Athrill virtual time.
 artifact_sets: {}
@@ -395,7 +398,6 @@ artifacts:
     path: work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer/gz-log
     platforms: [macos-arm64]
 missing_pieces:
-  - Find where the rest of the time goes as a Hakoniwa asset (about 0.8 times real time against about 2 headless).
   - MAVLink on TELEM2 (a second client) gets the heartbeat but no home position.
   - Linux libraries and a Linux pixi environment before claiming a portable Recipe.
 demo:

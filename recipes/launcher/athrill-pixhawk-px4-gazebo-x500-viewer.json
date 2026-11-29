@@ -78,7 +78,8 @@
         "web_bridge_disturb_node1",
         "--delta-time-step-usec",
         "10000",
-        "--enable-ondemand"
+        "--enable-ondemand",
+        "--disable-real-sleep"
       ],
       "cwd": "${HAKO_BRIDGE_ROOT}",
       "delay_sec": 2
