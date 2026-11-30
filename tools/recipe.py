@@ -1372,7 +1372,7 @@ def _mapping(value: object) -> dict:
 
 def _foundation_state(recipe_path: Path, data: dict) -> tuple[str, str]:
     requirements = data.get("foundation_requirements")
-    if not isinstance(requirements, dict) or not requirements:
+    if not isinstance(requirements, dict):
         return "Foundation not declared", "このRecipeはFoundation要求を宣言していません。"
     foundation = load_foundation_module()
     paths = foundation.resolve_workspace(root(), data["id"])

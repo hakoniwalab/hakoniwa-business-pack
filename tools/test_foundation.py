@@ -112,8 +112,12 @@ class FoundationWorkspaceTest(unittest.TestCase):
                 foundation,
                 "inspect_foundation",
                 return_value={"status": "SATISFIED"},
-            ):
+            ), mock.patch.object(
+                foundation, "component_commands"
+            ) as component_commands:
                 foundation.execute_build_plan(plan, paths)
+
+            component_commands.assert_not_called()
 
             pth = site_packages / "hakoniwa_workspace_bootstrap.pth"
             self.assertTrue(pth.is_file())
@@ -429,6 +433,12 @@ class FoundationInspectorTest(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def write_python_only_recipe(self) -> None:
+        self.recipe.write_text(
+            "id: test\nfoundation_requirements: {}\n",
+            encoding="utf-8",
+        )
+
     def write_receipt(
         self,
         component: str,
@@ -509,6 +519,27 @@ class FoundationInspectorTest(unittest.TestCase):
 
         self.assertEqual(result["status"], "SATISFIED")
         self.assertEqual(result["components"][0]["reasons"], [])
+
+    def test_python_only_inspection_checks_python_without_components(self) -> None:
+        self.write_python_only_recipe()
+
+        result = foundation.inspect_foundation(self.recipe, self.prefix)
+
+        self.assertEqual(result["status"], "SATISFIED")
+        self.assertEqual(result["components"], [])
+        self.assertEqual(result["runtime"]["python"]["status"], "SATISFIED")
+
+    def test_python_only_plan_has_no_component_actions(self) -> None:
+        self.write_python_only_recipe()
+
+        plan = foundation.create_build_plan(
+            self.recipe, self.prefix, self.build_catalog(), self.root
+        )
+
+        self.assertEqual(plan["status"], "SATISFIED")
+        self.assertEqual(plan["requirements"], {})
+        self.assertEqual(plan["dependency_order"], [])
+        self.assertEqual(plan["actions"], [])
 
     def test_windows_vcpkg_component_reports_missing_foundation_toolchain(self) -> None:
         self.write_recipe(

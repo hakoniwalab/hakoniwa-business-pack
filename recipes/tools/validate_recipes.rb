@@ -286,20 +286,26 @@ recipe_paths.each do |path|
       data["foundation_contract"],
       data["foundation_requirements"],
       data["execution_environment"],
+      data["runtime_dependencies"],
       label: label
     )
+  )
+  foundation_python_only = FoundationValidation.foundation_python_only_recipe?(
+    data["runtime_dependencies"]
   )
   errors.concat(
     FoundationValidation.validate_requirements(
       data["foundation_requirements"],
       label: label,
-      catalog_ids: catalog_ids
+      catalog_ids: catalog_ids,
+      allow_empty: foundation_python_only
     )
   )
   errors.concat(
     FoundationValidation.validate_workspace_contract(
       data["execution_environment"],
       data["foundation_requirements"],
+      data["runtime_dependencies"],
       label: label
     )
   )

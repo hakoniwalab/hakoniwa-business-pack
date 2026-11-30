@@ -835,6 +835,151 @@ class RecipeGuideTest(unittest.TestCase):
             foundation.inspect_foundation.call_args.args[0], generated.resolve()
         )
 
+    def test_python_only_recipe_plan_has_no_component_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            business_root = base / "hakoniwa-business-pack"
+            repository = base / "python-only-recipe"
+            (repository / ".git").mkdir(parents=True)
+            (repository / "recipes" / "requirements").mkdir(parents=True)
+            recipe_path = repository / "recipes" / "demo.yaml"
+            requirements = repository / "recipes" / "requirements" / "demo.txt"
+            requirements.write_text("example-package==1.0.0\n", encoding="utf-8")
+            paths = SimpleNamespace(
+                install_prefix=business_root / "work" / "foundation" / "install"
+            )
+            foundation_plan = {
+                "status": "SATISFIED",
+                "blocked": [],
+                "actions": [],
+            }
+            create_build_plan = mock.Mock(return_value=foundation_plan)
+            foundation = SimpleNamespace(
+                resolve_workspace=lambda _root, _recipe_id: paths,
+                load_build_catalog=lambda _path: {},
+                create_build_plan=create_build_plan,
+            )
+            data = {
+                "id": "demo",
+                "foundation_requirements": {},
+                "runtime_dependencies": {
+                    "python": {
+                        "interpreter": "work/foundation/install/python",
+                        "requirements": "recipes/requirements/demo.txt",
+                    }
+                },
+            }
+
+            with mock.patch.object(guide, "root", return_value=business_root):
+                with mock.patch.object(
+                    guide, "load_foundation_module", return_value=foundation
+                ):
+                    plan = guide.create_recipe_plan(recipe_path, data)
+
+        self.assertEqual(plan["foundation"], foundation_plan)
+        self.assertEqual(plan["sources"], [])
+        self.assertEqual(plan["python_requirements"], str(requirements.resolve()))
+        self.assertEqual(create_build_plan.call_args.args[0], recipe_path)
+
+    def test_python_only_recipe_doctor_inspects_foundation_python(self) -> None:
+        recipe_path = self.recipe_dir / "python-only.yaml"
+        paths = SimpleNamespace(install_prefix=Path("/foundation/install"))
+        inspection = {
+            "status": "SATISFIED",
+            "components": [],
+            "runtime": {"python": {"status": "SATISFIED"}},
+        }
+        foundation = SimpleNamespace(
+            resolve_workspace=mock.Mock(return_value=paths),
+            inspect_foundation=mock.Mock(return_value=inspection),
+            print_inspection=mock.Mock(),
+        )
+        data = {
+            "id": "python-only",
+            "foundation_requirements": {},
+            "runtime_dependencies": {
+                "python": {
+                    "interpreter": "work/foundation/install/python",
+                    "requirements": "recipes/requirements/python-only.txt",
+                }
+            },
+        }
+
+        with mock.patch.object(
+            guide, "load_foundation_module", return_value=foundation
+        ):
+            result = guide.doctor_recipe(recipe_path, data)
+
+        self.assertEqual(result, 0)
+        foundation.inspect_foundation.assert_called_once_with(
+            recipe_path, paths.install_prefix, validate_core_config=True
+        )
+
+    def test_python_only_recipe_configure_installs_requirements_without_components(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            business_root = base / "hakoniwa-business-pack"
+            repository = base / "python-only-recipe"
+            (repository / ".git").mkdir(parents=True)
+            (repository / "recipes" / "requirements").mkdir(parents=True)
+            recipe_path = repository / "recipes" / "demo.yaml"
+            requirements = repository / "recipes" / "requirements" / "demo.txt"
+            requirements.write_text("example-package==1.0.0\n", encoding="utf-8")
+            python = business_root / "work" / "foundation" / "install" / "python" / "bin" / "python"
+            paths = SimpleNamespace(
+                install_prefix=business_root / "work" / "foundation" / "install",
+                foundation_python=python.parent.parent,
+                recipe_root=business_root / "work" / "recipes" / "demo",
+            )
+            foundation_plan = {
+                "status": "SATISFIED",
+                "blocked": [],
+                "actions": [],
+            }
+            inspection = {
+                "status": "SATISFIED",
+                "components": [],
+                "runtime": {"python": {"status": "SATISFIED"}},
+            }
+            foundation = SimpleNamespace(
+                resolve_workspace=mock.Mock(return_value=paths),
+                load_build_catalog=mock.Mock(return_value={}),
+                create_build_plan=mock.Mock(return_value=foundation_plan),
+                execute_build_plan=mock.Mock(),
+                foundation_python_executable=mock.Mock(return_value=python),
+                inspect_foundation=mock.Mock(return_value=inspection),
+                print_inspection=mock.Mock(),
+            )
+            data = {
+                "id": "demo",
+                "foundation_requirements": {},
+                "runtime_dependencies": {
+                    "python": {
+                        "interpreter": "work/foundation/install/python",
+                        "requirements": "recipes/requirements/demo.txt",
+                    }
+                },
+            }
+            completed = mock.Mock(returncode=0)
+
+            with mock.patch.object(guide, "root", return_value=business_root):
+                with mock.patch.object(
+                    guide, "load_foundation_module", return_value=foundation
+                ):
+                    with mock.patch.object(
+                        guide.subprocess, "run", return_value=completed
+                    ) as run:
+                        result = guide.configure_recipe(recipe_path, data)
+
+        self.assertEqual(result, 0)
+        self.assertEqual(foundation.create_build_plan.call_count, 2)
+        foundation.execute_build_plan.assert_called_once_with(foundation_plan, paths)
+        run.assert_called_once_with(
+            [str(python), "-m", "pip", "install", "-r", str(requirements.resolve())],
+            cwd=repository.resolve(),
+            check=False,
+        )
+
     def test_automatic_source_rejects_target_outside_declared_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)

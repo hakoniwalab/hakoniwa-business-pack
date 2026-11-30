@@ -55,12 +55,23 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
         (
             index
             for index, line in enumerate(lines)
-            if line.strip() == "foundation_requirements:" and not line.startswith(" ")
+            if (
+                line.strip().startswith("foundation_requirements:")
+                and not line.startswith(" ")
+            )
         ),
         None,
     )
     if start is None:
         raise FoundationError(f"foundation_requirements not found: {path}")
+
+    inline_value = lines[start].strip().split(":", 1)[1].strip()
+    if inline_value == "{}":
+        return {}
+    if inline_value:
+        raise FoundationError(
+            f"foundation_requirements must be a mapping: {path}"
+        )
 
     result: dict[str, dict] = {}
     component: str | None = None
@@ -102,7 +113,9 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
         else:
             raise FoundationError(f"unsupported foundation requirement line: {raw}")
     if not result:
-        raise FoundationError(f"foundation_requirements is empty: {path}")
+        raise FoundationError(
+            f"foundation_requirements must use {{}} for an explicit empty mapping: {path}"
+        )
     return result
 
 
