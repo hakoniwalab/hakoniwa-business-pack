@@ -96,6 +96,8 @@ procedures. It is discovery metadata, not a Business Pack-owned launchable Demo.
 Use the external Nova5 Recipe for the full Foundation requirements and follow its
 setup, build, operation and shutdown sequence. Generic `configure` of the
 reference alone does not build the simulator or ROS workspace.
+Validate that external file with
+`ruby recipes/tools/validate_recipes.rb /path/to/recipe.yaml`.
 
 ### Per-step execution context
 
@@ -672,6 +674,21 @@ Every Recipe should make these sections explicit when applicable:
 - `expected_result`
 - `source_catalogs`
 - `source_artifacts`
+
+## Validate Recipe Files
+
+Validate every Recipe under `recipes/examples` with:
+
+```bash
+ruby recipes/tools/validate_recipes.rb
+```
+
+To validate one or more Recipes stored elsewhere while still using this Business
+Pack's Catalog, schema, and Foundation rules, pass their paths explicitly:
+
+```bash
+ruby recipes/tools/validate_recipes.rb /path/to/recipe.yaml [/path/to/another.yaml]
+```
 
 ## Layout
 
