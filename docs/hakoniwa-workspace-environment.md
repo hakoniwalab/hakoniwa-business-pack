@@ -213,6 +213,33 @@ foundation_requirements:
       required_capability: true
 ```
 
-Only after both declarations are valid should execution continue through
+When a managed Recipe needs Foundation Python but no Foundation component, keep
+the same boundary with an explicit empty component set:
+
+```yaml
+foundation_contract:
+  mode: required
+  reason: This Recipe uses Foundation Python for its Python-only workflow.
+
+execution_environment:
+  workspace:
+    mode: managed
+  hakoniwa:
+    install_prefix: work/foundation/install
+
+foundation_requirements: {}
+
+runtime_dependencies:
+  python:
+    interpreter: work/foundation/install/python
+    requirements: recipes/requirements/<recipe-id>.txt
+```
+
+This exception does not bypass Foundation: `doctor` checks its Python runtime and
+`configure` initializes or validates that runtime before installing the Recipe
+requirements. It schedules no component builds. Without both Python declarations,
+an empty `foundation_requirements` remains invalid.
+
+Only after the applicable declarations are valid should execution continue through
 `enter -> Foundation -> Recipe operations -> stop -> exit`. The authoritative
 generated state remains under the Business Pack `work/` directory.

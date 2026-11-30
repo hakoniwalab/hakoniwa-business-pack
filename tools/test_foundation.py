@@ -112,8 +112,12 @@ class FoundationWorkspaceTest(unittest.TestCase):
                 foundation,
                 "inspect_foundation",
                 return_value={"status": "SATISFIED"},
-            ):
+            ), mock.patch.object(
+                foundation, "component_commands"
+            ) as component_commands:
                 foundation.execute_build_plan(plan, paths)
+
+            component_commands.assert_not_called()
 
             pth = site_packages / "hakoniwa_workspace_bootstrap.pth"
             self.assertTrue(pth.is_file())
@@ -404,6 +408,7 @@ class FoundationInspectorTest(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
+        (self.root / ".git").mkdir()
         self.prefix = self.root / "install"
         self.recipe = self.root / "recipe.yaml"
         self.python_patcher = mock.patch.object(
@@ -426,6 +431,29 @@ class FoundationInspectorTest(unittest.TestCase):
     def write_recipe(self, body: str) -> None:
         self.recipe.write_text(
             "id: test\nfoundation_requirements:\n" + body,
+            encoding="utf-8",
+        )
+
+    def write_python_only_recipe(self, comment: str = "", mapping: str = "{}") -> None:
+        (self.root / "requirements.txt").write_text(
+            "example-package==1.0.0\n",
+            encoding="utf-8",
+        )
+        self.recipe.write_text(
+            "id: test\n"
+            "foundation_contract:\n"
+            "  mode: required\n"
+            "  reason: Uses Foundation Python.\n"
+            f"foundation_requirements: {mapping}{comment}\n"
+            "execution_environment:\n"
+            "  workspace:\n"
+            "    mode: managed\n"
+            "  hakoniwa:\n"
+            "    install_prefix: work/foundation/install\n"
+            "runtime_dependencies:\n"
+            "  python:\n"
+            "    interpreter: work/foundation/install/python\n"
+            "    requirements: requirements.txt\n",
             encoding="utf-8",
         )
 
@@ -509,6 +537,87 @@ class FoundationInspectorTest(unittest.TestCase):
 
         self.assertEqual(result["status"], "SATISFIED")
         self.assertEqual(result["components"][0]["reasons"], [])
+
+    def test_nonempty_recipe_doctor_json_does_not_start_ruby(self) -> None:
+        self.write_recipe(
+            "  component-a:\n"
+            "    capabilities:\n"
+            "      available: true\n"
+        )
+        output = io.StringIO()
+        with mock.patch.object(foundation, "warn_if_workspace_invalid"), \
+                mock.patch(
+                    "foundation_lib.inspection.subprocess.run",
+                    side_effect=FileNotFoundError("ruby is unavailable"),
+                ) as ruby, \
+                mock.patch("sys.stdout", output):
+            status = foundation.main([
+                "doctor",
+                "--recipe",
+                str(self.recipe),
+                "--install-dir",
+                str(self.prefix),
+                "--json",
+            ])
+
+        self.assertEqual(status, 1)
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["status"], "MISSING")
+        self.assertEqual(result["components"][0]["component"], "component-a")
+        ruby.assert_not_called()
+
+    def test_python_only_inspection_checks_python_without_components(self) -> None:
+        self.write_python_only_recipe()
+
+        result = foundation.inspect_foundation(self.recipe, self.prefix)
+
+        self.assertEqual(result["status"], "SATISFIED")
+        self.assertEqual(result["components"], [])
+        self.assertEqual(result["runtime"]["python"]["status"], "SATISFIED")
+
+    def test_incomplete_python_only_recipe_is_rejected_before_inspection(self) -> None:
+        self.recipe.write_text(
+            "id: test\nfoundation_requirements: {}\n",
+            encoding="utf-8",
+        )
+
+        with self.assertRaisesRegex(
+            foundation.FoundationError,
+            "invalid Foundation-Python-only Recipe",
+        ):
+            foundation.inspect_foundation(self.recipe, self.prefix)
+
+        self.assertFalse(self.prefix.exists())
+
+    def test_python_only_plan_has_no_component_actions(self) -> None:
+        self.write_python_only_recipe()
+
+        plan = foundation.create_build_plan(
+            self.recipe, self.prefix, self.build_catalog(), self.root
+        )
+
+        self.assertEqual(plan["status"], "SATISFIED")
+        self.assertEqual(plan["requirements"], {})
+        self.assertEqual(plan["dependency_order"], [])
+        self.assertEqual(plan["actions"], [])
+
+    def test_python_only_inline_empty_mapping_comment_is_loaded_as_yaml(self) -> None:
+        self.write_python_only_recipe(" # Python only")
+
+        result = foundation.inspect_foundation(self.recipe, self.prefix)
+
+        self.assertEqual(result["status"], "SATISFIED")
+        self.assertEqual(result["components"], [])
+
+    def test_python_only_spaced_and_multiline_empty_mappings_are_loaded_as_yaml(self) -> None:
+        for mapping in ("{ }", "{\n  }", "\n  {}", "\n  # Python only\n  {}"):
+            with self.subTest(mapping=mapping):
+                self.write_python_only_recipe(mapping=mapping)
+
+                result = foundation.inspect_foundation(self.recipe, self.prefix)
+
+                self.assertEqual(result["status"], "SATISFIED")
+                self.assertEqual(result["components"], [])
 
     def test_windows_vcpkg_component_reports_missing_foundation_toolchain(self) -> None:
         self.write_recipe(

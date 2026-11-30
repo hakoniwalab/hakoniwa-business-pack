@@ -223,5 +223,32 @@ foundation_requirements:
       required_capability: true
 ```
 
-この宣言が揃ってから、`enter -> Foundation -> Recipe operations -> stop -> exit`
+Foundation Component を使わず Foundation Python だけを使う管理 Recipe は、同じ境界を
+空の Component 集合として明示します。
+
+```yaml
+foundation_contract:
+  mode: required
+  reason: This Recipe uses Foundation Python for its Python-only workflow.
+
+execution_environment:
+  workspace:
+    mode: managed
+  hakoniwa:
+    install_prefix: work/foundation/install
+
+foundation_requirements: {}
+
+runtime_dependencies:
+  python:
+    interpreter: work/foundation/install/python
+    requirements: recipes/requirements/<recipe-id>.txt
+```
+
+これは Foundation の迂回ではありません。`doctor` は Foundation Python を確認し、
+`configure` はその runtime を初期化または検証してから Recipe 固有の requirements を
+導入します。Component の build は行いません。2 つの Python 宣言が揃わない空の
+`foundation_requirements` は引き続き不正です。
+
+該当する宣言が揃ってから、`enter -> Foundation -> Recipe operations -> stop -> exit`
 の順に進みます。生成物と実行状態の正は Business Pack の `work/` 配下です。

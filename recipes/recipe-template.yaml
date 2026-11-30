@@ -111,7 +111,9 @@ execution_environment:
   required_for: executable-demo
   status: unspecified
   # Use managed only when Foundation and Recipe operations own execution under work/.
-  # A managed Recipe must also declare non-empty foundation_requirements below.
+  # A managed Recipe must also declare foundation_requirements below. Use an
+  # explicit {} only for a Foundation-Python-only Recipe with the interpreter
+  # and requirements file declared under runtime_dependencies.python.
   workspace:
     mode: managed
   os: macOS | Linux | Windows | WSL2 | unknown
@@ -156,7 +158,8 @@ foundation_contract:
   reason: This Recipe executes Hakoniwa Core shared memory through the managed Workspace.
 
 # Optional only when foundation_contract.mode is not_required.
-# Add this section when the Recipe uses the reusable local Foundation.
+# Add this section when the Recipe uses the reusable local Foundation. An explicit
+# empty mapping is reserved for a Foundation-Python-only Recipe as described above.
 # Declare only component minimum versions, capabilities, or build limits that the Recipe actually needs.
 # Omit this section for Recipes that intentionally use a legacy/system-installed runtime.
 foundation_requirements:

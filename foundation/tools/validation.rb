@@ -22,6 +22,16 @@ module FoundationValidation
 
   module_function
 
+  def foundation_python_only_recipe?(runtime_dependencies)
+    return false unless runtime_dependencies.is_a?(Hash)
+
+    python = runtime_dependencies["python"]
+    python.is_a?(Hash) &&
+      python["interpreter"] == "work/foundation/install/python" &&
+      non_empty_string?(python["requirements"]) &&
+      !python["requirements"].strip.empty?
+  end
+
   def foundation_usage_signals(execution_environment)
     return [] unless execution_environment.is_a?(Hash)
 
@@ -35,10 +45,17 @@ module FoundationValidation
     signals
   end
 
-  def validate_foundation_contract(value, requirements, execution_environment, label:)
+  def validate_foundation_contract(
+    value,
+    requirements,
+    execution_environment,
+    runtime_dependencies = nil,
+    label:
+  )
+    uses_foundation_python = foundation_python_only_recipe?(runtime_dependencies)
     if value.nil?
       errors = []
-      if requirements.is_a?(Hash) && !requirements.empty?
+      if (requirements.is_a?(Hash) && !requirements.empty?) || uses_foundation_python
         errors << "#{label}: foundation_requirements must be classified by foundation_contract"
       end
       signals = foundation_usage_signals(execution_environment)
@@ -63,12 +80,21 @@ module FoundationValidation
 
     workspace_mode = execution_environment.is_a?(Hash) ? execution_environment.dig("workspace", "mode") : nil
     has_requirements = requirements.is_a?(Hash) && !requirements.empty?
+    python_only = requirements == {} && uses_foundation_python
     if mode == "required"
-      errors << "#{label}: required Foundation contract must define non-empty foundation_requirements" unless has_requirements
+      unless has_requirements || python_only
+        errors << "#{label}: required Foundation contract must define non-empty foundation_requirements, " \
+                  "or explicit empty foundation_requirements for a Foundation-Python-only Recipe"
+      end
       errors << "#{label}: required Foundation contract must use execution_environment.workspace.mode managed" unless workspace_mode == "managed"
       install_prefix = execution_environment.is_a?(Hash) ? execution_environment.dig("hakoniwa", "install_prefix") : nil
       unless install_prefix == "work/foundation/install"
         errors << "#{label}: required Foundation contract must use hakoniwa.install_prefix work/foundation/install"
+      end
+
+      signals = foundation_usage_signals(execution_environment)
+      if python_only && !signals.empty?
+        errors << "#{label}: Foundation-Python-only Recipe conflicts with Core runtime signals: #{signals.join(', ')}"
       end
 
       hakopy = execution_environment.is_a?(Hash) ? execution_environment.dig("python", "hakopy_available") : nil
@@ -91,6 +117,9 @@ module FoundationValidation
       end
     elsif mode == "not_required"
       errors << "#{label}: not_required Foundation contract must not define foundation_requirements" if has_requirements
+      if uses_foundation_python
+        errors << "#{label}: not_required Foundation contract must not use Foundation Python runtime dependencies"
+      end
       errors << "#{label}: not_required Foundation contract must not use a managed Workspace" if workspace_mode == "managed"
       signals = foundation_usage_signals(execution_environment)
       unless signals.empty?
@@ -100,9 +129,10 @@ module FoundationValidation
     errors
   end
 
-  def validate_requirements(value, label:, catalog_ids:)
+  def validate_requirements(value, label:, catalog_ids:, allow_empty: false)
     errors = []
     return errors if value.nil?
+    return errors if value == {} && allow_empty
 
     unless value.is_a?(Hash) && !value.empty?
       return ["#{label}: foundation_requirements must be a non-empty mapping"]
@@ -135,7 +165,12 @@ module FoundationValidation
     errors
   end
 
-  def validate_workspace_contract(execution_environment, requirements, label:)
+  def validate_workspace_contract(
+    execution_environment,
+    requirements,
+    runtime_dependencies = nil,
+    label:
+  )
     return [] if execution_environment.nil?
     return ["#{label}: execution_environment must be a mapping"] unless execution_environment.is_a?(Hash)
 
@@ -148,9 +183,14 @@ module FoundationValidation
       return ["#{label}: execution_environment.workspace.mode must be managed"]
     end
     return [] if requirements.is_a?(Hash) && !requirements.empty?
+    if requirements == {} && foundation_python_only_recipe?(runtime_dependencies)
+      return []
+    end
 
     [
       "#{label}: managed Workspace Recipe must define non-empty foundation_requirements; " \
+      "an explicit empty mapping is allowed only when runtime_dependencies.python " \
+      "declares the Foundation interpreter and a Recipe requirements file; " \
       "do not bypass this gate with component-local doctor/build/install commands"
     ]
   end

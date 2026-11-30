@@ -103,6 +103,113 @@ class FoundationValidationTest < Minitest::Test
     assert_empty errors
   end
 
+  def test_managed_workspace_accepts_explicit_python_only_foundation
+    runtime_dependencies = {
+      "python" => {
+        "interpreter" => "work/foundation/install/python",
+        "requirements" => "recipes/requirements/test.txt"
+      }
+    }
+    execution_environment = {
+      "workspace" => {"mode" => "managed"},
+      "hakoniwa" => {"install_prefix" => "work/foundation/install"}
+    }
+
+    assert FoundationValidation.foundation_python_only_recipe?(runtime_dependencies)
+    assert_empty FoundationValidation.validate_foundation_contract(
+      {"mode" => "required", "reason" => "Uses Foundation Python."},
+      {},
+      execution_environment,
+      runtime_dependencies,
+      label: "recipe.yaml"
+    )
+    assert_empty FoundationValidation.validate_requirements(
+      {},
+      label: "recipe.yaml",
+      catalog_ids: CATALOG_IDS,
+      allow_empty: true
+    )
+    assert_empty FoundationValidation.validate_workspace_contract(
+      execution_environment,
+      {},
+      runtime_dependencies,
+      label: "recipe.yaml"
+    )
+    missing_contract = FoundationValidation.validate_foundation_contract(
+      nil,
+      {},
+      execution_environment,
+      runtime_dependencies,
+      label: "recipe.yaml"
+    )
+    assert missing_contract.any? { |error| error.include?("classified by foundation_contract") }
+  end
+
+  def test_empty_foundation_requirements_reject_missing_python_only_declaration
+    execution_environment = {
+      "workspace" => {"mode" => "managed"},
+      "hakoniwa" => {"install_prefix" => "work/foundation/install"}
+    }
+    invalid_runtime_dependencies = [
+      nil,
+      {"python" => {"requirements" => "recipes/requirements/test.txt"}},
+      {"python" => {"interpreter" => "work/foundation/install/python"}},
+      {
+        "python" => {
+          "interpreter" => ".venv",
+          "requirements" => "recipes/requirements/test.txt"
+        }
+      }
+    ]
+
+    invalid_runtime_dependencies.each do |runtime_dependencies|
+      contract_errors = FoundationValidation.validate_foundation_contract(
+        {"mode" => "required", "reason" => "Uses Foundation Python."},
+        {},
+        execution_environment,
+        runtime_dependencies,
+        label: "recipe.yaml"
+      )
+      workspace_errors = FoundationValidation.validate_workspace_contract(
+        execution_environment,
+        {},
+        runtime_dependencies,
+        label: "recipe.yaml"
+      )
+
+      assert contract_errors.any? { |error| error.include?("Foundation-Python-only") }
+      assert workspace_errors.any? { |error| error.include?("explicit empty mapping") }
+    end
+  end
+
+  def test_python_only_foundation_rejects_core_runtime_signals
+    errors = FoundationValidation.validate_foundation_contract(
+      {"mode" => "required", "reason" => "Uses Foundation Python."},
+      {},
+      {
+        "workspace" => {"mode" => "managed"},
+        "shared_memory" => {"required" => true},
+        "python" => {"hakopy_available" => "required-for-runtime"},
+        "hakoniwa" => {
+          "install_prefix" => "work/foundation/install",
+          "hako_cmd_access" => "required"
+        }
+      },
+      {
+        "python" => {
+          "interpreter" => "work/foundation/install/python",
+          "requirements" => "recipes/requirements/test.txt"
+        }
+      },
+      label: "recipe.yaml"
+    )
+
+    assert errors.any? { |error| error.include?("Foundation-Python-only Recipe conflicts") }
+    assert errors.any? { |error| error.include?("shared_memory.required") }
+    assert errors.any? { |error| error.include?("python.hakopy_available") }
+    assert errors.any? { |error| error.include?("hakoniwa.hako_cmd_access") }
+  end
+
   def test_legacy_recipe_can_omit_workspace_and_foundation_requirements
     assert_empty FoundationValidation.validate_workspace_contract(
       {"required_for" => "executable-demo"}, nil, label: "recipe.yaml"
@@ -207,6 +314,23 @@ class FoundationValidationTest < Minitest::Test
       label: "recipe.yaml"
     )
     assert errors.any? { |error| error.include?("python.hakopy_available") }
+  end
+
+  def test_not_required_foundation_contract_rejects_foundation_python_dependency
+    errors = FoundationValidation.validate_foundation_contract(
+      {"mode" => "not_required", "reason" => "Uses another runtime."},
+      nil,
+      {},
+      {
+        "python" => {
+          "interpreter" => "work/foundation/install/python",
+          "requirements" => "recipes/requirements/test.txt"
+        }
+      },
+      label: "recipe.yaml"
+    )
+
+    assert errors.any? { |error| error.include?("must not use Foundation Python") }
   end
 
   def test_foundation_usage_signals_detect_runtime_dependencies

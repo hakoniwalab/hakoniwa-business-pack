@@ -356,6 +356,29 @@ The Recipe doctor should import the package through the exact Foundation
 interpreter. Do not use a successful install into system Python, Blender Python,
 pyenv, Homebrew, or another venv as readiness evidence.
 
+A managed Recipe that uses Foundation Python but no Foundation component may
+declare an explicit empty component set. This exception is valid only when both
+the Foundation interpreter and a Recipe-owned requirements file are declared:
+
+```yaml
+foundation_contract:
+  mode: required
+  reason: This Recipe uses Foundation Python for its Python-only workflow.
+
+foundation_requirements: {}
+
+runtime_dependencies:
+  python:
+    interpreter: work/foundation/install/python
+    requirements: recipes/requirements/<recipe-id>.txt
+```
+
+For this shape, `recipe.py doctor` verifies Foundation Python, `plan` contains no
+component build actions, and `configure` initializes or validates Foundation
+Python before installing the Recipe requirements. An omitted interpreter,
+requirements file, or explicit empty mapping is not a Python-only Foundation
+declaration.
+
 Because the Foundation venv is shared, do not silently change a pinned package
 when two Recipes require incompatible versions. Report the conflict and define a
 new environment/profile policy before changing the common Foundation contract.

@@ -25,6 +25,8 @@ from recipe_portal import (
     write_recipe_portal,
 )
 from workspace_guard import warn_if_workspace_invalid
+from foundation_lib.inspection import validate_foundation_execution_contract
+from foundation_lib.runtime import FoundationError
 
 
 class RecipeGuideError(RuntimeError):
@@ -956,6 +958,25 @@ def _foundation_requirements_input(
     data: dict,
     generated_path: Path | None = None,
 ) -> Path | None:
+    contract = data.get("foundation_contract")
+    if (
+        isinstance(contract, dict)
+        and contract.get("mode") == "required"
+        and not isinstance(data.get("foundation_requirements"), dict)
+    ):
+        raise RecipeGuideError(
+            "foundation_contract.mode is required but foundation_requirements is "
+            "missing; declare the components, or {} for a Foundation-Python-only Recipe"
+        )
+    if data.get("foundation_requirements") == {}:
+        try:
+            validate_foundation_execution_contract(
+                recipe_path,
+                data,
+                repository_root=recipe_repository_root(recipe_path),
+            )
+        except FoundationError as exc:
+            raise RecipeGuideError(str(exc)) from exc
     if generated_path is not None:
         return generated_path.expanduser().resolve()
     if isinstance(data.get("foundation_requirements"), dict):
@@ -1372,7 +1393,7 @@ def _mapping(value: object) -> dict:
 
 def _foundation_state(recipe_path: Path, data: dict) -> tuple[str, str]:
     requirements = data.get("foundation_requirements")
-    if not isinstance(requirements, dict) or not requirements:
+    if not isinstance(requirements, dict):
         return "Foundation not declared", "このRecipeはFoundation要求を宣言していません。"
     foundation = load_foundation_module()
     paths = foundation.resolve_workspace(root(), data["id"])
