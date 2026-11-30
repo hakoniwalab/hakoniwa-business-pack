@@ -632,6 +632,13 @@ def resolve_run_command_path(
     separators = ("/", "\\") if use_windows else ("/",)
     if not command or not any(separator in command for separator in separators):
         return command
+    if use_windows:
+        drive, rest = ntpath.splitdrive(command)
+        if not drive and rest[:1] in ("/", "\\"):
+            # "\bin\check.exe" is rooted on the caller's current drive; take the
+            # drive (or UNC share) of the requested cwd instead.
+            cwd_drive = ntpath.splitdrive(str(cwd))[0]
+            return ntpath.normpath(cwd_drive + rest)
     if path_module.isabs(command):
         return command
     return path_module.normpath(path_module.join(str(cwd), command))

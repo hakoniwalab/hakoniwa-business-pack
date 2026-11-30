@@ -704,6 +704,19 @@ class WindowsBareCommandTest(unittest.TestCase):
                     r"C:\component repo\bin\check.exe",
                 )
 
+    def test_drive_less_rooted_windows_executable_takes_the_cwd_drive(self):
+        cases = (
+            (r"D:\component", r"\bin\check.exe", r"D:\bin\check.exe"),
+            (r"D:\component", "/bin/check.exe", r"D:\bin\check.exe"),
+            (r"\\server\share\component", r"\bin\check.exe", r"\\server\share\bin\check.exe"),
+        )
+        for cwd, command, expected in cases:
+            with self.subTest(cwd=cwd, command=command):
+                self.assertEqual(
+                    workspace.resolve_run_command_path(command, cwd, windows=True),
+                    expected,
+                )
+
     def test_bare_and_absolute_windows_commands_are_unchanged(self):
         cwd = r"C:\component repo"
 
