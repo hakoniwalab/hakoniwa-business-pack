@@ -564,7 +564,8 @@ if (Test-Path Env:\\HAKONIWA_WORKSPACE_ACTIVE) {{ exit 18 }}
         self.assertEqual(run.call_args.args[0], ["python", "assets/check.py"])
         self.assertEqual(run.call_args.kwargs["cwd"], command_root.resolve())
 
-    def test_run_command_resolves_relative_executable_from_requested_cwd(self) -> None:
+    @unittest.skipIf(os.name == "nt", "POSIX command path handling is required")
+    def test_run_command_keeps_relative_executable_for_requested_cwd_on_posix(self) -> None:
         command_root = Path(self.temporary.name) / "component repo"
         command_root.mkdir()
         with mock.patch.object(workspace, "prepare"), \
@@ -581,9 +582,33 @@ if (Test-Path Env:\\HAKONIWA_WORKSPACE_ACTIVE) {{ exit 18 }}
         self.assertEqual(result, 0)
         self.assertEqual(
             run.call_args.args[0],
-            [str(command_root.resolve() / "bin/check"), "--version"],
+            ["./bin/check", "--version"],
         )
         self.assertEqual(run.call_args.kwargs["cwd"], command_root.resolve())
+
+    @unittest.skipIf(os.name == "nt", "POSIX executable path resolution is required")
+    def test_run_command_preserves_symlink_parent_resolution_on_posix(self) -> None:
+        command_root = Path(self.temporary.name) / "component"
+        release_tools = command_root / "release/tools"
+        release_tools.mkdir(parents=True)
+        (command_root / "current").symlink_to(Path("release/tools"), target_is_directory=True)
+        expected = command_root / "release/check"
+        expected.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        expected.chmod(0o755)
+        wrong = command_root / "check"
+        wrong.write_text("#!/bin/sh\nexit 19\n", encoding="utf-8")
+        wrong.chmod(0o755)
+
+        with mock.patch.object(workspace, "prepare"), \
+                mock.patch.object(workspace, "reconcile_runtime"), \
+                mock.patch.object(workspace, "build_environment", return_value=dict(os.environ)):
+            result = workspace.run_command(
+                self.paths,
+                ["--", "./current/../check"],
+                cwd=command_root,
+            )
+
+        self.assertEqual(result, 0)
 
     def test_run_command_rejects_missing_working_directory(self) -> None:
         missing = Path(self.temporary.name) / "missing component"

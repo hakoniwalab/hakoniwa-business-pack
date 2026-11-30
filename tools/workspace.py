@@ -649,7 +649,7 @@ def run_command(
     if not values:
         raise WorkspaceError("run requires a command after --")
     run_cwd = _resolve_run_cwd(paths, cwd)
-    if cwd is not None:
+    if cwd is not None and os.name == "nt":
         values[0] = resolve_run_command_path(values[0], run_cwd)
     prepare(paths)
     reconcile_runtime(paths)
