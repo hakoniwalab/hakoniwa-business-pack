@@ -42,6 +42,11 @@ observation:
     - >-
       Review finding: a revision mismatch is not fixed by re-entering the Workspace; the
       remediation for it is recipe.py plan, not workspace.py enter.
+    - >-
+      Second review: requiring module.__file__ under the venv rejects a valid hakopy
+      (install/share/hakoniwa/python) and namespace packages with __file__ None; the guard
+      passes another interpreter started with the right environment variables; the Windows
+      portable layout differs from what the standard guard expects.
 
 sources:
   repositories:
@@ -82,7 +87,11 @@ promotion_targets:
       mode: detect-and-suggest-remediation
       notes:
         - Only for entry points of Recipes with execution_environment.workspace.mode managed.
-        - Run tools/workspace_guard.py directly (exit 1 on mismatch, includes PYTHONPATH), check module.__file__ of the depended modules, compare pinned revisions and versions read from the Recipe.
+        - Run <HAKONIWA_WORKSPACE_ROOT>/tools/workspace_guard.py directly (exit 1 on mismatch, includes PYTHONPATH).
+        - In the verified process itself check sys.executable and sys.prefix; the guard reads environment variables, so another interpreter started by absolute path passes it.
+        - Check module origins like workspace.py doctor - __file__ and namespace search locations under Foundation-managed locations (hakopy lives in install/share/hakoniwa/python).
+        - Compare pinned revisions and versions read from the Recipe.
+        - Standard Workspace only; a Windows portable Workspace uses its own prepare-and-doctor check.
         - Remediation by kind - environment mismatch to workspace.py enter or run; revision or version mismatch to recipe.py plan.
 
 promotion_rationale:

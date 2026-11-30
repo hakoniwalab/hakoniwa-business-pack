@@ -154,12 +154,24 @@ Tracer conversion) is a valid path and must not be stopped.
 For a long-running entry point (conversion, verification, batch evaluation) that
 belongs to such a managed Recipe, check before any side effect:
 
-- run `python tools/workspace_guard.py` directly; it exits 1 on a Workspace
-  mismatch, including a set `PYTHONPATH`, which an `sys.prefix` check alone misses;
-- confirm where the modules the tool depends on are actually imported from
-  (`module.__file__` under the Foundation Python), not only their versions;
+- run the guard directly as `<HAKONIWA_WORKSPACE_ROOT>/tools/workspace_guard.py`
+  (a path from the Business Pack root works after `cd`); it exits 1 on a
+  Workspace mismatch, including a set `PYTHONPATH`;
+- in the verified process itself, check `sys.executable` and `sys.prefix` against
+  the Foundation Python; the guard inspects the environment variables, so another
+  interpreter started by absolute path with the right variables still passes it;
+- confirm where the depended modules are imported from, the way
+  `tools/workspace.py doctor` does: every origin (`__file__`, and
+  `__spec__.submodule_search_locations` for namespace packages whose `__file__`
+  is `None`) must be under a location the Foundation manages, not only under the
+  venv; `hakopy` is installed in `install/share/hakoniwa/python`;
 - compare the tool revisions and package versions pinned by the Recipe; read the
   pins from the Recipe instead of duplicating them in code.
+
+This is for the standard Workspace. A Windows portable Workspace puts
+`install/python` itself first on `PATH`, which the standard guard does not expect;
+there, use the portable runtime's own prepare-and-doctor check instead of
+requiring the standard guard to pass.
 
 Report each mismatch with its expected and actual value and the next step for its
 kind: re-enter with `tools/workspace.py enter` or `run` for an environment

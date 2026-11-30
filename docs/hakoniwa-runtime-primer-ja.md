@@ -120,12 +120,22 @@ interpreterで直接起動した道具は見えません。これが問題にな
 そのような管理Recipeに属する、長く動く入口（変換、検証、一括評価）は、副作用を
 始める前に次を確かめます。
 
-- `python tools/workspace_guard.py`を直接実行する。Workspaceの不一致では終了コード1を
-  返し、`sys.prefix`の確認だけでは見逃す`PYTHONPATH`の設定も検出する。
-- 道具が依存するmoduleの版だけでなく、実際の読み込み元（`module.__file__`がFoundation
-  Pythonの下）を確かめる。
+- 見張りを`<HAKONIWA_WORKSPACE_ROOT>/tools/workspace_guard.py`として直接実行する
+  （Business Packのルートからのパスなら`cd`のあとでも動く）。Workspaceの不一致では
+  終了コード1を返し、`PYTHONPATH`の設定も検出する。
+- 検証するプロセス自身の中で、`sys.executable`と`sys.prefix`がFoundation Pythonの
+  ものかを確かめる。見張りは環境変数を調べるので、正しい変数を引き継いだまま別の
+  Pythonを絶対パスで起動すると通ってしまう。
+- 依存するmoduleの読み込み元を、`tools/workspace.py doctor`と同じ方法で確かめる。
+  すべての読み込み元（`__file__`と、`__file__`が`None`になる名前空間packageでは
+  `__spec__.submodule_search_locations`）が、venvの下に限らずFoundationが管理する
+  配置先の下にあること。`hakopy`の正規の配置は`install/share/hakoniwa/python`。
 - Recipeが固定した道具のrevisionとpackageの版を比べる。固定値はコードに二重に書かず
   Recipeから読む。
+
+これは通常のWorkspaceの手順です。WindowsのPortable版は`install/python`そのものを
+`PATH`の先頭に置き、通常の見張りの期待と異なります。Portable版では、通常の見張りの
+成功を必須にせず、Portable版に同梱の準備と検査（prepare-and-doctor）を使います。
 
 不一致は期待値と実際の値を出し、種類ごとに次の一歩を案内します。環境の不一致には
 `tools/workspace.py enter`または`run`で入り直すこと、revisionや版の不一致には
