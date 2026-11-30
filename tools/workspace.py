@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import ntpath
 import os
 import platform
+import posixpath
 import shlex
 import shutil
 import subprocess
@@ -607,12 +609,55 @@ def resolve_bare_command(name: str, search_path: str, pathext: str | None = None
     return None
 
 
-def run_command(paths: WorkspacePaths, command: Sequence[str]) -> int:
+def _resolve_run_cwd(paths: WorkspacePaths, cwd: Path | None) -> Path:
+    if cwd is None:
+        return paths.business_pack_root
+    candidate = cwd.expanduser().resolve()
+    if not candidate.exists():
+        raise WorkspaceError(f"run working directory does not exist: {candidate}")
+    if not candidate.is_dir():
+        raise WorkspaceError(f"run working directory is not a directory: {candidate}")
+    return candidate
+
+
+def resolve_run_command_path(
+    command: str,
+    cwd: Path | str,
+    *,
+    windows: bool | None = None,
+) -> str:
+    """Resolve an explicit relative executable path from the requested run cwd."""
+    use_windows = os.name == "nt" if windows is None else windows
+    path_module = ntpath if use_windows else posixpath
+    separators = ("/", "\\") if use_windows else ("/",)
+    if not command or not any(separator in command for separator in separators):
+        return command
+    if use_windows:
+        drive, rest = ntpath.splitdrive(command)
+        if not drive and rest[:1] in ("/", "\\"):
+            # "\bin\check.exe" is rooted on the caller's current drive; take the
+            # drive (or UNC share) of the requested cwd instead.
+            cwd_drive = ntpath.splitdrive(str(cwd))[0]
+            return ntpath.normpath(cwd_drive + rest)
+    if path_module.isabs(command):
+        return command
+    return path_module.normpath(path_module.join(str(cwd), command))
+
+
+def run_command(
+    paths: WorkspacePaths,
+    command: Sequence[str],
+    *,
+    cwd: Path | None = None,
+) -> int:
     values = list(command)
     if values and values[0] == "--":
         values = values[1:]
     if not values:
         raise WorkspaceError("run requires a command after --")
+    run_cwd = _resolve_run_cwd(paths, cwd)
+    if cwd is not None and os.name == "nt":
+        values[0] = resolve_run_command_path(values[0], run_cwd)
     prepare(paths)
     reconcile_runtime(paths)
     env = build_environment(paths)
@@ -625,7 +670,7 @@ def run_command(paths: WorkspacePaths, command: Sequence[str]) -> int:
             values[0] = resolved
     return subprocess.run(
         values,
-        cwd=paths.business_pack_root,
+        cwd=run_cwd,
         env=env,
         check=False,
     ).returncode
@@ -672,6 +717,11 @@ def create_parser() -> argparse.ArgumentParser:
     env_parser = sub.add_parser("env", help="show the managed environment")
     env_parser.add_argument("--json", action="store_true", dest="json_output")
     run_parser = sub.add_parser("run", help="prepare and run one isolated command")
+    run_parser.add_argument(
+        "--cwd",
+        type=Path,
+        help="directory in which to run the command (default: Business Pack root)",
+    )
     run_parser.add_argument("args", nargs=argparse.REMAINDER)
     return parser
 
@@ -709,7 +759,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print_environment(paths, args.json_output)
             return 0
         if args.command == "run":
-            return run_command(paths, args.args)
+            return run_command(paths, args.args, cwd=args.cwd)
         raise WorkspaceError(f"unsupported command: {args.command}")
     except (WorkspaceError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)

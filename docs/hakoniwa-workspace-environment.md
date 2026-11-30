@@ -89,6 +89,20 @@ python tools/workspace.py run -- python tools/foundation.py doctor \
   --recipe recipes/examples/drone-single-mujoco-threejs.yaml
 ```
 
+To run a repository-relative command from another directory without relying on a
+platform-specific shell, pass its directory explicitly:
+
+```bash
+python tools/workspace.py run --cwd ../component-repository -- python assets/check.py
+```
+
+When the command itself is an explicit relative path, `run` resolves it from
+`--cwd` before execution. Bare names such as `python` continue to use `PATH`.
+
+```bash
+python tools/workspace.py run --cwd ../component-repository -- ./bin/check
+```
+
 ## Validate Python bindings
 
 After entering the workspace, validate the selected interpreter and module origins with:

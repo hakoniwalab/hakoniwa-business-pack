@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import os
 import shutil
 import subprocess
@@ -9,6 +10,7 @@ import sys
 import tempfile
 import unittest
 import venv
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
 
@@ -523,6 +525,127 @@ if (Test-Path Env:\\HAKONIWA_WORKSPACE_ACTIVE) {{ exit 18 }}
             )
         self.assertEqual(result, 0)
 
+    def test_run_command_defaults_to_business_pack_root(self) -> None:
+        with mock.patch.object(workspace, "prepare"), \
+                mock.patch.object(workspace, "reconcile_runtime"), \
+                mock.patch.object(workspace, "build_environment", return_value={}), \
+                mock.patch.object(workspace.subprocess, "run",
+                                  return_value=mock.Mock(returncode=0)) as run:
+            result = workspace.run_command(
+                self.paths,
+                ["--", "./bin/check", "--version"],
+            )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(
+            run.call_args.args[0],
+            ["./bin/check", "--version"],
+        )
+        self.assertEqual(run.call_args.kwargs["cwd"], self.paths.business_pack_root)
+
+    def test_run_command_uses_requested_working_directory(self) -> None:
+        command_root = Path(self.temporary.name) / "component repo"
+        command_root.mkdir()
+        parsed = workspace.create_parser().parse_args(
+            ["run", "--cwd", str(command_root), "--", "python", "assets/check.py"]
+        )
+        with mock.patch.object(workspace, "prepare"), \
+                mock.patch.object(workspace, "reconcile_runtime"), \
+                mock.patch.object(workspace, "build_environment", return_value={}), \
+                mock.patch.object(workspace.subprocess, "run",
+                                  return_value=mock.Mock(returncode=0)) as run:
+            result = workspace.run_command(
+                self.paths,
+                parsed.args,
+                cwd=parsed.cwd,
+            )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(run.call_args.args[0], ["python", "assets/check.py"])
+        self.assertEqual(run.call_args.kwargs["cwd"], command_root.resolve())
+
+    @unittest.skipIf(os.name == "nt", "POSIX command path handling is required")
+    def test_run_command_keeps_relative_executable_for_requested_cwd_on_posix(self) -> None:
+        command_root = Path(self.temporary.name) / "component repo"
+        command_root.mkdir()
+        with mock.patch.object(workspace, "prepare"), \
+                mock.patch.object(workspace, "reconcile_runtime"), \
+                mock.patch.object(workspace, "build_environment", return_value={}), \
+                mock.patch.object(workspace.subprocess, "run",
+                                  return_value=mock.Mock(returncode=0)) as run:
+            result = workspace.run_command(
+                self.paths,
+                ["--", "./bin/check", "--version"],
+                cwd=command_root,
+            )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(
+            run.call_args.args[0],
+            ["./bin/check", "--version"],
+        )
+        self.assertEqual(run.call_args.kwargs["cwd"], command_root.resolve())
+
+    @unittest.skipIf(os.name == "nt", "POSIX executable path resolution is required")
+    def test_run_command_preserves_symlink_parent_resolution_on_posix(self) -> None:
+        command_root = Path(self.temporary.name) / "component"
+        release_tools = command_root / "release/tools"
+        release_tools.mkdir(parents=True)
+        (command_root / "current").symlink_to(Path("release/tools"), target_is_directory=True)
+        expected = command_root / "release/check"
+        expected.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        expected.chmod(0o755)
+        wrong = command_root / "check"
+        wrong.write_text("#!/bin/sh\nexit 19\n", encoding="utf-8")
+        wrong.chmod(0o755)
+
+        with mock.patch.object(workspace, "prepare"), \
+                mock.patch.object(workspace, "reconcile_runtime"), \
+                mock.patch.object(workspace, "build_environment", return_value=dict(os.environ)):
+            result = workspace.run_command(
+                self.paths,
+                ["--", "./current/../check"],
+                cwd=command_root,
+            )
+
+        self.assertEqual(result, 0)
+
+    def test_run_command_rejects_missing_working_directory(self) -> None:
+        missing = Path(self.temporary.name) / "missing component"
+        with mock.patch.object(workspace, "prepare") as prepare:
+            with self.assertRaisesRegex(
+                workspace.WorkspaceError,
+                "run working directory does not exist",
+            ):
+                workspace.run_command(
+                    self.paths,
+                    ["--", "python", "-V"],
+                    cwd=missing,
+                )
+
+        prepare.assert_not_called()
+
+    def test_run_cli_reports_missing_working_directory(self) -> None:
+        missing = Path(self.temporary.name) / "missing component"
+        stderr = io.StringIO()
+
+        with redirect_stderr(stderr):
+            result = workspace.main(
+                [
+                    "--root",
+                    str(self.root),
+                    "run",
+                    "--cwd",
+                    str(missing),
+                    "--",
+                    "python",
+                    "-V",
+                ]
+            )
+
+        self.assertEqual(result, 2)
+        self.assertIn("run working directory does not exist", stderr.getvalue())
+
 
 class WindowsBareCommandTest(unittest.TestCase):
     """#242: a bare command comes from the Workspace PATH, never from the caller's folder."""
@@ -567,6 +690,47 @@ class WindowsBareCommandTest(unittest.TestCase):
                 with self.subTest(name=name):
                     self.assertIsNone(workspace.resolve_bare_command(name, search, ".EXE"))
 
+    def test_relative_windows_executable_is_resolved_from_requested_cwd(self):
+        cwd = r"C:\component repo"
+
+        for command in (r".\bin\check.exe", "./bin/check.exe"):
+            with self.subTest(command=command):
+                self.assertEqual(
+                    workspace.resolve_run_command_path(
+                        command,
+                        cwd,
+                        windows=True,
+                    ),
+                    r"C:\component repo\bin\check.exe",
+                )
+
+    def test_drive_less_rooted_windows_executable_takes_the_cwd_drive(self):
+        cases = (
+            (r"D:\component", r"\bin\check.exe", r"D:\bin\check.exe"),
+            (r"D:\component", "/bin/check.exe", r"D:\bin\check.exe"),
+            (r"\\server\share\component", r"\bin\check.exe", r"\\server\share\bin\check.exe"),
+        )
+        for cwd, command, expected in cases:
+            with self.subTest(cwd=cwd, command=command):
+                self.assertEqual(
+                    workspace.resolve_run_command_path(command, cwd, windows=True),
+                    expected,
+                )
+
+    def test_bare_and_absolute_windows_commands_are_unchanged(self):
+        cwd = r"C:\component repo"
+
+        for command in ("python", r"C:\tools\check.exe"):
+            with self.subTest(command=command):
+                self.assertEqual(
+                    workspace.resolve_run_command_path(
+                        command,
+                        cwd,
+                        windows=True,
+                    ),
+                    command,
+                )
+
     def test_run_command_on_windows_uses_the_workspace_path(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -582,6 +746,40 @@ class WindowsBareCommandTest(unittest.TestCase):
                                       side_effect=lambda values, **_: calls.append(values) or mock.Mock(returncode=0)):
                 self.assertEqual(workspace.run_command(paths, ["--", "python", "-V"]), 0)
             self.assertEqual(calls, [[str(foundation), "-V"]])
+
+    def test_run_command_on_windows_resolves_requested_relative_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            command_root = root / "component repo"
+            command_root.mkdir()
+            paths = workspace.resolve_workspace(root / "bp", root / "work")
+            calls = []
+            with mock.patch.object(workspace, "prepare"), \
+                    mock.patch.object(workspace, "reconcile_runtime"), \
+                    mock.patch.object(workspace, "build_environment", return_value={}), \
+                    mock.patch.object(workspace.os, "name", "nt"), \
+                    mock.patch.object(workspace.subprocess, "run",
+                                      side_effect=lambda values, **_: calls.append(values) or mock.Mock(returncode=0)):
+                self.assertEqual(
+                    workspace.run_command(
+                        paths,
+                        ["--", r".\bin\check.exe", "--version"],
+                        cwd=command_root,
+                    ),
+                    0,
+                )
+
+            self.assertEqual(
+                calls,
+                [[
+                    workspace.resolve_run_command_path(
+                        r".\bin\check.exe",
+                        command_root.resolve(),
+                        windows=True,
+                    ),
+                    "--version",
+                ]],
+            )
 
 
 class LegacyWorkspaceSwitchTest(unittest.TestCase):
