@@ -143,6 +143,17 @@ been initialized. Component-owned launch wrappers should use the Foundation
 interpreter and fail before starting assets when the required modules cannot be
 imported.
 
+The Workspace guard (`tools/workspace_guard.py`) is advisory and only runs inside
+Business Pack tools. A component tool started directly from its own checkout with
+an ambient interpreter is never seen by it. Long-running component entry points
+(conversion, verification, batch evaluation) should therefore check, before any
+side effect, that they run inside the managed Workspace
+(`HAKONIWA_WORKSPACE_ACTIVE=1` and `sys.prefix` under the Foundation Python), that
+pinned package versions match, and that the tool revisions pinned by their Recipe
+are the ones checked out. Read the pins from the Recipe instead of duplicating
+them in code, and stop with the expected and actual values plus the one command
+that re-enters the Workspace.
+
 Native binary dependencies follow the shared `schemas/native-runtime.yaml`
 contract. Catalog profiles declare the distribution release, managed runtimes,
 binary roles, and required libraries for each platform. Recipes select a profile
@@ -790,6 +801,12 @@ or `blocked` instead of writing runnable-looking commands.
 Avoid these mistakes:
 
 - treating a repository README command as a full Hakoniwa Recipe;
+- running a component tool directly from its checkout with an ambient interpreter
+  (system Python, pyenv, another venv, or `PYTHONPATH` additions) instead of
+  through `tools/workspace.py enter` or `run`; the Workspace guard does not see
+  such a run, and its records are not Foundation evidence;
+- giving a finish time for a long run without checking which stage is running now
+  and how long each stage took in the previous run;
 - searching source text for a keyword and claiming executable feasibility;
 - starting a simulator without identifying the PDU config;
 - issuing `hako-cmd start` before required assets have registered;

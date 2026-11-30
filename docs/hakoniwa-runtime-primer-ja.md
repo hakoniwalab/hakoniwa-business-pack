@@ -110,6 +110,15 @@ Python 3.12はBusiness Pack Foundationの共通契約であり、個々のRecipe
 interpreterを使用し、必要な箱庭packageをimportできない場合はasset起動前に
 失敗させるべきです。
 
+Workspaceの見張り（`tools/workspace_guard.py`）は助言であり、Business Packの道具の
+中でしか動きません。コンポーネントのcheckoutから、外のinterpreterで直接起動した
+道具は見えません。そのため、長く動くコンポーネントの入口（変換、検証、一括評価）は、
+副作用を始める前に、管理されたWorkspaceの中で動いていること
+（`HAKONIWA_WORKSPACE_ACTIVE=1`、`sys.prefix`がFoundation Pythonの下）、固定した
+packageの版、Recipeが固定した道具のrevisionを確かめるべきです。固定値はコードに
+二重に書かずRecipeから読み、合わないときは期待値と実際の値、Workspaceに入り直す
+1行のcommandを出して止めます。
+
 ## アセット
 
 アセットとは、箱庭の規約に従って管理されるランタイム参加者です。ネイティブシミュレータ、コントローラ、可視化ツール、ブリッジ、サービスなどが該当します。
@@ -620,6 +629,11 @@ Windowsのmmapバックエンドは、既存の `mmap-*.bin` をサイズ変更�
 次のような誤りを避けてください。
 
 - リポジトリREADMEにあるcommandを、そのまま完全な箱庭Recipeとして扱う。
+- `tools/workspace.py enter` や `run` を通さず、コンポーネントのcheckoutから外の
+  interpreter（system Python、pyenv、別venv、`PYTHONPATH`の追加）で道具を直接
+  起動する。Workspaceの見張りには見えず、その記録はFoundationの証跡になりません。
+- 長い実行の終了時刻を、いま動いている段と、前回の段ごとの所要時間を確かめずに
+  伝える。
 - ソースコード内をkeyword検索しただけで、実行可能性があると主張する。
 - PDU設定を特定せずにsimulatorを起動する。
 - 必要なアセット登録が完了する前に `hako-cmd start` を実行する。

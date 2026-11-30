@@ -1,0 +1,89 @@
+id: component-tool-run-directly-bypasses-workspace
+title: A component tool run directly with an ambient interpreter bypasses the Workspace guard
+status: validating
+
+knowledge_type:
+  - known_pitfall
+  - validation_rule
+
+summary: >
+  An AI agent started a component's long verification script directly from the
+  component checkout with an ambient pyenv Python. The run used a different MuJoCo
+  than the Foundation, ran for about an hour and failed only at a late version check.
+  The Workspace guard is advisory and only runs inside Business Pack tools, so it
+  never saw the run. Earlier records from the same machine had been taken with a
+  package directory added through PYTHONPATH, which is not Foundation evidence either.
+
+observation:
+  context: >
+    2026-11-30, verification of a private component on macOS arm64 that converts
+    input data and loads the result in MuJoCo.
+  details:
+    - >-
+      The script was started as `python3 <component>/<script>.py`; `python3` resolved to
+      pyenv 3.12.3 with MuJoCo 3.7.0 while the Foundation Python had MuJoCo 3.16.0.
+    - The component README said to use the Foundation Python; the agent did not read it before running.
+    - >-
+      Re-run through `python tools/workspace.py run -- ...`, the same input loaded in 15 s
+      instead of 1070 s and every stage ran.
+    - >-
+      `workspace.py run` executes from the Business Pack root, so a relative script path
+      of the component fails unless the command changes directory first.
+    - >-
+      The component then gained its own preflight that reads the pins from its Recipe and
+      stops before any side effect outside the Workspace; a direct run now exits 2 at once.
+
+sources:
+  repositories:
+    - repository: hakoniwalab/hakoniwa-business-pack
+      path: docs/hakoniwa-workspace-environment-ja.md
+      revision: c464948
+  runtime_evidence:
+    - description: Private component verification records (load stage mujoco_version 3.7.0 vs 3.16.0); kept in the component repository.
+  expert_input:
+    - source: hakoniwa-maintainer
+      statement: The Business Pack should be the entry for running Hakoniwa work; bypassing it is the failure.
+
+confidence: high
+
+contradictions: []
+
+validation:
+  status: partially_verified
+  required:
+    - Confirm on Windows that a component-side preflight stops a direct run the same way.
+  notes:
+    - Verified on macOS arm64 for one private component.
+
+tracking:
+  implementation_status: in_progress
+  issues: []
+
+promotion_targets:
+  catalog: []
+  runtime_primer: true
+  base_ecosystem_guide: false
+  component_asset_guide: false
+  recipes: []
+  executable_guardrails:
+    - repository: component repositories with long-running entry points
+      kind: doctor
+      path: the component entry point
+      mode: detect-and-suggest-remediation
+      notes:
+        - Check Workspace active, Foundation sys.prefix, pinned package versions and pinned tool revisions before any side effect; read the pins from the Recipe.
+
+promotion_rationale:
+  - The Runtime Primer's AI failure list and its Python section are where agents look before running; the guard cannot cover direct runs, so the rule must reach the component owners.
+  - An executable guardrail belongs to the component, matching the Business Pack rule that runtime checks are component-owned.
+
+resolution:
+  status: documented
+  fixed_by: []
+  verified: false
+  promoted_to:
+    - docs/hakoniwa-runtime-primer.md (Python section, Common AI Failure Modes)
+    - docs/hakoniwa-runtime-primer-ja.md
+  executable_guardrails: []
+  notes:
+    - workspace.py run gains a --cwd option in a separate change.
