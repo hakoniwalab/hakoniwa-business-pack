@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import ntpath
 import os
 import platform
+import posixpath
 import shlex
 import shutil
 import subprocess
@@ -618,6 +620,23 @@ def _resolve_run_cwd(paths: WorkspacePaths, cwd: Path | None) -> Path:
     return candidate
 
 
+def resolve_run_command_path(
+    command: str,
+    cwd: Path | str,
+    *,
+    windows: bool | None = None,
+) -> str:
+    """Resolve an explicit relative executable path from the requested run cwd."""
+    use_windows = os.name == "nt" if windows is None else windows
+    path_module = ntpath if use_windows else posixpath
+    separators = ("/", "\\") if use_windows else ("/",)
+    if not command or not any(separator in command for separator in separators):
+        return command
+    if path_module.isabs(command):
+        return command
+    return path_module.normpath(path_module.join(str(cwd), command))
+
+
 def run_command(
     paths: WorkspacePaths,
     command: Sequence[str],
@@ -630,6 +649,8 @@ def run_command(
     if not values:
         raise WorkspaceError("run requires a command after --")
     run_cwd = _resolve_run_cwd(paths, cwd)
+    if cwd is not None:
+        values[0] = resolve_run_command_path(values[0], run_cwd)
     prepare(paths)
     reconcile_runtime(paths)
     env = build_environment(paths)

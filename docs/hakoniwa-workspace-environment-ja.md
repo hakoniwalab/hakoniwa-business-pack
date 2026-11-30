@@ -108,6 +108,13 @@ python tools/workspace.py run -- python tools/foundation.py doctor \
 python tools/workspace.py run --cwd ../component-repository -- python assets/check.py
 ```
 
+コマンド自身が明示的な相対パスの場合、`run` は実行前に `--cwd` を基準とした絶対パスへ解決します。
+`python` のような裸の名前は、従来どおり `PATH` から検索します。
+
+```bash
+python tools/workspace.py run --cwd ../component-repository -- ./bin/check
+```
+
 ## Python bindingの検証
 
 Workspaceへ入った後、次で実際に選択されたPythonとmodule originを確認できます。
