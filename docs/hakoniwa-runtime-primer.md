@@ -143,16 +143,28 @@ been initialized. Component-owned launch wrappers should use the Foundation
 interpreter and fail before starting assets when the required modules cannot be
 imported.
 
-The Workspace guard (`tools/workspace_guard.py`) is advisory and only runs inside
-Business Pack tools. A component tool started directly from its own checkout with
-an ambient interpreter is never seen by it. Long-running component entry points
-(conversion, verification, batch evaluation) should therefore check, before any
-side effect, that they run inside the managed Workspace
-(`HAKONIWA_WORKSPACE_ACTIVE=1` and `sys.prefix` under the Foundation Python), that
-pinned package versions match, and that the tool revisions pinned by their Recipe
-are the ones checked out. Read the pins from the Recipe instead of duplicating
-them in code, and stop with the expected and actual values plus the one command
-that re-enters the Workspace.
+The Workspace guard is a warning when it is embedded in `recipe.py` and
+`foundation.py`, and it only runs when those tools are used. A component tool
+started directly from its own checkout with an ambient interpreter is never seen.
+This matters only when the selected Recipe requires the managed Workspace
+(`execution_environment.workspace.mode: managed`); a Recipe that declares
+`foundation_contract.mode: not_required` and its own venv (for example the AgileX
+Tracer conversion) is a valid path and must not be stopped.
+
+For a long-running entry point (conversion, verification, batch evaluation) that
+belongs to such a managed Recipe, check before any side effect:
+
+- run `python tools/workspace_guard.py` directly; it exits 1 on a Workspace
+  mismatch, including a set `PYTHONPATH`, which an `sys.prefix` check alone misses;
+- confirm where the modules the tool depends on are actually imported from
+  (`module.__file__` under the Foundation Python), not only their versions;
+- compare the tool revisions and package versions pinned by the Recipe; read the
+  pins from the Recipe instead of duplicating them in code.
+
+Report each mismatch with its expected and actual value and the next step for its
+kind: re-enter with `tools/workspace.py enter` or `run` for an environment
+mismatch; run `tools/recipe.py plan --recipe <recipe>` for a revision or version
+mismatch, since re-entering the Workspace does not change a checkout.
 
 Native binary dependencies follow the shared `schemas/native-runtime.yaml`
 contract. Catalog profiles declare the distribution release, managed runtimes,
@@ -801,10 +813,11 @@ or `blocked` instead of writing runnable-looking commands.
 Avoid these mistakes:
 
 - treating a repository README command as a full Hakoniwa Recipe;
-- running a component tool directly from its checkout with an ambient interpreter
-  (system Python, pyenv, another venv, or `PYTHONPATH` additions) instead of
-  through `tools/workspace.py enter` or `run`; the Workspace guard does not see
-  such a run, and its records are not Foundation evidence;
+- for a Recipe that requires the managed Workspace, running a component tool
+  directly from its checkout with an ambient interpreter (system Python, pyenv,
+  another venv, or `PYTHONPATH` additions) instead of through
+  `tools/workspace.py enter` or `run`; the embedded guard does not see such a run,
+  and its records are not Foundation evidence;
 - giving a finish time for a long run without checking which stage is running now
   and how long each stage took in the previous run;
 - searching source text for a keyword and claiming executable feasibility;

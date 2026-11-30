@@ -10,8 +10,10 @@ summary: >
   An AI agent started a component's long verification script directly from the
   component checkout with an ambient pyenv Python. The run used a different MuJoCo
   than the Foundation, ran for about an hour and failed only at a late version check.
-  The Workspace guard is advisory and only runs inside Business Pack tools, so it
-  never saw the run. Earlier records from the same machine had been taken with a
+  The Workspace guard is a warning when embedded in recipe.py / foundation.py and
+  only runs when those tools are used, so it never saw the run. This applies only to
+  Recipes that require the managed Workspace; Recipes with
+  foundation_contract.mode not_required and their own venv are valid paths. Earlier records from the same machine had been taken with a
   package directory added through PYTHONPATH, which is not Foundation evidence either.
 
 observation:
@@ -32,6 +34,14 @@ observation:
     - >-
       The component then gained its own preflight that reads the pins from its Recipe and
       stops before any side effect outside the Workspace; a direct run now exits 2 at once.
+    - >-
+      Review finding: a check of Workspace variables, sys.prefix and package versions still
+      passes when PYTHONPATH loads a same-named module from elsewhere. Running
+      tools/workspace_guard.py directly exits 1 in that state, and checking module.__file__
+      shows the real origin.
+    - >-
+      Review finding: a revision mismatch is not fixed by re-entering the Workspace; the
+      remediation for it is recipe.py plan, not workspace.py enter.
 
 sources:
   repositories:
@@ -71,7 +81,9 @@ promotion_targets:
       path: the component entry point
       mode: detect-and-suggest-remediation
       notes:
-        - Check Workspace active, Foundation sys.prefix, pinned package versions and pinned tool revisions before any side effect; read the pins from the Recipe.
+        - Only for entry points of Recipes with execution_environment.workspace.mode managed.
+        - Run tools/workspace_guard.py directly (exit 1 on mismatch, includes PYTHONPATH), check module.__file__ of the depended modules, compare pinned revisions and versions read from the Recipe.
+        - Remediation by kind - environment mismatch to workspace.py enter or run; revision or version mismatch to recipe.py plan.
 
 promotion_rationale:
   - The Runtime Primer's AI failure list and its Python section are where agents look before running; the guard cannot cover direct runs, so the rule must reach the component owners.

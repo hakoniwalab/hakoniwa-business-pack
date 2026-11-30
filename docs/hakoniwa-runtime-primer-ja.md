@@ -110,14 +110,27 @@ Python 3.12はBusiness Pack Foundationの共通契約であり、個々のRecipe
 interpreterを使用し、必要な箱庭packageをimportできない場合はasset起動前に
 失敗させるべきです。
 
-Workspaceの見張り（`tools/workspace_guard.py`）は助言であり、Business Packの道具の
-中でしか動きません。コンポーネントのcheckoutから、外のinterpreterで直接起動した
-道具は見えません。そのため、長く動くコンポーネントの入口（変換、検証、一括評価）は、
-副作用を始める前に、管理されたWorkspaceの中で動いていること
-（`HAKONIWA_WORKSPACE_ACTIVE=1`、`sys.prefix`がFoundation Pythonの下）、固定した
-packageの版、Recipeが固定した道具のrevisionを確かめるべきです。固定値はコードに
-二重に書かずRecipeから読み、合わないときは期待値と実際の値、Workspaceに入り直す
-1行のcommandを出して止めます。
+Workspaceの見張りは、`recipe.py`や`foundation.py`に組み込まれたときは警告であり、
+それらの道具を使ったときにしか動きません。コンポーネントのcheckoutから、外の
+interpreterで直接起動した道具は見えません。これが問題になるのは、選んだRecipeが
+管理されたWorkspaceを要求する場合（`execution_environment.workspace.mode: managed`）
+だけです。`foundation_contract.mode: not_required`と自分のvenvを宣言したRecipe
+（例：AgileX Tracerの変換）は正当な経路であり、止めてはいけません。
+
+そのような管理Recipeに属する、長く動く入口（変換、検証、一括評価）は、副作用を
+始める前に次を確かめます。
+
+- `python tools/workspace_guard.py`を直接実行する。Workspaceの不一致では終了コード1を
+  返し、`sys.prefix`の確認だけでは見逃す`PYTHONPATH`の設定も検出する。
+- 道具が依存するmoduleの版だけでなく、実際の読み込み元（`module.__file__`がFoundation
+  Pythonの下）を確かめる。
+- Recipeが固定した道具のrevisionとpackageの版を比べる。固定値はコードに二重に書かず
+  Recipeから読む。
+
+不一致は期待値と実際の値を出し、種類ごとに次の一歩を案内します。環境の不一致には
+`tools/workspace.py enter`または`run`で入り直すこと、revisionや版の不一致には
+`tools/recipe.py plan --recipe <recipe>`を案内します。Workspaceに入り直しても
+checkoutは変わらないためです。
 
 ## アセット
 
@@ -629,9 +642,10 @@ Windowsのmmapバックエンドは、既存の `mmap-*.bin` をサイズ変更�
 次のような誤りを避けてください。
 
 - リポジトリREADMEにあるcommandを、そのまま完全な箱庭Recipeとして扱う。
-- `tools/workspace.py enter` や `run` を通さず、コンポーネントのcheckoutから外の
-  interpreter（system Python、pyenv、別venv、`PYTHONPATH`の追加）で道具を直接
-  起動する。Workspaceの見張りには見えず、その記録はFoundationの証跡になりません。
+- 管理されたWorkspaceを要求するRecipeで、`tools/workspace.py enter` や `run` を
+  通さず、コンポーネントのcheckoutから外のinterpreter（system Python、pyenv、別venv、
+  `PYTHONPATH`の追加）で道具を直接起動する。組み込みの見張りには見えず、その記録は
+  Foundationの証跡になりません。
 - 長い実行の終了時刻を、いま動いている段と、前回の段ごとの所要時間を確かめずに
   伝える。
 - ソースコード内をkeyword検索しただけで、実行可能性があると主張する。
