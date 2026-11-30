@@ -408,6 +408,7 @@ class FoundationInspectorTest(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
+        (self.root / ".git").mkdir()
         self.prefix = self.root / "install"
         self.recipe = self.root / "recipe.yaml"
         self.python_patcher = mock.patch.object(
@@ -433,9 +434,26 @@ class FoundationInspectorTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-    def write_python_only_recipe(self) -> None:
+    def write_python_only_recipe(self, comment: str = "") -> None:
+        (self.root / "requirements.txt").write_text(
+            "example-package==1.0.0\n",
+            encoding="utf-8",
+        )
         self.recipe.write_text(
-            "id: test\nfoundation_requirements: {}\n",
+            "id: test\n"
+            "foundation_contract:\n"
+            "  mode: required\n"
+            "  reason: Uses Foundation Python.\n"
+            f"foundation_requirements: {{}}{comment}\n"
+            "execution_environment:\n"
+            "  workspace:\n"
+            "    mode: managed\n"
+            "  hakoniwa:\n"
+            "    install_prefix: work/foundation/install\n"
+            "runtime_dependencies:\n"
+            "  python:\n"
+            "    interpreter: work/foundation/install/python\n"
+            "    requirements: requirements.txt\n",
             encoding="utf-8",
         )
 
@@ -529,6 +547,20 @@ class FoundationInspectorTest(unittest.TestCase):
         self.assertEqual(result["components"], [])
         self.assertEqual(result["runtime"]["python"]["status"], "SATISFIED")
 
+    def test_incomplete_python_only_recipe_is_rejected_before_inspection(self) -> None:
+        self.recipe.write_text(
+            "id: test\nfoundation_requirements: {}\n",
+            encoding="utf-8",
+        )
+
+        with self.assertRaisesRegex(
+            foundation.FoundationError,
+            "invalid Foundation-Python-only Recipe",
+        ):
+            foundation.inspect_foundation(self.recipe, self.prefix)
+
+        self.assertFalse(self.prefix.exists())
+
     def test_python_only_plan_has_no_component_actions(self) -> None:
         self.write_python_only_recipe()
 
@@ -540,6 +572,14 @@ class FoundationInspectorTest(unittest.TestCase):
         self.assertEqual(plan["requirements"], {})
         self.assertEqual(plan["dependency_order"], [])
         self.assertEqual(plan["actions"], [])
+
+    def test_python_only_inline_empty_mapping_comment_is_loaded_as_yaml(self) -> None:
+        self.write_python_only_recipe(" # Python only")
+
+        result = foundation.inspect_foundation(self.recipe, self.prefix)
+
+        self.assertEqual(result["status"], "SATISFIED")
+        self.assertEqual(result["components"], [])
 
     def test_windows_vcpkg_component_reports_missing_foundation_toolchain(self) -> None:
         self.write_recipe(

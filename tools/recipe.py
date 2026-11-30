@@ -25,6 +25,8 @@ from recipe_portal import (
     write_recipe_portal,
 )
 from workspace_guard import warn_if_workspace_invalid
+from foundation_lib.inspection import validate_foundation_execution_contract
+from foundation_lib.runtime import FoundationError
 
 
 class RecipeGuideError(RuntimeError):
@@ -956,6 +958,15 @@ def _foundation_requirements_input(
     data: dict,
     generated_path: Path | None = None,
 ) -> Path | None:
+    if data.get("foundation_requirements") == {}:
+        try:
+            validate_foundation_execution_contract(
+                recipe_path,
+                data,
+                repository_root=recipe_repository_root(recipe_path),
+            )
+        except FoundationError as exc:
+            raise RecipeGuideError(str(exc)) from exc
     if generated_path is not None:
         return generated_path.expanduser().resolve()
     if isinstance(data.get("foundation_requirements"), dict):

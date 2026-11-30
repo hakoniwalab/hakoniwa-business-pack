@@ -182,6 +182,34 @@ class FoundationValidationTest < Minitest::Test
     end
   end
 
+  def test_python_only_foundation_rejects_core_runtime_signals
+    errors = FoundationValidation.validate_foundation_contract(
+      {"mode" => "required", "reason" => "Uses Foundation Python."},
+      {},
+      {
+        "workspace" => {"mode" => "managed"},
+        "shared_memory" => {"required" => true},
+        "python" => {"hakopy_available" => "required-for-runtime"},
+        "hakoniwa" => {
+          "install_prefix" => "work/foundation/install",
+          "hako_cmd_access" => "required"
+        }
+      },
+      {
+        "python" => {
+          "interpreter" => "work/foundation/install/python",
+          "requirements" => "recipes/requirements/test.txt"
+        }
+      },
+      label: "recipe.yaml"
+    )
+
+    assert errors.any? { |error| error.include?("Foundation-Python-only Recipe conflicts") }
+    assert errors.any? { |error| error.include?("shared_memory.required") }
+    assert errors.any? { |error| error.include?("python.hakopy_available") }
+    assert errors.any? { |error| error.include?("hakoniwa.hako_cmd_access") }
+  end
+
   def test_legacy_recipe_can_omit_workspace_and_foundation_requirements
     assert_empty FoundationValidation.validate_workspace_contract(
       {"required_for" => "executable-demo"}, nil, label: "recipe.yaml"

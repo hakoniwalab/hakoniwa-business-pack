@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import sys
 import tempfile
@@ -27,6 +28,30 @@ class RecipeGuideTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.business_pack_root = SCRIPT.resolve().parents[1]
         cls.recipe_dir = cls.business_pack_root / "recipes" / "examples"
+
+    @staticmethod
+    def python_only_recipe_data(
+        recipe_id: str,
+        requirements: str,
+    ) -> dict:
+        return {
+            "id": recipe_id,
+            "foundation_contract": {
+                "mode": "required",
+                "reason": "Uses Foundation Python.",
+            },
+            "foundation_requirements": {},
+            "execution_environment": {
+                "workspace": {"mode": "managed"},
+                "hakoniwa": {"install_prefix": "work/foundation/install"},
+            },
+            "runtime_dependencies": {
+                "python": {
+                    "interpreter": "work/foundation/install/python",
+                    "requirements": requirements,
+                }
+            },
+        }
 
     def test_all_recipes_are_loadable_by_the_generic_guide(self) -> None:
         paths = sorted(self.recipe_dir.glob("*.yaml"))
@@ -859,16 +884,9 @@ class RecipeGuideTest(unittest.TestCase):
                 load_build_catalog=lambda _path: {},
                 create_build_plan=create_build_plan,
             )
-            data = {
-                "id": "demo",
-                "foundation_requirements": {},
-                "runtime_dependencies": {
-                    "python": {
-                        "interpreter": "work/foundation/install/python",
-                        "requirements": "recipes/requirements/demo.txt",
-                    }
-                },
-            }
+            data = self.python_only_recipe_data(
+                "demo", "recipes/requirements/demo.txt"
+            )
 
             with mock.patch.object(guide, "root", return_value=business_root):
                 with mock.patch.object(
@@ -882,33 +900,32 @@ class RecipeGuideTest(unittest.TestCase):
         self.assertEqual(create_build_plan.call_args.args[0], recipe_path)
 
     def test_python_only_recipe_doctor_inspects_foundation_python(self) -> None:
-        recipe_path = self.recipe_dir / "python-only.yaml"
-        paths = SimpleNamespace(install_prefix=Path("/foundation/install"))
-        inspection = {
-            "status": "SATISFIED",
-            "components": [],
-            "runtime": {"python": {"status": "SATISFIED"}},
-        }
-        foundation = SimpleNamespace(
-            resolve_workspace=mock.Mock(return_value=paths),
-            inspect_foundation=mock.Mock(return_value=inspection),
-            print_inspection=mock.Mock(),
-        )
-        data = {
-            "id": "python-only",
-            "foundation_requirements": {},
-            "runtime_dependencies": {
-                "python": {
-                    "interpreter": "work/foundation/install/python",
-                    "requirements": "recipes/requirements/python-only.txt",
-                }
-            },
-        }
+        with tempfile.TemporaryDirectory() as temporary:
+            repository = Path(temporary) / "python-only-recipe"
+            (repository / ".git").mkdir(parents=True)
+            requirements = repository / "recipes/requirements/python-only.txt"
+            requirements.parent.mkdir(parents=True)
+            requirements.write_text("example-package==1.0.0\n", encoding="utf-8")
+            recipe_path = repository / "recipes/python-only.yaml"
+            paths = SimpleNamespace(install_prefix=Path("/foundation/install"))
+            inspection = {
+                "status": "SATISFIED",
+                "components": [],
+                "runtime": {"python": {"status": "SATISFIED"}},
+            }
+            foundation = SimpleNamespace(
+                resolve_workspace=mock.Mock(return_value=paths),
+                inspect_foundation=mock.Mock(return_value=inspection),
+                print_inspection=mock.Mock(),
+            )
+            data = self.python_only_recipe_data(
+                "python-only", "recipes/requirements/python-only.txt"
+            )
 
-        with mock.patch.object(
-            guide, "load_foundation_module", return_value=foundation
-        ):
-            result = guide.doctor_recipe(recipe_path, data)
+            with mock.patch.object(
+                guide, "load_foundation_module", return_value=foundation
+            ):
+                result = guide.doctor_recipe(recipe_path, data)
 
         self.assertEqual(result, 0)
         foundation.inspect_foundation.assert_called_once_with(
@@ -950,16 +967,9 @@ class RecipeGuideTest(unittest.TestCase):
                 inspect_foundation=mock.Mock(return_value=inspection),
                 print_inspection=mock.Mock(),
             )
-            data = {
-                "id": "demo",
-                "foundation_requirements": {},
-                "runtime_dependencies": {
-                    "python": {
-                        "interpreter": "work/foundation/install/python",
-                        "requirements": "recipes/requirements/demo.txt",
-                    }
-                },
-            }
+            data = self.python_only_recipe_data(
+                "demo", "recipes/requirements/demo.txt"
+            )
             completed = mock.Mock(returncode=0)
 
             with mock.patch.object(guide, "root", return_value=business_root):
@@ -979,6 +989,75 @@ class RecipeGuideTest(unittest.TestCase):
             cwd=repository.resolve(),
             check=False,
         )
+
+    def test_incomplete_python_only_recipe_blocks_commands_before_writes(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            business_root = Path(temporary) / "hakoniwa-business-pack"
+            (business_root / ".git").mkdir(parents=True)
+            recipe_path = business_root / "demo.yaml"
+            recipe_path.write_text(
+                "id: demo\nfoundation_requirements: {}\n",
+                encoding="utf-8",
+            )
+            data = {"id": "demo", "foundation_requirements": {}}
+
+            for command in ("doctor", "plan", "configure"):
+                with self.subTest(command=command):
+                    stderr = io.StringIO()
+                    with mock.patch.object(guide, "root", return_value=business_root):
+                        with mock.patch.object(guide, "load_recipe", return_value=data):
+                            with mock.patch.object(guide, "warn_if_workspace_invalid"):
+                                with mock.patch.object(guide.sys, "stderr", stderr):
+                                    result = guide.main(
+                                        [command, "--recipe", str(recipe_path)]
+                                    )
+
+                    self.assertEqual(result, 2)
+                    self.assertIn("foundation_contract", stderr.getvalue())
+                    self.assertIn("workspace.mode must be managed", stderr.getvalue())
+                    self.assertFalse((business_root / "work").exists())
+
+    def test_python_only_recipe_rejects_core_runtime_signals(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            repository = Path(temporary) / "python-only-recipe"
+            (repository / ".git").mkdir(parents=True)
+            requirements = repository / "requirements.txt"
+            requirements.write_text("example-package==1.0.0\n", encoding="utf-8")
+            recipe_path = repository / "demo.yaml"
+            data = self.python_only_recipe_data("demo", "requirements.txt")
+            data["execution_environment"].update(
+                {
+                    "shared_memory": {"required": True},
+                    "python": {"hakopy_available": "required-for-runtime"},
+                }
+            )
+            data["execution_environment"]["hakoniwa"][
+                "hako_cmd_access"
+            ] = "required"
+
+            with self.assertRaisesRegex(
+                guide.RecipeGuideError,
+                "Foundation-Python-only Recipe conflicts with Core runtime signals",
+            ) as raised:
+                guide._foundation_requirements_input(recipe_path, data)
+
+        message = str(raised.exception)
+        self.assertIn("shared_memory.required", message)
+        self.assertIn("python.hakopy_available", message)
+        self.assertIn("hakoniwa.hako_cmd_access", message)
+
+    def test_python_only_recipe_requires_existing_requirements_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            repository = Path(temporary) / "python-only-recipe"
+            (repository / ".git").mkdir(parents=True)
+            recipe_path = repository / "demo.yaml"
+            data = self.python_only_recipe_data("demo", "requirements.txt")
+
+            with self.assertRaisesRegex(
+                guide.RecipeGuideError,
+                "runtime_dependencies.python.requirements file not found",
+            ):
+                guide._foundation_requirements_input(recipe_path, data)
 
     def test_automatic_source_rejects_target_outside_declared_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

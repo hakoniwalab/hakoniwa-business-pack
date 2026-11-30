@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import platform
+import subprocess
 from pathlib import Path
 
 from foundation_lib.runtime import (
@@ -31,6 +32,168 @@ ARTIFACT_PROBES = {
 }
 
 
+def _load_recipe_document(path: Path) -> dict:
+    exporter = (
+        Path(__file__).resolve().parents[2]
+        / "recipes"
+        / "tools"
+        / "export_recipe_json.rb"
+    )
+    try:
+        result = subprocess.run(
+            ["ruby", str(exporter), str(path.resolve())],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise FoundationError(f"cannot load Recipe {path}: {exc}") from exc
+    if result.returncode != 0:
+        raise FoundationError(
+            result.stderr.strip() or f"cannot load Recipe: {path}"
+        )
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise FoundationError(
+            f"invalid Recipe exporter output for {path}: {exc}"
+        ) from exc
+    if not isinstance(data, dict):
+        raise FoundationError(f"Recipe root must be a mapping: {path}")
+    return data
+
+
+def _recipe_repository_root(path: Path) -> Path:
+    recipe = path.resolve()
+    for candidate in (recipe.parent, *recipe.parent.parents):
+        if (candidate / ".git").exists() or (
+            candidate / ".hakoniwa-repository-root"
+        ).is_file():
+            return candidate.resolve()
+    business_pack_root = Path(__file__).resolve().parents[2]
+    if recipe.is_relative_to(business_pack_root / "recipes"):
+        return business_pack_root
+    return recipe.parent
+
+
+def _foundation_usage_signals(execution_environment: object) -> list[str]:
+    if not isinstance(execution_environment, dict):
+        return []
+
+    def required(value: object) -> bool:
+        return value is True or (
+            isinstance(value, str) and value.startswith("required")
+        )
+
+    signals = []
+    shared_memory = execution_environment.get("shared_memory")
+    if isinstance(shared_memory, dict) and required(shared_memory.get("required")):
+        signals.append("shared_memory.required")
+    python = execution_environment.get("python")
+    if isinstance(python, dict) and required(python.get("hakopy_available")):
+        signals.append("python.hakopy_available")
+    hakoniwa = execution_environment.get("hakoniwa")
+    if isinstance(hakoniwa, dict) and required(hakoniwa.get("hako_cmd_access")):
+        signals.append("hakoniwa.hako_cmd_access")
+    return signals
+
+
+def validate_foundation_execution_contract(
+    recipe: Path,
+    data: dict,
+    repository_root: Path | None = None,
+) -> None:
+    """Validate the executable exception for a Foundation-Python-only Recipe."""
+    if data.get("foundation_requirements") != {}:
+        return
+
+    errors: list[str] = []
+    contract = data.get("foundation_contract")
+    if not isinstance(contract, dict) or set(contract) != {"mode", "reason"}:
+        errors.append("foundation_contract must contain exactly mode and reason")
+    else:
+        if contract.get("mode") != "required":
+            errors.append("foundation_contract.mode must be required")
+        reason = contract.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            errors.append("foundation_contract.reason must be a non-empty string")
+
+    execution_environment = data.get("execution_environment")
+    workspace_mode = None
+    install_prefix = None
+    if isinstance(execution_environment, dict):
+        workspace = execution_environment.get("workspace")
+        if isinstance(workspace, dict):
+            workspace_mode = workspace.get("mode")
+        hakoniwa = execution_environment.get("hakoniwa")
+        if isinstance(hakoniwa, dict):
+            install_prefix = hakoniwa.get("install_prefix")
+    if workspace_mode != "managed":
+        errors.append("execution_environment.workspace.mode must be managed")
+    if install_prefix != "work/foundation/install":
+        errors.append(
+            "execution_environment.hakoniwa.install_prefix must be "
+            "work/foundation/install"
+        )
+
+    runtime_dependencies = data.get("runtime_dependencies")
+    python = (
+        runtime_dependencies.get("python")
+        if isinstance(runtime_dependencies, dict)
+        else None
+    )
+    if not isinstance(python, dict) or (
+        python.get("interpreter") != "work/foundation/install/python"
+    ):
+        errors.append(
+            "runtime_dependencies.python.interpreter must be "
+            "work/foundation/install/python"
+        )
+
+    requirements = python.get("requirements") if isinstance(python, dict) else None
+    if not isinstance(requirements, str) or not requirements.strip():
+        errors.append(
+            "runtime_dependencies.python.requirements must be a non-empty string"
+        )
+    else:
+        relative = Path(requirements.strip())
+        if relative.is_absolute():
+            errors.append(
+                "runtime_dependencies.python.requirements must be relative to "
+                "the Recipe repository"
+            )
+        else:
+            repository = (
+                repository_root.resolve()
+                if repository_root is not None
+                else _recipe_repository_root(recipe)
+            )
+            resolved = (repository / relative).resolve()
+            if repository not in resolved.parents:
+                errors.append(
+                    "runtime_dependencies.python.requirements must stay inside "
+                    "the Recipe repository"
+                )
+            elif not resolved.is_file():
+                errors.append(
+                    "runtime_dependencies.python.requirements file not found: "
+                    f"{resolved}"
+                )
+
+    signals = _foundation_usage_signals(execution_environment)
+    if signals:
+        errors.append(
+            "Foundation-Python-only Recipe conflicts with Core runtime signals: "
+            + ", ".join(signals)
+        )
+
+    if errors:
+        details = "\n".join(f"  - {error}" for error in errors)
+        raise FoundationError(
+            f"{recipe}: invalid Foundation-Python-only Recipe:\n{details}"
+        )
+
+
 def _scalar(value: str):
     value = value.strip()
     if value == "{}":
@@ -50,6 +213,11 @@ def _scalar(value: str):
 
 
 def load_foundation_requirements(path: Path) -> dict[str, dict]:
+    data = _load_recipe_document(path)
+    if data.get("foundation_requirements") == {}:
+        validate_foundation_execution_contract(path, data)
+        return {}
+
     lines = path.read_text(encoding="utf-8").splitlines()
     start = next(
         (
@@ -66,8 +234,6 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
         raise FoundationError(f"foundation_requirements not found: {path}")
 
     inline_value = lines[start].strip().split(":", 1)[1].strip()
-    if inline_value == "{}":
-        return {}
     if inline_value:
         raise FoundationError(
             f"foundation_requirements must be a mapping: {path}"

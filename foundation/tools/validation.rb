@@ -92,6 +92,11 @@ module FoundationValidation
         errors << "#{label}: required Foundation contract must use hakoniwa.install_prefix work/foundation/install"
       end
 
+      signals = foundation_usage_signals(execution_environment)
+      if python_only && !signals.empty?
+        errors << "#{label}: Foundation-Python-only Recipe conflicts with Core runtime signals: #{signals.join(', ')}"
+      end
+
       hakopy = execution_environment.is_a?(Hash) ? execution_environment.dig("python", "hakopy_available") : nil
       uses_hakopy = hakopy == true || hakopy.to_s.start_with?("required")
       if uses_hakopy
