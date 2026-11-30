@@ -143,6 +143,48 @@ been initialized. Component-owned launch wrappers should use the Foundation
 interpreter and fail before starting assets when the required modules cannot be
 imported.
 
+The Workspace guard is a warning when it is embedded in `recipe.py` and
+`foundation.py`, and it only runs when those tools are used. A component tool
+started directly from its own checkout with an ambient interpreter is never seen.
+This matters only when the selected Recipe requires the managed Workspace
+(`execution_environment.workspace.mode: managed`); a Recipe that declares
+`foundation_contract.mode: not_required` and its own venv (for example the AgileX
+Tracer conversion) is a valid path and must not be stopped.
+
+For a long-running entry point (conversion, verification, batch evaluation) that
+belongs to such a managed Recipe, check before any side effect:
+
+- run the guard directly as `<HAKONIWA_WORKSPACE_ROOT>/tools/workspace_guard.py`
+  (a path from the Business Pack root works after `cd`) in the bare Workspace
+  environment, before the Recipe's own `recipe_runtime.environment` is applied; it
+  exits 1 on a Workspace mismatch, including a set `PYTHONPATH`. Some Recipes
+  legitimately set `PYTHONPATH` themselves (for example City World points it at a
+  declared dependency's `src`), so do not run the guard on that final environment;
+- after the Recipe settings are applied, compare the module origins with what the
+  Recipe declares: an origin under a path the Recipe put on `PYTHONPATH` through a
+  declared dependency is expected; any other origin outside Foundation is not;
+- in the verified process itself, check `sys.executable` and `sys.prefix` against
+  the Foundation Python; the guard inspects the environment variables, so another
+  interpreter started by absolute path with the right variables still passes it;
+- confirm where the depended modules are imported from, the way
+  `tools/workspace.py doctor` does: every origin (`__file__`, and
+  `__spec__.submodule_search_locations` for namespace packages whose `__file__`
+  is `None`) must be under a location the Foundation manages, not only under the
+  venv, or under a dependency path the Recipe declares; `hakopy` is installed in
+  `install/share/hakoniwa/python`;
+- compare the tool revisions and package versions pinned by the Recipe; read the
+  pins from the Recipe instead of duplicating them in code.
+
+This is for the standard Workspace. A Windows portable Workspace puts
+`install/python` itself first on `PATH`, which the standard guard does not expect;
+there, use the portable runtime's own prepare-and-doctor check instead of
+requiring the standard guard to pass.
+
+Report each mismatch with its expected and actual value and the next step for its
+kind: re-enter with `tools/workspace.py enter` or `run` for an environment
+mismatch; run `tools/recipe.py plan --recipe <recipe>` for a revision or version
+mismatch, since re-entering the Workspace does not change a checkout.
+
 Native binary dependencies follow the shared `schemas/native-runtime.yaml`
 contract. Catalog profiles declare the distribution release, managed runtimes,
 binary roles, and required libraries for each platform. Recipes select a profile
@@ -790,6 +832,13 @@ or `blocked` instead of writing runnable-looking commands.
 Avoid these mistakes:
 
 - treating a repository README command as a full Hakoniwa Recipe;
+- for a Recipe that requires the managed Workspace, running a component tool
+  directly from its checkout with an ambient interpreter (system Python, pyenv,
+  another venv, or `PYTHONPATH` additions) instead of through
+  `tools/workspace.py enter` or `run`; the embedded guard does not see such a run,
+  and its records are not Foundation evidence;
+- giving a finish time for a long run without checking which stage is running now
+  and how long each stage took in the previous run;
 - searching source text for a keyword and claiming executable feasibility;
 - starting a simulator without identifying the PDU config;
 - issuing `hako-cmd start` before required assets have registered;

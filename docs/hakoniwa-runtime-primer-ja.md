@@ -110,6 +110,44 @@ Python 3.12はBusiness Pack Foundationの共通契約であり、個々のRecipe
 interpreterを使用し、必要な箱庭packageをimportできない場合はasset起動前に
 失敗させるべきです。
 
+Workspaceの見張りは、`recipe.py`や`foundation.py`に組み込まれたときは警告であり、
+それらの道具を使ったときにしか動きません。コンポーネントのcheckoutから、外の
+interpreterで直接起動した道具は見えません。これが問題になるのは、選んだRecipeが
+管理されたWorkspaceを要求する場合（`execution_environment.workspace.mode: managed`）
+だけです。`foundation_contract.mode: not_required`と自分のvenvを宣言したRecipe
+（例：AgileX Tracerの変換）は正当な経路であり、止めてはいけません。
+
+そのような管理Recipeに属する、長く動く入口（変換、検証、一括評価）は、副作用を
+始める前に次を確かめます。
+
+- 見張りを`<HAKONIWA_WORKSPACE_ROOT>/tools/workspace_guard.py`として直接実行する
+  （Business Packのルートからのパスなら`cd`のあとでも動く）。実行するのは、Recipe
+  自身の`recipe_runtime.environment`を加える前の素のWorkspaceの環境で行う。不一致では
+  終了コード1を返し、`PYTHONPATH`の設定も検出する。Recipeによっては正当に
+  `PYTHONPATH`を設定する（例：City Worldは宣言した依存先の`src`を指す）ので、
+  加えたあとの最終の環境に見張りをかけない。
+- Recipeの設定を加えたあとは、moduleの読み込み元を、Recipeの宣言と照らし合わせる。
+  宣言した依存先を通じてRecipeが`PYTHONPATH`に置いたパスの下は想定どおり。それ以外で
+  Foundationの外にある読み込み元は想定外とする。
+- 検証するプロセス自身の中で、`sys.executable`と`sys.prefix`がFoundation Pythonの
+  ものかを確かめる。見張りは環境変数を調べるので、正しい変数を引き継いだまま別の
+  Pythonを絶対パスで起動すると通ってしまう。
+- 依存するmoduleの読み込み元を、`tools/workspace.py doctor`と同じ方法で確かめる。
+  すべての読み込み元（`__file__`と、`__file__`が`None`になる名前空間packageでは
+  `__spec__.submodule_search_locations`）が、venvの下に限らずFoundationが管理する
+  配置先の下、またはRecipeが宣言した依存先のパスの下にあること。`hakopy`の正規の配置は`install/share/hakoniwa/python`。
+- Recipeが固定した道具のrevisionとpackageの版を比べる。固定値はコードに二重に書かず
+  Recipeから読む。
+
+これは通常のWorkspaceの手順です。WindowsのPortable版は`install/python`そのものを
+`PATH`の先頭に置き、通常の見張りの期待と異なります。Portable版では、通常の見張りの
+成功を必須にせず、Portable版に同梱の準備と検査（prepare-and-doctor）を使います。
+
+不一致は期待値と実際の値を出し、種類ごとに次の一歩を案内します。環境の不一致には
+`tools/workspace.py enter`または`run`で入り直すこと、revisionや版の不一致には
+`tools/recipe.py plan --recipe <recipe>`を案内します。Workspaceに入り直しても
+checkoutは変わらないためです。
+
 ## アセット
 
 アセットとは、箱庭の規約に従って管理されるランタイム参加者です。ネイティブシミュレータ、コントローラ、可視化ツール、ブリッジ、サービスなどが該当します。
@@ -620,6 +658,12 @@ Windowsのmmapバックエンドは、既存の `mmap-*.bin` をサイズ変更�
 次のような誤りを避けてください。
 
 - リポジトリREADMEにあるcommandを、そのまま完全な箱庭Recipeとして扱う。
+- 管理されたWorkspaceを要求するRecipeで、`tools/workspace.py enter` や `run` を
+  通さず、コンポーネントのcheckoutから外のinterpreter（system Python、pyenv、別venv、
+  `PYTHONPATH`の追加）で道具を直接起動する。組み込みの見張りには見えず、その記録は
+  Foundationの証跡になりません。
+- 長い実行の終了時刻を、いま動いている段と、前回の段ごとの所要時間を確かめずに
+  伝える。
 - ソースコード内をkeyword検索しただけで、実行可能性があると主張する。
 - PDU設定を特定せずにsimulatorを起動する。
 - 必要なアセット登録が完了する前に `hako-cmd start` を実行する。

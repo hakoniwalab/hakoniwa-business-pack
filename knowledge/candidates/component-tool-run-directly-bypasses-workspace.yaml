@@ -1,0 +1,115 @@
+id: component-tool-run-directly-bypasses-workspace
+title: A component tool run directly with an ambient interpreter bypasses the Workspace guard
+status: validating
+
+knowledge_type:
+  - known_pitfall
+  - validation_rule
+
+summary: >
+  An AI agent started a component's long verification script directly from the
+  component checkout with an ambient pyenv Python. The run used a different MuJoCo
+  than the Foundation, ran for about an hour and failed only at a late version check.
+  The Workspace guard is a warning when embedded in recipe.py / foundation.py and
+  only runs when those tools are used, so it never saw the run. This applies only to
+  Recipes that require the managed Workspace; Recipes with
+  foundation_contract.mode not_required and their own venv are valid paths. Earlier records from the same machine had been taken with a
+  package directory added through PYTHONPATH, which is not Foundation evidence either.
+
+observation:
+  context: >
+    2026-11-30, verification of a private component on macOS arm64 that converts
+    input data and loads the result in MuJoCo.
+  details:
+    - >-
+      The script was started as `python3 <component>/<script>.py`; `python3` resolved to
+      pyenv 3.12.3 with MuJoCo 3.7.0 while the Foundation Python had MuJoCo 3.16.0.
+    - The component README said to use the Foundation Python; the agent did not read it before running.
+    - >-
+      Re-run through `python tools/workspace.py run -- ...`, the same input loaded in 15 s
+      instead of 1070 s and every stage ran.
+    - >-
+      `workspace.py run` executes from the Business Pack root, so a relative script path
+      of the component fails unless the command changes directory first.
+    - >-
+      The component then gained its own preflight that reads the pins from its Recipe and
+      stops before any side effect outside the Workspace; a direct run now exits 2 at once.
+    - >-
+      Review finding: a check of Workspace variables, sys.prefix and package versions still
+      passes when PYTHONPATH loads a same-named module from elsewhere. Running
+      tools/workspace_guard.py directly exits 1 in that state, and checking module.__file__
+      shows the real origin.
+    - >-
+      Review finding: a revision mismatch is not fixed by re-entering the Workspace; the
+      remediation for it is recipe.py plan, not workspace.py enter.
+    - >-
+      Second review: requiring module.__file__ under the venv rejects a valid hakopy
+      (install/share/hakoniwa/python) and namespace packages with __file__ None; the guard
+      passes another interpreter started with the right environment variables; the Windows
+      portable layout differs from what the standard guard expects.
+    - >-
+      Third review: a Recipe may set PYTHONPATH itself (City World), so the guard must run on
+      the bare Workspace environment and the final environment is checked against the
+      Recipe's declared dependency paths instead.
+
+sources:
+  repositories:
+    - repository: hakoniwalab/hakoniwa-business-pack
+      path: docs/hakoniwa-workspace-environment-ja.md
+      revision: c464948
+  runtime_evidence:
+    - description: Private component verification records (load stage mujoco_version 3.7.0 vs 3.16.0); kept in the component repository.
+  expert_input:
+    - source: hakoniwa-maintainer
+      statement: The Business Pack should be the entry for running Hakoniwa work; bypassing it is the failure.
+
+confidence: high
+
+contradictions: []
+
+validation:
+  status: partially_verified
+  required:
+    - Confirm on Windows that a component-side preflight stops a direct run the same way.
+  notes:
+    - Verified on macOS arm64 for one private component.
+
+tracking:
+  implementation_status: in_progress
+  issues: []
+
+promotion_targets:
+  catalog: []
+  runtime_primer: true
+  base_ecosystem_guide: false
+  component_asset_guide: false
+  recipes: []
+  executable_guardrails:
+    - repository: component repositories with long-running entry points
+      kind: doctor
+      path: the component entry point
+      mode: detect-and-suggest-remediation
+      notes:
+        - Only for entry points of Recipes with execution_environment.workspace.mode managed.
+        - Run <HAKONIWA_WORKSPACE_ROOT>/tools/workspace_guard.py directly in the bare Workspace environment, before the Recipe's recipe_runtime.environment (exit 1 on mismatch, includes PYTHONPATH).
+        - After the Recipe settings are applied, origins under a dependency path the Recipe put on PYTHONPATH are expected (City World sets PYTHONPATH to a declared dependency's src); other origins outside Foundation are not.
+        - In the verified process itself check sys.executable and sys.prefix; the guard reads environment variables, so another interpreter started by absolute path passes it.
+        - Check module origins like workspace.py doctor - __file__ and namespace search locations under Foundation-managed locations (hakopy lives in install/share/hakoniwa/python).
+        - Compare pinned revisions and versions read from the Recipe.
+        - Standard Workspace only; a Windows portable Workspace uses its own prepare-and-doctor check.
+        - Remediation by kind - environment mismatch to workspace.py enter or run; revision or version mismatch to recipe.py plan.
+
+promotion_rationale:
+  - The Runtime Primer's AI failure list and its Python section are where agents look before running; the guard cannot cover direct runs, so the rule must reach the component owners.
+  - An executable guardrail belongs to the component, matching the Business Pack rule that runtime checks are component-owned.
+
+resolution:
+  status: documented
+  fixed_by: []
+  verified: false
+  promoted_to:
+    - docs/hakoniwa-runtime-primer.md (Python section, Common AI Failure Modes)
+    - docs/hakoniwa-runtime-primer-ja.md
+  executable_guardrails: []
+  notes:
+    - workspace.py run gains a --cwd option in a separate change.
