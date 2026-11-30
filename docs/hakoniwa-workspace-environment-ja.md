@@ -102,6 +102,12 @@ python tools/workspace.py run -- python tools/foundation.py doctor \
   --recipe recipes/examples/drone-single-mujoco-threejs.yaml
 ```
 
+別のディレクトリを基準にしたコマンドをOS固有のshellに依存せず実行するには、そのディレクトリを明示します。
+
+```bash
+python tools/workspace.py run --cwd ../component-repository -- python assets/check.py
+```
+
 ## Python bindingの検証
 
 Workspaceへ入った後、次で実際に選択されたPythonとmodule originを確認できます。
