@@ -196,9 +196,23 @@ allowed_validation_statuses = %w[not_tested partially_verified verified blocked]
 allowed_step_statuses = %w[not_tested verified blocked skipped].to_set
 native_runtime_schema = load_yaml_file(File.join(ROOT, "schemas", "native-runtime.yaml"))
 
-recipe_paths = RECIPE_DIRS.flat_map { |dir| Dir[File.join(dir, "*.yaml")] }.sort
 errors = []
 warnings = []
+recipe_arguments = $PROGRAM_NAME == __FILE__ ? ARGV : []
+recipe_paths = if recipe_arguments.empty?
+                 RECIPE_DIRS.flat_map { |dir| Dir[File.join(dir, "*.yaml")] }.sort
+               else
+                 recipe_arguments.each_with_object([]) do |argument, paths|
+                   path = File.expand_path(argument)
+                   if !File.exist?(path)
+                     errors << "recipe path does not exist: #{path}"
+                   elsif !File.file?(path)
+                     errors << "recipe path is not a file: #{path}"
+                   else
+                     paths << path
+                   end
+                 end
+               end
 
 recipe_paths.each do |path|
   data = load_yaml_file(path)
