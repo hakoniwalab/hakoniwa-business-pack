@@ -1017,6 +1017,33 @@ class RecipeGuideTest(unittest.TestCase):
                     self.assertIn("workspace.mode must be managed", stderr.getvalue())
                     self.assertFalse((business_root / "work").exists())
 
+    def test_required_contract_without_foundation_requirements_blocks_commands(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            business_root = Path(temporary) / "hakoniwa-business-pack"
+            (business_root / ".git").mkdir(parents=True)
+            (business_root / "requirements.txt").write_text(
+                "example-package==1.0.0\n", encoding="utf-8"
+            )
+            recipe_path = business_root / "demo.yaml"
+            recipe_path.write_text("id: demo\n", encoding="utf-8")
+            data = self.python_only_recipe_data("demo", "requirements.txt")
+            del data["foundation_requirements"]
+
+            for command in ("doctor", "plan", "configure"):
+                with self.subTest(command=command):
+                    stderr = io.StringIO()
+                    with mock.patch.object(guide, "root", return_value=business_root):
+                        with mock.patch.object(guide, "load_recipe", return_value=data):
+                            with mock.patch.object(guide, "warn_if_workspace_invalid"):
+                                with mock.patch.object(guide.sys, "stderr", stderr):
+                                    result = guide.main(
+                                        [command, "--recipe", str(recipe_path)]
+                                    )
+
+                    self.assertEqual(result, 2)
+                    self.assertIn("foundation_requirements is missing", stderr.getvalue())
+                    self.assertFalse((business_root / "work").exists())
+
     def test_python_only_recipe_rejects_core_runtime_signals(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             repository = Path(temporary) / "python-only-recipe"

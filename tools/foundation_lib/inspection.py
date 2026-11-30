@@ -229,11 +229,14 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
         raise FoundationError(f"foundation_requirements not found: {path}")
 
     inline_value = lines[start].strip().split(":", 1)[1].strip()
-    if inline_value.split("#", 1)[0].strip() == "{}":
+    if inline_value.split("#", 1)[0].strip().startswith("{"):
+        # A flow mapping ({}, { }, or {} split over lines): read the parsed YAML
+        # value instead of the text. Only the empty mapping is accepted here;
+        # component requirements stay a block mapping read below without Ruby.
         data = _load_recipe_document(path)
         if data.get("foundation_requirements") != {}:
             raise FoundationError(
-                f"foundation_requirements must be an empty mapping: {path}"
+                f"foundation_requirements must be an empty mapping or a block mapping: {path}"
             )
         validate_foundation_execution_contract(path, data)
         return {}

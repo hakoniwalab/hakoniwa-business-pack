@@ -434,7 +434,7 @@ class FoundationInspectorTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-    def write_python_only_recipe(self, comment: str = "") -> None:
+    def write_python_only_recipe(self, comment: str = "", mapping: str = "{}") -> None:
         (self.root / "requirements.txt").write_text(
             "example-package==1.0.0\n",
             encoding="utf-8",
@@ -444,7 +444,7 @@ class FoundationInspectorTest(unittest.TestCase):
             "foundation_contract:\n"
             "  mode: required\n"
             "  reason: Uses Foundation Python.\n"
-            f"foundation_requirements: {{}}{comment}\n"
+            f"foundation_requirements: {mapping}{comment}\n"
             "execution_environment:\n"
             "  workspace:\n"
             "    mode: managed\n"
@@ -608,6 +608,16 @@ class FoundationInspectorTest(unittest.TestCase):
 
         self.assertEqual(result["status"], "SATISFIED")
         self.assertEqual(result["components"], [])
+
+    def test_python_only_spaced_and_multiline_empty_mappings_are_loaded_as_yaml(self) -> None:
+        for mapping in ("{ }", "{\n  }"):
+            with self.subTest(mapping=mapping):
+                self.write_python_only_recipe(mapping=mapping)
+
+                result = foundation.inspect_foundation(self.recipe, self.prefix)
+
+                self.assertEqual(result["status"], "SATISFIED")
+                self.assertEqual(result["components"], [])
 
     def test_windows_vcpkg_component_reports_missing_foundation_toolchain(self) -> None:
         self.write_recipe(

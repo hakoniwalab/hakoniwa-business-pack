@@ -958,6 +958,16 @@ def _foundation_requirements_input(
     data: dict,
     generated_path: Path | None = None,
 ) -> Path | None:
+    contract = data.get("foundation_contract")
+    if (
+        isinstance(contract, dict)
+        and contract.get("mode") == "required"
+        and not isinstance(data.get("foundation_requirements"), dict)
+    ):
+        raise RecipeGuideError(
+            "foundation_contract.mode is required but foundation_requirements is "
+            "missing; declare the components, or {} for a Foundation-Python-only Recipe"
+        )
     if data.get("foundation_requirements") == {}:
         try:
             validate_foundation_execution_contract(
