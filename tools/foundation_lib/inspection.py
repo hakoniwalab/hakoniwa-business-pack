@@ -229,7 +229,21 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
         raise FoundationError(f"foundation_requirements not found: {path}")
 
     inline_value = lines[start].strip().split(":", 1)[1].strip()
-    if inline_value.split("#", 1)[0].strip().startswith("{"):
+    flow_value = inline_value.split("#", 1)[0].strip()
+    if not flow_value:
+        # The value may start on a later line ("foundation_requirements:\n  {}").
+        # Skip blank and comment lines and look at the first value line.
+        first_value = next(
+            (
+                line.strip()
+                for line in lines[start + 1 :]
+                if line.strip() and not line.lstrip().startswith("#")
+            ),
+            "",
+        )
+        if first_value.startswith("{"):
+            flow_value = first_value
+    if flow_value.startswith("{"):
         # A flow mapping ({}, { }, or {} split over lines): read the parsed YAML
         # value instead of the text. Only the empty mapping is accepted here;
         # component requirements stay a block mapping read below without Ruby.

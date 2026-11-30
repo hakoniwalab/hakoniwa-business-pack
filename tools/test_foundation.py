@@ -610,7 +610,7 @@ class FoundationInspectorTest(unittest.TestCase):
         self.assertEqual(result["components"], [])
 
     def test_python_only_spaced_and_multiline_empty_mappings_are_loaded_as_yaml(self) -> None:
-        for mapping in ("{ }", "{\n  }"):
+        for mapping in ("{ }", "{\n  }", "\n  {}", "\n  # Python only\n  {}"):
             with self.subTest(mapping=mapping):
                 self.write_python_only_recipe(mapping=mapping)
 
