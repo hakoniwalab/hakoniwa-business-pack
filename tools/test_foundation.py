@@ -538,6 +538,34 @@ class FoundationInspectorTest(unittest.TestCase):
         self.assertEqual(result["status"], "SATISFIED")
         self.assertEqual(result["components"][0]["reasons"], [])
 
+    def test_nonempty_recipe_doctor_json_does_not_start_ruby(self) -> None:
+        self.write_recipe(
+            "  component-a:\n"
+            "    capabilities:\n"
+            "      available: true\n"
+        )
+        output = io.StringIO()
+        with mock.patch.object(foundation, "warn_if_workspace_invalid"), \
+                mock.patch(
+                    "foundation_lib.inspection.subprocess.run",
+                    side_effect=FileNotFoundError("ruby is unavailable"),
+                ) as ruby, \
+                mock.patch("sys.stdout", output):
+            status = foundation.main([
+                "doctor",
+                "--recipe",
+                str(self.recipe),
+                "--install-dir",
+                str(self.prefix),
+                "--json",
+            ])
+
+        self.assertEqual(status, 1)
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["status"], "MISSING")
+        self.assertEqual(result["components"][0]["component"], "component-a")
+        ruby.assert_not_called()
+
     def test_python_only_inspection_checks_python_without_components(self) -> None:
         self.write_python_only_recipe()
 

@@ -213,11 +213,6 @@ def _scalar(value: str):
 
 
 def load_foundation_requirements(path: Path) -> dict[str, dict]:
-    data = _load_recipe_document(path)
-    if data.get("foundation_requirements") == {}:
-        validate_foundation_execution_contract(path, data)
-        return {}
-
     lines = path.read_text(encoding="utf-8").splitlines()
     start = next(
         (
@@ -234,6 +229,14 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
         raise FoundationError(f"foundation_requirements not found: {path}")
 
     inline_value = lines[start].strip().split(":", 1)[1].strip()
+    if inline_value.split("#", 1)[0].strip() == "{}":
+        data = _load_recipe_document(path)
+        if data.get("foundation_requirements") != {}:
+            raise FoundationError(
+                f"foundation_requirements must be an empty mapping: {path}"
+            )
+        validate_foundation_execution_contract(path, data)
+        return {}
     if inline_value:
         raise FoundationError(
             f"foundation_requirements must be a mapping: {path}"
