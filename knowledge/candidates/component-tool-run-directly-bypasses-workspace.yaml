@@ -47,6 +47,10 @@ observation:
       (install/share/hakoniwa/python) and namespace packages with __file__ None; the guard
       passes another interpreter started with the right environment variables; the Windows
       portable layout differs from what the standard guard expects.
+    - >-
+      Third review: a Recipe may set PYTHONPATH itself (City World), so the guard must run on
+      the bare Workspace environment and the final environment is checked against the
+      Recipe's declared dependency paths instead.
 
 sources:
   repositories:
@@ -87,7 +91,8 @@ promotion_targets:
       mode: detect-and-suggest-remediation
       notes:
         - Only for entry points of Recipes with execution_environment.workspace.mode managed.
-        - Run <HAKONIWA_WORKSPACE_ROOT>/tools/workspace_guard.py directly (exit 1 on mismatch, includes PYTHONPATH).
+        - Run <HAKONIWA_WORKSPACE_ROOT>/tools/workspace_guard.py directly in the bare Workspace environment, before the Recipe's recipe_runtime.environment (exit 1 on mismatch, includes PYTHONPATH).
+        - After the Recipe settings are applied, origins under a dependency path the Recipe put on PYTHONPATH are expected (City World sets PYTHONPATH to a declared dependency's src); other origins outside Foundation are not.
         - In the verified process itself check sys.executable and sys.prefix; the guard reads environment variables, so another interpreter started by absolute path passes it.
         - Check module origins like workspace.py doctor - __file__ and namespace search locations under Foundation-managed locations (hakopy lives in install/share/hakoniwa/python).
         - Compare pinned revisions and versions read from the Recipe.

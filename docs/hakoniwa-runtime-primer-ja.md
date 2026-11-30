@@ -121,15 +121,21 @@ interpreterで直接起動した道具は見えません。これが問題にな
 始める前に次を確かめます。
 
 - 見張りを`<HAKONIWA_WORKSPACE_ROOT>/tools/workspace_guard.py`として直接実行する
-  （Business Packのルートからのパスなら`cd`のあとでも動く）。Workspaceの不一致では
-  終了コード1を返し、`PYTHONPATH`の設定も検出する。
+  （Business Packのルートからのパスなら`cd`のあとでも動く）。実行するのは、Recipe
+  自身の`recipe_runtime.environment`を加える前の素のWorkspaceの環境で行う。不一致では
+  終了コード1を返し、`PYTHONPATH`の設定も検出する。Recipeによっては正当に
+  `PYTHONPATH`を設定する（例：City Worldは宣言した依存先の`src`を指す）ので、
+  加えたあとの最終の環境に見張りをかけない。
+- Recipeの設定を加えたあとは、moduleの読み込み元を、Recipeの宣言と照らし合わせる。
+  宣言した依存先を通じてRecipeが`PYTHONPATH`に置いたパスの下は想定どおり。それ以外で
+  Foundationの外にある読み込み元は想定外とする。
 - 検証するプロセス自身の中で、`sys.executable`と`sys.prefix`がFoundation Pythonの
   ものかを確かめる。見張りは環境変数を調べるので、正しい変数を引き継いだまま別の
   Pythonを絶対パスで起動すると通ってしまう。
 - 依存するmoduleの読み込み元を、`tools/workspace.py doctor`と同じ方法で確かめる。
   すべての読み込み元（`__file__`と、`__file__`が`None`になる名前空間packageでは
   `__spec__.submodule_search_locations`）が、venvの下に限らずFoundationが管理する
-  配置先の下にあること。`hakopy`の正規の配置は`install/share/hakoniwa/python`。
+  配置先の下、またはRecipeが宣言した依存先のパスの下にあること。`hakopy`の正規の配置は`install/share/hakoniwa/python`。
 - Recipeが固定した道具のrevisionとpackageの版を比べる。固定値はコードに二重に書かず
   Recipeから読む。
 

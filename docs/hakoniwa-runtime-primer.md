@@ -155,8 +155,14 @@ For a long-running entry point (conversion, verification, batch evaluation) that
 belongs to such a managed Recipe, check before any side effect:
 
 - run the guard directly as `<HAKONIWA_WORKSPACE_ROOT>/tools/workspace_guard.py`
-  (a path from the Business Pack root works after `cd`); it exits 1 on a
-  Workspace mismatch, including a set `PYTHONPATH`;
+  (a path from the Business Pack root works after `cd`) in the bare Workspace
+  environment, before the Recipe's own `recipe_runtime.environment` is applied; it
+  exits 1 on a Workspace mismatch, including a set `PYTHONPATH`. Some Recipes
+  legitimately set `PYTHONPATH` themselves (for example City World points it at a
+  declared dependency's `src`), so do not run the guard on that final environment;
+- after the Recipe settings are applied, compare the module origins with what the
+  Recipe declares: an origin under a path the Recipe put on `PYTHONPATH` through a
+  declared dependency is expected; any other origin outside Foundation is not;
 - in the verified process itself, check `sys.executable` and `sys.prefix` against
   the Foundation Python; the guard inspects the environment variables, so another
   interpreter started by absolute path with the right variables still passes it;
@@ -164,7 +170,8 @@ belongs to such a managed Recipe, check before any side effect:
   `tools/workspace.py doctor` does: every origin (`__file__`, and
   `__spec__.submodule_search_locations` for namespace packages whose `__file__`
   is `None`) must be under a location the Foundation manages, not only under the
-  venv; `hakopy` is installed in `install/share/hakoniwa/python`;
+  venv, or under a dependency path the Recipe declares; `hakopy` is installed in
+  `install/share/hakoniwa/python`;
 - compare the tool revisions and package versions pinned by the Recipe; read the
   pins from the Recipe instead of duplicating them in code.
 
