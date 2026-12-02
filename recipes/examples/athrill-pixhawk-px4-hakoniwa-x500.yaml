@@ -1,0 +1,386 @@
+id: athrill-pixhawk-px4-hakoniwa-x500
+title: Athrill Pixhawk 4 PX4 Hakoniwa Drone x500 Flight
+recipe_version: 0.1
+goal:
+  user_request: Run the published PX4 Pixhawk 4 ELF on Athrill STM32 as a Hakoniwa asset, fly the Hakoniwa Drone x500 as a second asset, and verify a scripted route from its ULog.
+  description: >
+    Build the Hakoniwa sensor device and the portable Athrill STM32 Foundation
+    component, run the unmodified PX4 v1.17.0 Pixhawk 4 ELF and Hakoniwa Drone
+    v5.2.0 x500 aircraft service as two Core PRO assets, take off to 2.5 m,
+    move 5 m north, land, extract the newest ULog from the emulated SD card,
+    and check the flight and estimator evidence.
+feasibility:
+  status: feasible
+  confidence: high
+  rationale:
+    - athrill-target-stm32 documents the two-asset Hakoniwa link and supplies the first-boot, route-flight, SD extraction and ULog analysis tools.
+    - Hakoniwa Drone v5.2.0 publishes native x500 aircraft-service archives for macOS arm64, Linux x86_64 and Windows x64.
+    - Foundation builds athrill3 with Hakoniwa, JIT and tick skip from pinned source on each host rather than relying on a release executable.
+    - The Recipe keeps firmware state, native builds, release archives, Launcher state and logs inside the Business Pack workspace.
+validation:
+  status: not_tested
+  summary: The cross-platform composition and offline helper contracts are statically checked; no GUI flight has been run through this Recipe yet.
+  steps:
+    - id: macos_arm64_e2e
+      status: not_tested
+      evidence: []
+    - id: linux_x86_64_e2e
+      status: not_tested
+      evidence: []
+    - id: windows_x64_e2e
+      status: not_tested
+      evidence: []
+constraints:
+  - macos-arm64-linux-x86_64-or-native-windows-x64
+  - pixhawk4-fmuv5
+  - px4-v1.17.0-published-elf
+  - public-hakoniwa-drone-v5.2.0
+  - local-two-asset-core-pro-runtime
+  - functional-emulation-not-hardware-proof
+target_environment:
+  required_for: executable-demo
+  status: specified
+  os: macOS | Linux | Windows
+  os_version: macOS 14 or newer | current Ubuntu x86_64 | Windows 11
+  architecture: arm64 | x86_64 | x64
+  execution_mode: native
+  runtimes:
+    - name: Python
+      required: true
+      version: "3.12 or later"
+      path: work/foundation/install/python
+    - name: CMake and native C/C++ toolchain
+      required: true
+      version: current
+      path: host
+    - name: MuJoCo viewer
+      required: true
+      version: Hakoniwa Drone v5.2.0 release
+      path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500/drone-core-bin
+  hakoniwa:
+    install_prefix: work/foundation/install
+    components_built: [hakoniwa-core-pro, hakoniwa-pdu-python, athrill-target-stm32]
+execution_environment:
+  required_for: executable-demo
+  status: specified
+  workspace:
+    mode: managed
+  os: macOS | Linux | Windows
+  architecture: arm64 | x86_64 | x64
+  execution_mode: native
+  gui:
+    required: true
+    status: local-mujoco-viewer
+  shared_memory:
+    required: true
+    access: requires-local-process-permission
+  python:
+    environment: foundation-venv
+    path: work/foundation/install/python
+    version: "3.12 or later"
+    hakopy_available: not-required
+  hakoniwa:
+    install_prefix: work/foundation/install
+    hako_cmd_access: required-local-command
+  notes:
+    - TCP 5760 must be free for PX4 MAVLink.
+    - Linux uses the Foundation lib directory on LD_LIBRARY_PATH for both assets because lnx.zip omits the Core libraries.
+    - macOS relies on linked install names and release-local libraries; the Recipe removes DYLD_LIBRARY_PATH instead of injecting it.
+    - The published mac.zip expects a compatible host GLFW runtime to be present; this Recipe does not install or inject one outside the workspace.
+    - Windows requires the Visual Studio Desktop development with C++ workload, Ninja, the vcpkg root registered with tools/foundation.py toolchain, and Git for Windows sh.exe under Program Files.
+foundation_contract:
+  mode: required
+  reason: Foundation owns Core PRO, hako-cmd, the Python Launcher, the portable athrill3 build, shared-memory runtime files and Component Receipts.
+runtime_dependencies:
+  python:
+    interpreter: work/foundation/install/python
+    requirements: recipes/requirements/athrill-pixhawk-px4-hakoniwa.txt
+    packages:
+      - name: pymavlink
+        version: ">=2.4.49,<3"
+        purpose: Arm, take off, reposition and land PX4 over MAVLink.
+      - name: numpy
+        version: ">=2,<3"
+        purpose: Calculate flight, estimator and position evidence from the ULog.
+      - name: pyulog
+        version: ">=1.2,<2"
+        purpose: Read PX4 ULog topics for the flight oracle.
+foundation_requirements:
+  hakoniwa-core-pro:
+    capabilities:
+      shared_memory: true
+      hako_cmd: true
+  hakoniwa-pdu-python:
+    capabilities:
+      hako_launcher: true
+      shm_backend: true
+  athrill-target-stm32:
+    version:
+      min: 0.5.0
+    capabilities:
+      target_stm32: true
+      exdev: true
+      jit: true
+      tick_skip: true
+      hakoniwa: false
+recipe_local_requirements_schema_version: 1
+recipe_local_requirements:
+  athrill:
+    root:
+      default_path: ../athrill
+      override_env: ATHRILL_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/athrill.git
+      revision: ebda4033d02679ddb76636da859079ed25e2c5a8
+    required_artifacts:
+      - path: src/inc/athrill_exdev.h
+        kind: file
+  athrill-arm-common:
+    root:
+      default_path: ../athrill-arm-common
+      override_env: ATHRILL_ARM_COMMON_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-arm-common.git
+      revision: fbfc3c9062afe6fcc51efa83b545dd11a6eb3e1d
+    required_artifacts:
+      - path: include/arm_common/arm_helpers.h
+        kind: file
+  hakoniwalab-athrill-device:
+    root:
+      default_path: ../athrill-device
+      override_env: ATHRILL_DEVICE_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-device.git
+      revision: c10d64aaf2be284d25a772ed28f6b4f4f008e785
+    required_artifacts:
+      - path: board/common/CMakeLists.txt
+        kind: file
+      - path: boards/pixhawk4/pixhawk4-hakoniwa.dtb
+        kind: file
+  sljit:
+    root:
+      default_path: ../sljit
+      override_env: SLJIT_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/zherczeg/sljit.git
+      revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
+    required_artifacts:
+      - path: sljit_src/sljitLir.c
+        kind: file
+  hakoniwa-drone-core:
+    root:
+      default_path: ../hakoniwa-drone-core
+      override_env: HAKONIWA_DRONE_CORE_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/hakoniwa-drone-core.git
+      revision: a126f15472a060cfd88f59d8d51f8d063057b0e5
+    required_artifacts:
+      - path: config/drone/x500-athrill-px4
+        kind: directory
+      - path: config/pdudef/drone-pdudef-athrill-px4.json
+        kind: file
+recipe_runtime_schema_version: 1
+recipe_runtime:
+  environment:
+    HAKO_FOUNDATION_INSTALL: ${FOUNDATION_INSTALL}
+    HAKO_FOUNDATION_PYTHON: ${FOUNDATION_PYTHON}
+    HAKO_RECIPE_REPOSITORY: ${RECIPE_REPOSITORY}
+    HAKO_RECIPE_WORKSPACE: ${RECIPE_WORKSPACE}
+    ATHRILL_TARGET_ROOT: ${RECIPE_REPOSITORY}/../athrill-target-stm32
+    ATHRILL_DEVICE_ROOT: ${DEPENDENCY:hakoniwalab-athrill-device}
+    ATHRILL_ROOT: ${DEPENDENCY:athrill}
+    HAKO_DRONE_CHECKOUT: ${DEPENDENCY:hakoniwa-drone-core}
+    PX4_ELF: ${RECIPE_REPOSITORY}/work/inputs/px4-v1.17.0/px4_fmu-v5_default.elf
+  launcher:
+    template: recipes/launcher/athrill-pixhawk-px4-hakoniwa-x500.json
+    output: config/launcher.json
+    mode: immediate
+agency_boundary:
+  agent_actions:
+    - id: configure_build_prepare
+      description: Materialize pinned public sources, build Foundation and the sensor plugin, fetch checked release artifacts and prepare Recipe-owned firmware state.
+      autonomous: true
+      preconditions: [user_requested_execution, local-simulation-only]
+    - id: scripted_flight
+      description: Run the software-only route, extract its ULog and evaluate the declared oracle.
+      autonomous: true
+      preconditions: [user_requested_execution, local-simulation-only, gui-capable-session]
+  human_decisions: []
+  human_actions:
+    - id: observe_mujoco
+      description: Observe the local MuJoCo viewer during the scripted flight when visual confirmation is desired.
+      confirmation_required: false
+      required_before: [visual_observation]
+  required_permissions: [local-process-execution, shared-memory-runtime, local-network-port]
+components:
+  - id: athrill
+    roles: [simulation_core]
+  - id: athrill-target-stm32
+    roles: [simulation_core, integration_boundary]
+  - id: hakoniwalab-athrill-device
+    roles: [data_model, integration_boundary]
+  - id: hakoniwa-drone-core
+    roles: [physics_runtime]
+  - id: hakoniwa-core-pro
+    roles: [simulation_core, time_sync]
+  - id: hakoniwa-pdu-python
+    roles: [control_plane]
+connections:
+  - from: athrill-target-stm32
+    to: hakoniwalab-athrill-device
+    interface: Devicetree plugin ABI and libhako_sensor_device native library
+    contract:
+      status: not_tested
+      requires: [32-bit Athrill address width, pixhawk4-hakoniwa.dtb, matching Athrill headers]
+      validation_notes: [The source contract is pinned; this Recipe has not executed it yet.]
+  - from: hakoniwalab-athrill-device
+    to: hakoniwa-drone-core
+    interface: Hakoniwa hil_sensor, hil_gps and hil_actuator PDUs
+    contract:
+      status: not_tested
+      requires: [x500-athrill-px4 airframe, drone-pdudef-athrill-px4.json, Core-compatible native libraries]
+      validation_notes: [The two-asset link is documented upstream; the composed Recipe is not tested.]
+  - from: hakoniwa-pdu-python
+    to: hakoniwa-core-pro
+    interface: Launcher-owned asset lifecycle and hako-cmd start, stop and recover
+    contract:
+      status: not_tested
+      requires: [owned Launcher session, both assets ready before hako-cmd start]
+      validation_notes: [Offline Launcher configuration validation only.]
+data_flow:
+  - x500 physics -> Hakoniwa sensor PDUs -> sensor plugin -> emulated Pixhawk chips -> PX4 drivers and controller
+  - PX4 FMU PWM -> sensor plugin -> Hakoniwa actuator PDU -> x500 motors
+  - scripted MAVLink commands -> PX4 -> route flight -> PX4 ULog on emulated SD -> extraction and analysis
+time_model:
+  mode: foundation-core-two-asset-lockstep
+  notes:
+    - Hakoniwa Drone's aircraft service and Athrill are separate Core PRO assets.
+    - The sensor link advances Athrill to each sensor sample while the aircraft service owns the x500 physics and MuJoCo viewer.
+artifact_sets: {}
+artifacts:
+  - id: athrill3
+    kind: executable
+    path: work/foundation/install/bin/athrill3
+    platforms: [macos-arm64, linux-x86_64]
+  - id: athrill3_windows
+    kind: executable
+    path: work/foundation/install/bin/athrill3.exe
+    platforms: [windows-x64]
+  - id: sensor_device_build
+    kind: directory
+    path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500/build-device
+    platforms: [macos-arm64, linux-x86_64, windows-x64]
+  - id: firmware_state
+    kind: directory
+    path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500/state
+    platforms: [macos-arm64, linux-x86_64, windows-x64]
+  - id: flight_ulog
+    kind: log
+    path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500/logs/flight.ulg
+    platforms: [macos-arm64, linux-x86_64, windows-x64]
+  - id: launcher_session
+    kind: runtime-state
+    path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500/runtime/launcher-session.json
+    platforms: [macos-arm64, linux-x86_64, windows-x64]
+platform_notes:
+  macos:
+    - Native Apple silicon; no DYLD_LIBRARY_PATH injection is used.
+    - A compatible host GLFW runtime required by the published mac.zip must already be available.
+  linux:
+    - Native x86_64; Foundation lib is prepended to LD_LIBRARY_PATH for both assets because lnx.zip omits Core libraries.
+  windows:
+    - Native Windows x64 status is not tested.
+    - Install the Visual Studio Desktop development with C++ workload and Ninja.
+    - Register vcpkg with tools/foundation.py toolchain before configure.
+    - Install Git for Windows; the helper discovers Program Files/Git/bin/sh.exe or Program Files/Git/usr/bin/sh.exe.
+missing_pieces:
+  - Record the complete macOS arm64 configure-through-ULog run before promoting macOS validation.
+  - Record native Linux x86_64 and Windows x64 runs independently; neither inherits macOS validation.
+  - Confirm the exact Windows release binary and DLL loading behavior through a native run; archive selection is tested offline but runtime is not.
+demo:
+  prerequisites:
+    - id: windows_toolchain
+      command: python tools/foundation.py toolchain --recipe-id athrill-pixhawk-px4-hakoniwa-x500 --vcpkg-root C:\path\to\vcpkg
+      expected: Windows only; the selected vcpkg root is registered for the Foundation build. Skip on macOS and Linux.
+  steps:
+    - id: configure
+      command: python tools/recipe/athrill_pixhawk.py configure px4-hakoniwa
+      expected: Foundation and the pinned local source checkouts are satisfied, Python requirements are installed and the two-asset Launcher is materialized.
+    - id: fetch
+      command: python tools/recipe/athrill_pixhawk.py fetch px4-hakoniwa
+      expected: The PX4 v0.5.0 ELF and this host's Drone v5.2.0 archive match their hard-coded published SHA-256 values; the aircraft service is discovered and extracted with Python zipfile.
+    - id: build
+      command: python tools/recipe/athrill_pixhawk.py build px4-hakoniwa
+      expected: build-device contains libhako_sensor_device.dylib, libhako_sensor_device.so or hako_sensor_device.dll for the host.
+    - id: prepare
+      command: python tools/recipe/athrill_pixhawk.py prepare px4-hakoniwa
+      expected: The staged run.sh prints PX4 on Athrill with Hakoniwa, is stopped, and state/fram.bin plus state/sd.img are preserved.
+    - id: start
+      command: python tools/recipe/athrill_pixhawk.py start px4-hakoniwa
+      expected: The Launcher owns the x500 aircraft service and Athrill PX4 assets and opens the local MuJoCo viewer.
+    - id: scenario
+      command: python tools/recipe/athrill_pixhawk.py scenario px4-hakoniwa
+      expected: hako-cmd starts time, PX4 arms after any initial sensor-stale retries, takes off to 2.5 m, moves 5 m north, lands, and the extracted ULog analysis prints PASS.
+    - id: stop
+      command: python tools/recipe/athrill_pixhawk.py stop px4-hakoniwa
+      expected: Launcher terminates both owned assets, then hako-cmd recover clears their stopped Core runtime state.
+  observability:
+    success_signals:
+      - Launcher status is RUNNING before the scenario and TERMINATED after stop.
+      - The MuJoCo x500 takes off, moves north and lands.
+      - logs/flight.ulg exists and analyze_ulog.py prints result PASS for the 2.5 m and 5 m north targets.
+    failure_signals:
+      - A release checksum mismatch, missing native aircraft service, sensor-device build failure or first-boot timeout.
+      - PX4 remains unable to arm after the bounded retry interval.
+      - ULog extraction finds no .ulg file or the flight oracle reports FAIL.
+  cleanup:
+    owner: hakoniwa-launcher
+    provider: hakoniwa-pdu-python
+    mode: background-session
+    target: work/recipes/athrill-pixhawk-px4-hakoniwa-x500/runtime/launcher-session.json
+    normal:
+      interactive: python tools/recipe/athrill_pixhawk.py stop px4-hakoniwa
+      signal: Launcher terminate followed by hako-cmd recover
+    expected_behavior:
+      - Only the two assets recorded in this Recipe's Launcher session are terminated.
+      - Prepared media, logs, ULog and build artifacts remain for inspection.
+    verification_checks:
+      - python tools/recipe/athrill_pixhawk.py status px4-hakoniwa reports TERMINATED.
+      - No Recipe-owned process remains on TCP 5760.
+    cautions:
+      - Do not kill athrill3 or Python processes broadly and do not delete shared-memory files with a broad glob.
+      - Run stop before leaving the Workspace even when the scenario fails.
+expected_result: >
+  The published PX4 Pixhawk 4 firmware flies the public Hakoniwa Drone v5.2.0
+  x500 through the declared two-asset Core runtime, completes the 2.5 m and
+  5 m north route, lands, and produces a ULog whose declared checks all pass.
+source_catalogs:
+  - component_id: athrill
+  - component_id: athrill-target-stm32
+  - component_id: hakoniwalab-athrill-device
+  - component_id: hakoniwa-drone-core
+  - component_id: hakoniwa-core-pro
+  - component_id: hakoniwa-pdu-python
+source_artifacts:
+  - repository: hakoniwalab/athrill-target-stm32
+    path: examples/px4-hakoniwa
+    revision: 65227b0554bdc7a9721f2717f7bcf02366f22578
+    description: Hakoniwa-link run kit, Foundation core revision, SD extraction and first-boot contract.
+  - repository: hakoniwalab/athrill-target-stm32
+    path: examples/px4-sih/verify
+    revision: 65227b0554bdc7a9721f2717f7bcf02366f22578
+    description: Scripted route flight and ULog oracle reused without modification.
+  - repository: toppers/hakoniwa-drone-core
+    path: config/drone/x500-athrill-px4
+    revision: a126f15472a060cfd88f59d8d51f8d063057b0e5
+    description: Public v5.2.0 x500 airframe and matching PDU configuration.
