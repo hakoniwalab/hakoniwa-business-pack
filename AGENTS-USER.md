@@ -234,7 +234,7 @@ For a general-user handoff, generate the human-facing workspace guide before
 writing a Recipe-specific README:
 
 ```bash
-python3.12 tools/recipe.py guide --recipe recipes/examples/<recipe-id>.yaml
+python3 tools/recipe.py guide --recipe recipes/examples/<recipe-id>.yaml
 ```
 
 This creates `work/recipes/<recipe-id>/index.html` even when Foundation is not

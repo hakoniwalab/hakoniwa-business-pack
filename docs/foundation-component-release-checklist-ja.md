@@ -107,10 +107,10 @@ Catalogのrevisionは、機能実装だけでなく、公開versionを確定し�
 更新前のReceiptが拒否されることと、更新後のReceiptが受理されることを両方確認します。
 
 ```bash
-python3.12 tools/foundation.py doctor --recipe <recipe.yaml>
-python3.12 tools/foundation.py plan --recipe <recipe.yaml>
-python3.12 tools/foundation.py build --recipe <recipe.yaml>
-python3.12 tools/foundation.py doctor --recipe <recipe.yaml>
+python3 tools/foundation.py doctor --recipe <recipe.yaml>
+python3 tools/foundation.py plan --recipe <recipe.yaml>
+python3 tools/foundation.py build --recipe <recipe.yaml>
+python3 tools/foundation.py doctor --recipe <recipe.yaml>
 ```
 
 期待する遷移:

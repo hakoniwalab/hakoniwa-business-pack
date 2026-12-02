@@ -28,7 +28,7 @@ status:
   notes:
     - Core-free packet conversion and Core-dependent runtime integration are separate capability profiles.
     - The package does not install hakopy, hako-cmd, or Hakoniwa Core by itself.
-    - Core-integrated Foundation Recipes use the same managed CPython 3.12 interpreter for hakoniwa-pdu and the SOABI-tagged hakopy artifact declared by the Core Receipt.
+    - Core-integrated Foundation Recipes use the same managed CPython 3.12 or later interpreter for hakoniwa-pdu and the stable-ABI hakopy artifact declared by the Core Receipt.
     - Current main adds activate-only background startup, explicit cleanup coverage, and an optional bounded hako_asset readiness gate.
 capabilities:
   - name: Python PDU communication
@@ -184,7 +184,7 @@ dependencies:
   required:
     - name: Python
       type: runtime
-      notes: Python 3.12 is the expected runtime unless a Recipe verifies another version.
+      notes: Python 3.12 or later is the expected runtime.
     - name: hakoniwa-pdu package
       type: package
       notes: Install with pip install hakoniwa-pdu.
@@ -207,7 +207,7 @@ platforms:
     - Linux
     - Windows
   notes:
-    - Python 3.12 is the expected runtime for Hakoniwa Recipes using this package unless another version is explicitly verified.
+    - Python 3.12 or later is the expected runtime for Hakoniwa Recipes using this package.
     - Python package artifacts remain platform-independent only where they contain no host-native extension; native dependencies are validated separately.
 connects_to:
   - component_id: hakoniwa-pdu-registry

@@ -167,7 +167,7 @@ connections:
     contract:
       status: partially_verified
       requires:
-        - Foundation Python and Core Receipt SOABI match.
+        - Foundation Python is 3.12 or later and Core uses the stable ABI.
         - Endpoint core_callback artifacts are installed.
       validation_notes:
         - Foundation Python 3.12 loaded the SOABI-tagged Core binding and sent Twist through Endpoint on macOS.
@@ -244,27 +244,27 @@ demo:
     - order: 1
       component: hakoniwa-business-pack
       action: Stage the complete generated MBody artifact closure and write Recipe-owned build and Launcher configuration.
-      command: python3.12 tools/recipe/agilex_tracer_demo.py configure
+      command: python3 tools/recipe/agilex_tracer_demo.py configure
     - order: 2
       component: hakoniwa-business-pack
       action: Build the MuJoCo check and Hakoniwa plant under the Recipe workspace.
-      command: python3.12 tools/recipe/agilex_tracer_demo.py build
+      command: python3 tools/recipe/agilex_tracer_demo.py build
     - order: 3
       component: hakoniwa-business-pack
-      action: Verify Foundation Python 3.12, SOABI, runtime inputs, and binaries.
-      command: python3.12 tools/recipe/agilex_tracer_demo.py doctor
+      action: Verify Foundation Python 3.12 or later, stable ABI metadata, runtime inputs, and binaries.
+      command: python3 tools/recipe/agilex_tracer_demo.py doctor
     - order: 4
       component: hakoniwa-business-pack
       action: Validate the model and actuator configuration without starting shared memory.
-      command: python3.12 tools/recipe/agilex_tracer_demo.py step1
+      command: python3 tools/recipe/agilex_tracer_demo.py step1
     - order: 5
       component: hakoniwa-business-pack
       action: Start the bounded Twist run through the background Launcher lifecycle.
-      command: python3.12 tools/recipe/agilex_tracer_demo.py start
+      command: python3 tools/recipe/agilex_tracer_demo.py start
     - order: 6
       component: hakoniwa-business-pack
       action: Inspect the persistent Launcher session state.
-      command: python3.12 tools/recipe/agilex_tracer_demo.py status
+      command: python3 tools/recipe/agilex_tracer_demo.py status
   readiness:
     lifecycle_state:
       source: Launcher session plus plant and sender logs
@@ -298,7 +298,7 @@ demo:
     provider: hakoniwa-pdu-python
     mode: session-file
     target: work/recipes/agilex-tracer-hakoniwa-runtime/runtime/launcher-session.json
-    trigger: python3.12 tools/recipe/agilex_tracer_demo.py stop
+    trigger: python3 tools/recipe/agilex_tracer_demo.py stop
     expected_behavior:
       - Invoke LauncherService.terminate through the control CLI.
     verification_checks:

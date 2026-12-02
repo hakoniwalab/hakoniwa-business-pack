@@ -127,7 +127,7 @@ target_environment:
   notes:
     - This Recipe intentionally targets macOS first. Linux/Docker generalization should be a later Recipe variant.
     - Complete recipes/examples/hakoniwa-drone-core-mujoco-mac-setup.yaml before configuring this Demo.
-    - Python 3.12 must be the environment that can import both hakopy and hakoniwa_pdu.
+    - Python 3.12 or later (3.14 recommended) must be the environment that can import both hakopy and hakoniwa_pdu.
 
 execution_environment:
   workspace:
@@ -156,7 +156,7 @@ execution_environment:
     hako_cmd_access: requires-unsandboxed-command
   notes:
     - Foundation doctor verifies Receipt, Artifact, dependency, and capability compatibility before Recipe configure.
-    - The Foundation shared Python 3.12 environment imports hakopy, hakoniwa_pdu, and the Endpoint CFFI package.
+    - The Foundation shared Python 3.12 or later environment imports hakopy, hakoniwa_pdu, and the Endpoint CFFI package.
     - Ports 8000 and 8765 must be available for the browser viewer and WebSocket bridge.
     - Use an absolute HAKO_THREEJS_VIEWER_PATH. A relative value can be resolved relative to the launch file and point at the wrong directory.
     - For Mac demos, it is acceptable to open the browser automatically and then ask the user to press Connect in the viewer UI.
@@ -176,7 +176,7 @@ components:
     roles:
       - language_binding
       - control_plane
-    purpose: Provide the Python 3.12 launcher/runtime package and PDU/RPC Python bindings used by external_rpc clients.
+    purpose: Provide the Python 3.12 or later launcher/runtime package and PDU/RPC Python bindings used by external_rpc clients.
   - id: hakoniwa-pdu-registry
     roles:
       - data_model
@@ -243,7 +243,7 @@ connections:
     contract:
       status: verified
       requires:
-        - python3.12
+        - python3
         - hakopy importable in the same Python environment
         - hakoniwa_pdu importable in the same Python environment
         - generated service config matching the active fleet config
@@ -295,7 +295,7 @@ data_flow:
         - takeoff
         - goto
         - land
-      description: Python 3.12 commands the single drone through the Hakoniwa RPC service definitions.
+      description: Python 3.12 or later commands the single drone through the Hakoniwa RPC service definitions.
     - from: hakoniwa-drone-core
       to: DroneVisualStatePublisher
       data:
@@ -405,7 +405,7 @@ demo:
     - order: 1
       component: hakoniwa-core-pro
       action: Inspect the reusable local Foundation without changing it.
-      command: python3.12 tools/foundation.py doctor --recipe recipes/examples/drone-single-mujoco-threejs-mac.yaml
+      command: python3 tools/foundation.py doctor --recipe recipes/examples/drone-single-mujoco-threejs-mac.yaml
       evidence:
         - repository: hakoniwalab/hakoniwa-business-pack
           path: tools/foundation.py
@@ -413,7 +413,7 @@ demo:
     - order: 2
       component: hakoniwa-core-pro
       action: Show the dependency-ordered Foundation build plan.
-      command: python3.12 tools/foundation.py plan --recipe recipes/examples/drone-single-mujoco-threejs-mac.yaml
+      command: python3 tools/foundation.py plan --recipe recipes/examples/drone-single-mujoco-threejs-mac.yaml
       evidence:
         - repository: hakoniwalab/hakoniwa-business-pack
           path: catalog/foundation-components.json
@@ -421,7 +421,7 @@ demo:
     - order: 3
       component: hakoniwa-core-pro
       action: Build only missing or incompatible Foundation components into the Business Pack workspace.
-      command: python3.12 tools/foundation.py build --recipe recipes/examples/drone-single-mujoco-threejs-mac.yaml
+      command: python3 tools/foundation.py build --recipe recipes/examples/drone-single-mujoco-threejs-mac.yaml
       notes:
         - If the Foundation is already SATISFIED, no component build or install command is executed.
         - UNKNOWN is not overwritten automatically.
@@ -442,7 +442,7 @@ demo:
     - order: 5
       component: hakoniwa-business-pack
       action: Generate Recipe-specific PDU, Fleet, Bridge, Viewer, Launcher, and Mission configuration.
-      command: python3.12 tools/recipe/drone_threejs.py configure
+      command: python3 tools/recipe/drone_threejs.py configure
       evidence:
         - repository: hakoniwalab/hakoniwa-business-pack
           path: tools/recipe/drone_threejs.py
@@ -453,7 +453,7 @@ demo:
     - order: 6
       component: hakoniwa-business-pack
       action: Run Recipe runtime preflight without rebuilding Foundation.
-      command: python3.12 tools/recipe/drone_threejs.py doctor
+      command: python3 tools/recipe/drone_threejs.py doctor
       evidence:
         - repository: hakoniwalab/hakoniwa-business-pack
           path: tools/recipe/drone_threejs.py
@@ -505,7 +505,7 @@ demo:
       - Drone service or publisher logs show simulation steps and visual-state publication.
     failure_signals:
       - mac-main_hako_drone_service fails to load libmujoco.
-      - Python 3.12 cannot import hakopy or hakoniwa_pdu.
+      - Python 3.12 or later cannot import hakopy or hakoniwa_pdu.
       - WebBridge starts but the browser has no DroneVisualStateArray channels.
       - The drone appears but pose does not change after Python commands.
       - Port 8000 or 8765 is already in use.
@@ -558,7 +558,7 @@ demo:
       - Use POSIX kill -INT <launcher-pid> only when the Launcher main PID is known and the interactive terminal is unavailable.
 
 expected_result: >
-  On macOS arm64, one Hakoniwa Drone is controlled by a Python 3.12 script and
+  On macOS arm64, one Hakoniwa Drone is controlled by a Python 3.12 or later script and
   is visible in the Three.js browser viewer as it takes off, moves through a
   short path, and lands.
 

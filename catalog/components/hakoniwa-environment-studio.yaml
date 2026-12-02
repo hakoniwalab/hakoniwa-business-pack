@@ -227,7 +227,7 @@ interfaces:
 
 dependencies:
   required:
-    - name: Python 3.12
+    - name: Python 3.12 or later
       type: runtime
       notes: Business Pack Foundation Python; the Studio does not create its own virtual environment.
     - name: MuJoCo

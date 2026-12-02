@@ -191,7 +191,7 @@ dependencies:
     - name: hakoniwa-pdu-python
       type: repository
       notes: Provides the Foundation Python environment and background Launcher lifecycle.
-    - name: Python 3.12
+    - name: Python 3.12 or later
       type: runtime
       notes: Runs package generation, runtime materialization, and PID tuning adapters.
     - name: MuJoCo
@@ -322,21 +322,21 @@ demo_candidates:
 operations:
   build:
     commands:
-      - python3.12 tools/fpv.py configure
-      - python3.12 tools/fpv.py configure --threejs
+      - python3 tools/fpv.py configure
+      - python3 tools/fpv.py configure --threejs
     notes:
       - The default command materializes the verified native MuJoCo/Drone PRO runtime; --threejs adds only the optional browser visualization path.
   test:
     commands:
-      - PYTHONPATH=src python3.12 -m unittest discover -v
+      - PYTHONPATH=src python3 -m unittest discover -v
     notes:
       - MuJoCo load verification is skipped only when the selected Python environment lacks the optional MuJoCo binding.
   run:
     commands:
-      - python3.12 tools/fpv.py start
-      - python3.12 tools/fpv.py status
-      - python3.12 tools/fpv.py open-viewer
-      - python3.12 tools/fpv.py stop
+      - python3 tools/fpv.py start
+      - python3 tools/fpv.py status
+      - python3 tools/fpv.py open-viewer
+      - python3 tools/fpv.py stop
     notes:
       - open-viewer requires a runtime configured with --threejs; normal cleanup remains the Launcher terminate path.
 

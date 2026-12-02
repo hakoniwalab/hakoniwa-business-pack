@@ -36,7 +36,7 @@ Python、Git、WSL、Dockerの追加インストールも不要である。porta
 
 コマンドは`hakoniwa-business-pack`のルートで実行する。
 
-- CPython 3.12、C++ build toolchain、Gitを利用できること
+- CPython 3.12 以上（推奨 3.14）、C++ build toolchain、Gitを利用できること
 - PLATEAU API、CityGML、地図データへ接続できること
 - 既定のTCP port `54210`とHTTP port `28008`が空いていること
 

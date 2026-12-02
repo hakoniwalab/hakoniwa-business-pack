@@ -446,7 +446,7 @@ demo:
       id: configure_managed_recipe
       component: hakoniwa-business-pack
       action: Materialize the pinned Menagerie source, retain its license, and configure the Recipe-owned build.
-      command: python3.12 tools/recipe/shadow_hand_menagerie.py configure
+      command: python3 tools/recipe/shadow_hand_menagerie.py configure
       agency: agent_action
       requires_gates:
         - shadow_hand_license_checked
@@ -454,7 +454,7 @@ demo:
       id: build_shadow_hand_asset
       component: hakoniwa-mujoco-robots
       action: Build the Shadow Hand Hakoniwa asset in the managed Recipe workspace.
-      command: python3.12 tools/recipe/shadow_hand_menagerie.py build
+      command: python3 tools/recipe/shadow_hand_menagerie.py build
       agency: agent_action
       requires_gates:
         - shadow_hand_license_checked
@@ -462,7 +462,7 @@ demo:
       id: run_managed_preflight
       component: hakoniwa-business-pack
       action: Validate Foundation, source inputs, toolchain, and generated runtime artifacts.
-      command: python3.12 tools/recipe/shadow_hand_menagerie.py doctor
+      command: python3 tools/recipe/shadow_hand_menagerie.py doctor
       agency: agent_action
       requires_gates:
         - shadow_hand_license_checked
@@ -470,7 +470,7 @@ demo:
       id: hakoniwa_joint_pdu_smoke
       component: hakoniwa-pdu-python
       action: Publish scripted joint targets and verify JointState-compatible output changes after hako-cmd start.
-      command: python3.12 tools/recipe/shadow_hand_menagerie.py start
+      command: python3 tools/recipe/shadow_hand_menagerie.py start
       agency: agent_action
       requires_gates:
         - shadow_hand_license_checked
@@ -490,8 +490,8 @@ demo:
       - Scripted open pose and bounded close pose.
     automation:
       - Use deterministic scripted targets for v0.
-      - Use python3.12 tools/recipe/shadow_hand_menagerie.py status to inspect the owned Launcher session.
-      - Use python3.12 tools/recipe/shadow_hand_menagerie.py stop for early normal termination.
+      - Use python3 tools/recipe/shadow_hand_menagerie.py status to inspect the owned Launcher session.
+      - Use python3 tools/recipe/shadow_hand_menagerie.py stop for early normal termination.
   verification_checks:
     lifecycle:
       - MuJoCo scene loads.

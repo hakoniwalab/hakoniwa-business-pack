@@ -129,7 +129,7 @@ python tools/workspace.py doctor
 - `sys.prefix`がFoundation venv配下である
 - `hakopy`、`hakoniwa_pdu`、`hakoniwa_pdu_endpoint`がFoundation workspace配下から解決される
 
-Business Pack FoundationのPython契約はCPython 3.12です。
+Business Pack FoundationのPython契約はCPython 3.12 以上（推奨 3.14）です。
 `tools/foundation.py`はcomponentのbuild/install前にこのidentityを検証し、Coreには
 SOABI付き`hakopy`を要求します。Foundation `doctor`は、現在のinterpreterのSOABIと
 Core Component Receiptに記録されたPython metadataを比較します。古いReceiptに

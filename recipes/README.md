@@ -134,7 +134,7 @@ The metadata does not change directories, activate environments, execute or
 validate the command, or prove that its success condition has been met.
 Continue to declare observable success conditions with `expected`.
 
-Explicitly contextual commands are displayed verbatim, including `python3.12`
+Explicitly contextual commands are displayed verbatim, including `python3`
 or `/usr/bin/python3`; they are not rewritten to Workspace `python`.
 Repeated contextual commands remain separate steps, even in the same terminal,
 because an intervening operation may have changed the shell or runtime state. Recipes
@@ -147,7 +147,7 @@ The common user entry point is a generated workspace guide. Pass any Recipe YAML
 to the generic guide command:
 
 ```bash
-python3.12 tools/recipe.py guide --recipe recipes/examples/<recipe-id>.yaml
+python3 tools/recipe.py guide --recipe recipes/examples/<recipe-id>.yaml
 ```
 
 This always writes:
@@ -171,7 +171,7 @@ Before executing those commands, use the generic Recipe doctor when the Recipe
 declares versioned local requirements:
 
 ```bash
-python3.12 tools/recipe.py doctor --recipe path/to/<recipe-id>.yaml
+python3 tools/recipe.py doctor --recipe path/to/<recipe-id>.yaml
 ```
 
 The doctor is read-only. It checks both Foundation and
@@ -181,8 +181,8 @@ missing sibling repositories, Foundation build actions, and Recipe Python
 packages, then configure them through the same user-facing entry point:
 
 ```bash
-python3.12 tools/recipe.py plan --recipe path/to/<recipe-id>.yaml
-python3.12 tools/recipe.py configure --recipe path/to/<recipe-id>.yaml
+python3 tools/recipe.py plan --recipe path/to/<recipe-id>.yaml
+python3 tools/recipe.py configure --recipe path/to/<recipe-id>.yaml
 ```
 
 `configure` clones only missing dependencies into declared sibling paths, calls
@@ -282,7 +282,7 @@ hatch for legacy Recipes.
 
 A Recipe that imports `hakopy` must require
 `hakoniwa-core-pro.capabilities.python_binding: true`. Business Pack Foundation
-then narrows the Core build to CPython 3.12 with `python.soabi: true`, requires
+then uses the Core stable-ABI build with a CPython 3.12 floor, requires
 the Core Receipt to report `binding_mode: soabi` and a non-empty SOABI, and
 compares that SOABI with the exact Foundation interpreter before reuse. A
 system Python, untagged `hakopy.so`/`hakopy.pyd`, or an import from another venv
@@ -299,7 +299,7 @@ Before producing executable steps, collect or state:
 - CPU architecture;
 - native, container, VM, or WSL execution mode;
 - required runtimes such as Godot, MuJoCo, Python, Node.js, Docker, or .NET;
-- Python 3.12 for Hakoniwa Python workflows unless the Recipe verifies another version;
+- Python 3.12 or later (3.14 recommended) for Hakoniwa Python workflows;
 - Hakoniwa install prefix; Foundation-aware Recipes use
   `work/foundation/install`, while legacy Recipes may still state a system
   prefix such as `/usr/local/hakoniwa`;
@@ -315,9 +315,9 @@ For Foundation-aware Recipes that use Hakoniwa shared memory, PDU, Python
 controllers, or the launcher, declare `foundation_requirements` and use:
 
 ```bash
-python3.12 tools/recipe.py doctor --recipe <recipe.yaml>
-python3.12 tools/recipe.py plan --recipe <recipe.yaml>
-python3.12 tools/recipe.py configure --recipe <recipe.yaml>
+python3 tools/recipe.py doctor --recipe <recipe.yaml>
+python3 tools/recipe.py plan --recipe <recipe.yaml>
+python3 tools/recipe.py configure --recipe <recipe.yaml>
 ```
 
 The Recipe doctor delegates to the read-only Foundation inspection and also

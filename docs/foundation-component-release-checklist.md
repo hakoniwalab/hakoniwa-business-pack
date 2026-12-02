@@ -111,10 +111,10 @@ that establishes the public package version.
 Verify both rejection of the old Receipt and acceptance of the new Receipt:
 
 ```bash
-python3.12 tools/foundation.py doctor --recipe <recipe.yaml>
-python3.12 tools/foundation.py plan --recipe <recipe.yaml>
-python3.12 tools/foundation.py build --recipe <recipe.yaml>
-python3.12 tools/foundation.py doctor --recipe <recipe.yaml>
+python3 tools/foundation.py doctor --recipe <recipe.yaml>
+python3 tools/foundation.py plan --recipe <recipe.yaml>
+python3 tools/foundation.py build --recipe <recipe.yaml>
+python3 tools/foundation.py doctor --recipe <recipe.yaml>
 ```
 
 Expected transition:

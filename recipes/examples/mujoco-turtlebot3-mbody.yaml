@@ -185,7 +185,7 @@ execution_environment:
     install_prefix: work/foundation/install
     hako_cmd_access: requires-unsandboxed-command
   notes:
-    - Python 3.12, hakopy, and hakoniwa-pdu must be available in the same Python environment used by route and visualizer scripts.
+    - Python 3.12 or later (3.14 recommended), hakopy, and hakoniwa-pdu must be available in the same Python environment used by route and visualizer scripts.
     - MuJoCo viewer requires GUI access.
     - Hakoniwa PDU shared memory requires an execution environment where the Hakoniwa master is visible.
     - The same Recipe runner and command sequence are used on macOS and Windows; platform-specific paths, executable suffixes, CMake layout, and vcpkg selection are resolved internally.
@@ -387,7 +387,7 @@ artifact_sets:
       - pdutypes.json
       - tb3-pdutypes.json
     notes:
-      - Route and LiDAR demos require Python 3.12 with hakopy and hakoniwa-pdu in the same environment.
+      - Route and LiDAR demos require Python 3.12 or later with hakopy and hakoniwa-pdu in the same environment.
   runtime_artifacts:
     description: Commands, manifests, and launcher config required to run the demo.
     status: verified

@@ -44,7 +44,7 @@ capabilities:
 limitations:
   - Runtime verification remains specific to robot, OS, ROS distribution and execution mode; read it from this repository's README and Recipes.
   - Business Pack provides discovery metadata, not a second implementation of the robot-specific runner.
-  - Foundation CPython 3.12 and the ROS system-Python workspace are separate environments.
+  - Foundation CPython 3.12 or later and the ROS system-Python workspace are separate environments.
   - Simulation results do not establish physical fidelity, safety or permission to actuate hardware.
 interfaces:
   inputs:

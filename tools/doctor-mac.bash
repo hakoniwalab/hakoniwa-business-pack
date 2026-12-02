@@ -59,22 +59,6 @@ find_python312() {
     printf '%s\n' "${HAKO_PYTHON}"
     return
   fi
-  if [[ -x "${HOME}/.pyenv/shims/python3.12" ]]; then
-    printf '%s\n' "${HOME}/.pyenv/shims/python3.12"
-    return
-  fi
-  if command -v pyenv >/dev/null 2>&1; then
-    local pyenv_python
-    pyenv_python="$(pyenv which python3.12 2>/dev/null || true)"
-    if [[ -n "${pyenv_python}" && -x "${pyenv_python}" ]]; then
-      printf '%s\n' "${pyenv_python}"
-      return
-    fi
-  fi
-  if command -v python3.12 >/dev/null 2>&1; then
-    command -v python3.12
-    return
-  fi
   if command -v python3 >/dev/null 2>&1; then
     command -v python3
     return
@@ -84,20 +68,20 @@ find_python312() {
 check_python_runtime() {
   local py="$1"
   if [[ -z "${py}" ]]; then
-    fail "Python 3.12 not found. Set HAKO_PYTHON to the intended interpreter."
+    fail "Python 3.12 or later not found. Set HAKO_PYTHON to the intended interpreter."
     return
   fi
 
   if ! "${py}" - <<'PY' >/tmp/hakoniwa-business-pack-python-version.txt 2>&1
 import sys
 print(f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")
-raise SystemExit(0 if sys.version_info[:2] == (3, 12) else 1)
+raise SystemExit(0 if sys.version_info.major == 3 and sys.version_info.minor >= 12 else 1)
 PY
   then
-    fail "Python interpreter is not 3.12: ${py} ($(cat /tmp/hakoniwa-business-pack-python-version.txt 2>/dev/null || true))"
+    fail "Python interpreter is not 3.12 or later: ${py} ($(cat /tmp/hakoniwa-business-pack-python-version.txt 2>/dev/null || true))"
     return
   fi
-  ok "Python 3.12 found: ${py} ($(cat /tmp/hakoniwa-business-pack-python-version.txt))"
+  ok "Python 3.12 or later found: ${py} ($(cat /tmp/hakoniwa-business-pack-python-version.txt))"
 
   if "${py}" -c "import hakopy" >/tmp/hakoniwa-business-pack-hakopy.txt 2>&1; then
     ok "hakopy import works for ${py}"

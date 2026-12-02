@@ -140,7 +140,7 @@ dependencies:
     - name: hakoniwa-pdu-endpoint
       type: repository
       notes: Required for the standard TCP endpoint/RPC build; consumed as a build-tree dependency with Core integration disabled.
-    - name: Python 3.12
+    - name: Python 3.12 or later
       type: runtime
       notes: Used by the cross-platform tools/hako.py entry point and CI setup.
     - name: vcpkg with Boost.Asio and Boost.Beast

@@ -83,7 +83,7 @@ Python componentはRecipeごとのvenvを作らず、次のFoundation共通venv�
 work/foundation/install/python/
 ```
 
-`hakoniwa-pdu`はこのvenvへ`pip install`し、`pip show hakoniwa-pdu`の`Location`がvenv内であることを確認します。Coreの`hakopy`とEndpoint CFFI packageも同じPython 3.12からimportできる構成にします。
+`hakoniwa-pdu`はこのvenvへ`pip install`し、`pip show hakoniwa-pdu`の`Location`がvenv内であることを確認します。Coreのstable ABI版`hakopy`とEndpoint CFFI packageも同じPython 3.12 以上（推奨 3.14）からimportできる構成にします。
 
 Pythonのminor versionが同じだけでは、native extensionのABI整合を保証できません。
 Foundation orchestratorを実行しているPythonでvenvを作成し、その同じinterpreterを
@@ -135,7 +135,7 @@ component doctorは解決したvcpkg pathと必要headerを検証するため、
 Recipeの要求と現在のReceiptを比較するだけなら、`doctor`を使います。
 
 ```bash
-python3.12 tools/foundation.py doctor \
+python3 tools/foundation.py doctor \
   --recipe recipes/examples/drone-single-mujoco-threejs-mac.yaml
 ```
 
@@ -144,14 +144,14 @@ python3.12 tools/foundation.py doctor \
 実行前の依存順序と再構築対象は`plan`で確認します。
 
 ```bash
-python3.12 tools/foundation.py plan \
+python3 tools/foundation.py plan \
   --recipe recipes/examples/drone-single-mujoco-threejs-mac.yaml
 ```
 
 Foundationを構築する場合:
 
 ```bash
-python3.12 tools/foundation.py build \
+python3 tools/foundation.py build \
   --recipe recipes/examples/drone-single-mujoco-threejs-mac.yaml
 ```
 
@@ -177,11 +177,11 @@ Receiptを再評価して終了します。`UNKNOWN`は管理外installの可能
 指定componentと既知の下流依存だけが再構築されます。
 
 ```bash
-python3.12 tools/foundation.py plan \
+python3 tools/foundation.py plan \
   --recipe recipes/examples/drone-single-mujoco-threejs-mac.yaml \
   --force hakoniwa-core-pro
 
-python3.12 tools/foundation.py build \
+python3 tools/foundation.py build \
   --recipe recipes/examples/drone-single-mujoco-threejs-mac.yaml \
   --force hakoniwa-core-pro
 ```
@@ -194,8 +194,8 @@ python3.12 tools/foundation.py build \
 Foundation構築後、Recipe固有configとlauncherを生成します。
 
 ```bash
-python3.12 tools/recipe/drone_threejs.py configure
-python3.12 tools/recipe/drone_threejs.py doctor
+python3 tools/recipe/drone_threejs.py configure
+python3 tools/recipe/drone_threejs.py doctor
 ```
 
 生成物はすべて次に配置されます。
