@@ -157,8 +157,10 @@ platform_notes:
     - The native MSVC port is pending; GDB RSP remains disabled because the current server uses POSIX sockets.
   macos:
     - Uses the host AppleClang toolchain and does not require vcpkg.
+    - Needs libyaml and pkg-config for athrill-device (brew install libyaml pkg-config).
   linux:
     - Uses the host GCC or Clang toolchain and does not require vcpkg.
+    - Needs libyaml and pkg-config for athrill-device (Ubuntu - sudo apt-get install -y libyaml-dev pkg-config).
 missing_pieces:
   - Native Windows build and behavioral smoke verification remain pending the MSVC port.
 demo:
