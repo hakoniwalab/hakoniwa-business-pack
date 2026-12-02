@@ -22,6 +22,7 @@ VCPKG_COMPONENTS = frozenset(
         "hakoniwa-pdu-rpc",
         "hakoniwa-pdu-bridge-core",
         "athrill-target-v850e2m",
+        "athrill-target-stm32",
     }
 )
 

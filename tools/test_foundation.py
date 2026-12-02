@@ -1694,6 +1694,49 @@ class FoundationInspectorTest(unittest.TestCase):
         self.assertIn("  mros: false", content)
         self.assertIn("  vdev: false", content)
 
+    def test_athrill_stm32_manifest_maps_features_and_sibling_sources(self) -> None:
+        paths = foundation.resolve_workspace(self.root, "test")
+        source = self.root / "athrill-target-stm32"
+        source.mkdir()
+
+        with mock.patch.object(
+            foundation, "load_foundation_toolchain", return_value={}
+        ):
+            manifest = foundation.write_component_manifest(
+                "athrill-target-stm32",
+                source,
+                paths,
+                {
+                    "capabilities": {
+                        "exdev": True,
+                        "jit": True,
+                        "tick_skip": True,
+                        "gdb_rsp": True,
+                        "hakoniwa": False,
+                    }
+                },
+            )
+
+        self.assertIsNotNone(manifest)
+        content = manifest.read_text(encoding="utf-8")
+        for feature in (
+            "  exdev: true",
+            "  jit: true",
+            "  tick_skip: true",
+            "  gdb_rsp: true",
+            "  hakoniwa: false",
+        ):
+            self.assertIn(feature, content)
+        for key, sibling in (
+            ("athrill_root", "athrill"),
+            ("athrill_arm_common_root", "athrill-arm-common"),
+            ("athrill_device_root", "athrill-device"),
+            ("sljit_root", "sljit"),
+        ):
+            self.assertIn(
+                f"  {key}: {json.dumps(str(source.parent / sibling))}", content
+            )
+
     def test_athrill_device_manifest_resolves_core_and_component_split(self) -> None:
         paths = foundation.resolve_workspace(self.root, "test")
         source = self.root / "athrill-device"

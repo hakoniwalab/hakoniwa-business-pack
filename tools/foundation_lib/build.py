@@ -319,6 +319,39 @@ paths:
   athrill_root: {_yaml_string(athrill_source)}
   vcpkg_root: {_yaml_string(vcpkg_root)}
 """
+    elif component_id == "athrill-target-stm32":
+        sibling_root = source.parent
+        exdev_enabled = required_capabilities.get("exdev", True) is True
+        jit_enabled = required_capabilities.get("jit", True) is True
+        tick_skip_enabled = required_capabilities.get("tick_skip", True) is True
+        gdb_rsp_enabled = required_capabilities.get(
+            "gdb_rsp", platform.system() != "Windows"
+        ) is True
+        hakoniwa_enabled = required_capabilities.get("hakoniwa", False) is True
+        content = f"""version: 1
+
+build:
+  type: Release
+  dir: {_yaml_string(build_dir)}
+  parallel: 0
+
+features:
+  exdev: {str(exdev_enabled).lower()}
+  jit: {str(jit_enabled).lower()}
+  tick_skip: {str(tick_skip_enabled).lower()}
+  gdb_rsp: {str(gdb_rsp_enabled).lower()}
+  hakoniwa: {str(hakoniwa_enabled).lower()}
+
+validation:
+  tests: true
+
+paths:
+  athrill_root: {_yaml_string(sibling_root / "athrill")}
+  athrill_arm_common_root: {_yaml_string(sibling_root / "athrill-arm-common")}
+  athrill_device_root: {_yaml_string(sibling_root / "athrill-device")}
+  sljit_root: {_yaml_string(sibling_root / "sljit")}
+  vcpkg_root: {_yaml_string(vcpkg_root)}
+"""
     elif component_id == "athrill-device":
         athrill_source = source.parent / "athrill"
         capabilities = required_capabilities

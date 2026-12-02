@@ -24,6 +24,7 @@ RECEIPT_REQUIRED_FIELDS = {
 }
 ARTIFACT_PROBES = {
     "athrill-target-v850e2m": ("bin/athrill2", "bin/athrill2.exe"),
+    "athrill-target-stm32": ("bin/athrill3", "bin/athrill3.exe"),
     "athrill-device": ("lib/libhakotime.so", "lib/libhakotime.dylib", "bin/hakotime.dll"),
     "hakoniwa-core-pro": ("bin/hako-cmd", "bin/hako-cmd.exe"),
     "hakoniwa-pdu-endpoint": ("lib/cmake/hakoniwa_pdu_endpoint",),
