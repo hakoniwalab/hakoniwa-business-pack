@@ -118,10 +118,10 @@ The check requires:
 
 The Business Pack Foundation Python contract is CPython 3.12 or later (3.14 recommended). Before component
 build/install, `tools/foundation.py` validates that identity and requires Core's
-SOABI-tagged `hakopy`. Foundation `doctor` compares the active interpreter
-SOABI with the Python metadata recorded in the Core Component Receipt. A
-missing legacy Receipt or an ABI mismatch is `INCOMPATIBLE`, not an invitation
-to load an untagged extension.
+abi3 `hakopy` with a CPython 3.12 floor. Foundation `doctor` accepts that
+artifact on CPython 3.12 or later; an explicit `soabi` Receipt still requires
+an exact SOABI match. Missing compatibility metadata or an ABI mismatch is
+`INCOMPATIBLE`, not an invitation to load an undeclared extension.
 
 ## Low-level compatibility operations
 

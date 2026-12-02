@@ -394,6 +394,8 @@ def runtime_snapshot(paths: WorkspacePaths) -> dict[str, object]:
 import importlib
 import json
 import sys
+from fnmatch import fnmatch
+from pathlib import Path
 
 modules = {}
 errors = {}
@@ -408,11 +410,24 @@ for name in ("hakopy", "hakoniwa_pdu", "hakoniwa_pdu_endpoint"):
         }
     except Exception as exc:
         errors[name] = f"{type(exc).__name__}: {exc}"
+hakopy_artifacts = set()
+patterns = (
+    "hakopy.so", "hakopy.pyd", "hakopy.abi3.so",
+    "hakopy.cpython-*.so", "hakopy.cp*-*.pyd",
+)
+for entry in sys.path:
+    root = Path(entry or Path.cwd())
+    if not root.is_dir():
+        continue
+    for candidate in root.iterdir():
+        if candidate.is_file() and any(fnmatch(candidate.name, pattern) for pattern in patterns):
+            hakopy_artifacts.add(str(candidate.resolve()))
 print(json.dumps({
     "executable": sys.executable,
     "prefix": sys.prefix,
     "modules": modules,
     "errors": errors,
+    "hakopy_artifacts": sorted(hakopy_artifacts),
 }, ensure_ascii=False))
 """
     result = subprocess.run(
@@ -493,6 +508,13 @@ def doctor(paths: WorkspacePaths) -> int:
     snapshot = runtime_snapshot(paths)
     errors = validate_snapshot(snapshot, paths)
     print(json.dumps(snapshot, ensure_ascii=False, indent=2))
+    visible_hakopy = snapshot.get("hakopy_artifacts")
+    if isinstance(visible_hakopy, list) and len(visible_hakopy) > 1:
+        print(
+            "[WARN] multiple hakopy extensions are visible to Foundation Python: "
+            + ", ".join(str(path) for path in visible_hakopy),
+            file=sys.stderr,
+        )
     if errors:
         for error in errors:
             print(f"[NG] {error}", file=sys.stderr)

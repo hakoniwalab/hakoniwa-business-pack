@@ -22,6 +22,11 @@ module FoundationValidation
 
   module_function
 
+  def python_3_12_or_later?(value)
+    match = /\A3\.(\d+)\z/.match(value.to_s)
+    !match.nil? && match[1].to_i >= 12
+  end
+
   def foundation_python_only_recipe?(runtime_dependencies)
     return false unless runtime_dependencies.is_a?(Hash)
 
@@ -107,8 +112,8 @@ module FoundationValidation
         unless python.is_a?(Hash) && python["path"] == "work/foundation/install/python"
           errors << "#{label}: hakopy runtime must use python.path work/foundation/install/python"
         end
-        unless python.is_a?(Hash) && python["version"].to_s == "3.12"
-          errors << "#{label}: hakopy runtime must use Python 3.12"
+        unless python.is_a?(Hash) && python_3_12_or_later?(python["version"])
+          errors << "#{label}: hakopy runtime must use Python 3.12 or later"
         end
         core = requirements.is_a?(Hash) ? requirements["hakoniwa-core-pro"] : nil
         unless core.is_a?(Hash) && core.dig("capabilities", "python_binding") == true
@@ -240,24 +245,45 @@ module FoundationValidation
   end
 
   def validate_python_binding(value, path)
-    fields = %w[
-      binding_mode implementation executable version major minor soabi
-      extension_suffix artifact
-    ]
-    unless value.is_a?(Hash) && value.keys.to_set == fields.to_set
+    return ["#{path} must be a mapping"] unless value.is_a?(Hash)
+
+    binding_mode = value["binding_mode"]
+    common_fields = %w[implementation executable version major minor extension_suffix artifact]
+    fields = case binding_mode
+             when "abi3"
+               ["binding_mode", *common_fields, "abi", "abi_floor"]
+             when "soabi", "legacy"
+               ["binding_mode", *common_fields, "soabi"]
+             when nil
+               [*common_fields, "soabi"]
+             else
+               ["binding_mode", *common_fields]
+             end
+    unless value.keys.to_set == fields.to_set
       return ["#{path} must contain exactly #{fields.join(', ')}"]
     end
 
     errors = []
-    errors << "#{path}.binding_mode must be soabi" unless value["binding_mode"] == "soabi"
+    unless [nil, "abi3", "soabi", "legacy"].include?(binding_mode)
+      errors << "#{path}.binding_mode must be abi3, soabi, or legacy"
+    end
     errors << "#{path}.implementation must be CPython" unless value["implementation"] == "CPython"
     errors << "#{path}.executable must be a non-empty string" unless non_empty_string?(value["executable"])
     unless value["version"].is_a?(String) && DOTTED_NUMERIC_VERSION.match?(value["version"])
       errors << "#{path}.version must be a dotted numeric version"
     end
     errors << "#{path}.major must be 3" unless value["major"] == 3
-    errors << "#{path}.minor must be 12" unless value["minor"] == 12
-    errors << "#{path}.soabi must be a non-empty string" unless non_empty_string?(value["soabi"])
+    unless value["minor"].is_a?(Integer) && value["minor"] >= 12
+      errors << "#{path}.minor must be 12 or later"
+    end
+    if binding_mode == "abi3"
+      errors << "#{path}.abi must be abi3" unless value["abi"] == "abi3"
+      unless python_3_12_or_later?(value["abi_floor"])
+        errors << "#{path}.abi_floor must be Python 3.12 or later"
+      end
+    elsif !non_empty_string?(value["soabi"])
+      errors << "#{path}.soabi must be a non-empty string"
+    end
     suffix = value["extension_suffix"]
     unless non_empty_string?(suffix) && suffix.start_with?(".") && %w[.so .pyd].any? { |extension| suffix.end_with?(extension) }
       errors << "#{path}.extension_suffix must be a native Python extension suffix"

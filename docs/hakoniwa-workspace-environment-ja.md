@@ -131,10 +131,10 @@ python tools/workspace.py doctor
 
 Business Pack FoundationのPython契約はCPython 3.12 以上（推奨 3.14）です。
 `tools/foundation.py`はcomponentのbuild/install前にこのidentityを検証し、Coreには
-SOABI付き`hakopy`を要求します。Foundation `doctor`は、現在のinterpreterのSOABIと
-Core Component Receiptに記録されたPython metadataを比較します。古いReceiptに
-metadataがない場合やABIが一致しない場合は`INCOMPATIBLE`とし、untagged extensionへ
-暗黙fallbackしません。
+CPython 3.12を下限とするabi3版`hakopy`を要求します。Foundation `doctor`はこのartifactを
+CPython 3.12以降で受け入れます。明示的な`soabi` Receiptだけは現在のinterpreterと
+SOABIが完全一致する必要があります。互換性metadataがない場合やABIが一致しない場合は
+`INCOMPATIBLE`とし、未宣言のextensionへ暗黙fallbackしません。
 
 ## 互換用の低レベル操作
 

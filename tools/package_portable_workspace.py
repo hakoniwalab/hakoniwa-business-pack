@@ -125,9 +125,9 @@ def _python_identity(python: Path) -> dict[str, object]:
 
 
 def _require_windows_x64(identity: dict[str, object]) -> None:
-    if int(identity.get("major", 0)) != 3 or int(identity.get("minor", 0)) != 12:
+    if int(identity.get("major", 0)) != 3 or int(identity.get("minor", 0)) < 12:
         raise PortablePackageError(
-            f"City World portable package requires CPython 3.12, "
+            f"City World portable package requires CPython 3.12 or later, "
             f"got {identity.get('version')}"
         )
     if int(identity.get("bits", 0)) != 64:

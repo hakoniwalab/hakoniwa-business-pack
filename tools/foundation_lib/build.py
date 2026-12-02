@@ -52,6 +52,53 @@ def _set_manifest_boolean(
     return lines
 
 
+def _set_manifest_string(
+    lines: list[str], section: str, key: str, value: str
+) -> list[str]:
+    section_index: int | None = None
+    key_index: int | None = None
+    active_section: str | None = None
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if not line.startswith((" ", "\t")) and stripped.endswith(":"):
+            active_section = stripped[:-1]
+            if active_section == section:
+                section_index = index
+            continue
+        if active_section == section and re.match(rf"^\s+{re.escape(key)}\s*:", line):
+            key_index = index
+    if key_index is not None:
+        indentation = lines[key_index][
+            : len(lines[key_index]) - len(lines[key_index].lstrip())
+        ]
+        lines[key_index] = f"{indentation}{key}: {value}"
+    elif section_index is not None:
+        lines.insert(section_index + 1, f"  {key}: {value}")
+    else:
+        if lines and lines[-1] != "":
+            lines.append("")
+        lines.extend([f"{section}:", f"  {key}: {value}"])
+    return lines
+
+
+def _remove_manifest_key(lines: list[str], section: str, key: str) -> list[str]:
+    active_section: str | None = None
+    result: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            if not line.startswith((" ", "\t")) and stripped.endswith(":"):
+                active_section = stripped[:-1]
+            elif active_section == section and re.match(
+                rf"^\s+{re.escape(key)}\s*:", line
+            ):
+                continue
+        result.append(line)
+    return result
+
+
 def _core_foundation_manifest(
     source_manifest: Path,
     *,
@@ -63,7 +110,8 @@ def _core_foundation_manifest(
             f"hakoniwa-core-pro build manifest not found: {source_manifest}"
         )
     lines = source_manifest.read_text(encoding="utf-8").splitlines()
-    lines = _set_manifest_boolean(lines, "python", "soabi", True)
+    lines = _remove_manifest_key(lines, "python", "soabi")
+    lines = _set_manifest_string(lines, "python", "binding_mode", "abi3")
     lines = _set_manifest_boolean(
         lines, "features", "callback_assets_shared", callback_assets_shared
     )

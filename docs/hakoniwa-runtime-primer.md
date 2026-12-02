@@ -79,8 +79,8 @@ Typical requirements include:
 - installed Hakoniwa core libraries and tools;
 - shared-memory access permissions;
 - generated or packaged PDU definitions;
-- the Python version selected by the runtime owner and a matching SOABI-tagged
-  native binding when `hakopy` is involved;
+- the Python version selected by the runtime owner and a compatible native
+  binding when `hakopy` is involved;
 - a simulation lifecycle owner, usually controlled through `hako-cmd` or a
   launcher.
 
@@ -104,7 +104,7 @@ binary works on Python 3.12 or later. Its resolved build manifest and Receipt
 record the binding mode, ABI floor, extension suffix, and installed artifact.
 
 Business Pack Foundation uses **CPython 3.12 or later (3.14 recommended)**. It creates one shared environment under
-`work/foundation/install/python`, builds Core with `python.soabi: true`, and
+`work/foundation/install/python`, builds Core with `python.binding_mode: abi3`, and
 exposes the installed `hakopy` from
 `work/foundation/install/share/hakoniwa/python` through the
 Foundation-controlled import path. This directory is not a normal

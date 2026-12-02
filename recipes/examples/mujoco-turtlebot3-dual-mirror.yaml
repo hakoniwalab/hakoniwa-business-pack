@@ -151,13 +151,13 @@ execution_environment:
   notes:
     - Python 3.12 or later (3.14 recommended), hakopy, PyQt5, matplotlib, and hakoniwa-pdu must be available in the same Python environment.
     - Route controllers are scripted, so gamepad input is intentionally not required.
-    - The exact Foundation interpreter must import hakopy and hakoniwa-pdu with a matching Core SOABI Receipt.
+    - The exact Foundation interpreter must import hakopy and hakoniwa-pdu with a compatible Core Python binding Receipt.
     - Runtime inputs and generated state remain under work/recipes/mujoco-turtlebot3-dual-mirror/.
     - TB3 sensor targets require a viewer-capable build even in headless mode; --headless disables runtime windows, not renderer linkage.
 
 foundation_contract:
   mode: required
-  reason: This multi-process Recipe executes Core shared memory, hako-cmd, SOABI-tagged hakopy, PDU Python, and Endpoint callback transport.
+  reason: This multi-process Recipe executes Core shared memory, hako-cmd, abi3 hakopy, PDU Python, and Endpoint callback transport.
 
 foundation_requirements:
   hakoniwa-core-pro:
@@ -461,7 +461,7 @@ demo:
       command: python3 tools/recipe/mujoco_turtlebot3_dual_mirror.py build
     - order: 3
       component: hakoniwa-business-pack
-      action: Check Foundation, Python SOABI, source inputs, and platform toolchain prerequisites.
+      action: Check Foundation, Core Python binding compatibility, source inputs, and platform toolchain prerequisites.
       command: python3 tools/recipe/mujoco_turtlebot3_dual_mirror.py doctor
     - order: 4
       component: hakoniwa-business-pack

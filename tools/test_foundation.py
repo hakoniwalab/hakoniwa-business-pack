@@ -249,40 +249,42 @@ class FoundationWorkspaceTest(unittest.TestCase):
 
 
 class FoundationPythonContractTest(unittest.TestCase):
-    def test_accepts_cpython_312_with_foundation_prefix(self) -> None:
+    def test_accepts_cpython_312_and_later_with_foundation_prefix(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             python_root = Path(temporary) / "install" / "python"
-            probe = {
-                "implementation": "CPython",
-                "executable": str(python_root / "bin" / "python"),
-                "prefix": str(python_root),
-                "version": "3.12.10",
-                "major": 3,
-                "minor": 12,
-                "soabi": "cpython-312-test",
-                "extension_suffix": ".cpython-312-test.so",
-            }
-
-            foundation.validate_foundation_python_probe(probe, python_root)
-
-    def test_rejects_python_313_and_314(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            python_root = Path(temporary) / "install" / "python"
-            for minor in (13, 14):
+            for minor in (12, 14):
                 with self.subTest(minor=minor):
                     probe = {
                         "implementation": "CPython",
                         "executable": str(python_root / "bin" / "python"),
                         "prefix": str(python_root),
-                        "version": f"3.{minor}.0",
+                        "version": f"3.{minor}.10",
                         "major": 3,
                         "minor": minor,
                         "soabi": f"cpython-3{minor}-test",
                         "extension_suffix": f".cpython-3{minor}-test.so",
                     }
+
+                    foundation.validate_foundation_python_probe(probe, python_root)
+
+    def test_rejects_python_311_and_python_4(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            python_root = Path(temporary) / "install" / "python"
+            for major, minor in ((3, 11), (4, 0)):
+                with self.subTest(major=major, minor=minor):
+                    probe = {
+                        "implementation": "CPython",
+                        "executable": str(python_root / "bin" / "python"),
+                        "prefix": str(python_root),
+                        "version": f"{major}.{minor}.0",
+                        "major": major,
+                        "minor": minor,
+                        "soabi": f"cpython-{major}{minor}-test",
+                        "extension_suffix": f".cpython-{major}{minor}-test.so",
+                    }
                     with self.assertRaisesRegex(
                         foundation.FoundationError,
-                        "required=3.12",
+                        "Python 3.12 or later",
                     ):
                         foundation.validate_foundation_python_probe(
                             probe, python_root
@@ -297,7 +299,7 @@ class FoundationPythonContractTest(unittest.TestCase):
             self.assertEqual(result["status"], "MISSING")
             self.assertFalse(prefix.exists())
 
-    def test_python_313_fails_before_creating_foundation_workspace(self) -> None:
+    def test_python_311_fails_before_creating_foundation_workspace(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             paths = foundation.resolve_workspace(root, "test")
@@ -306,10 +308,10 @@ class FoundationPythonContractTest(unittest.TestCase):
                 foundation.platform,
                 "python_implementation",
                 return_value="CPython",
-            ), mock.patch.object(foundation.sys, "version_info", (3, 13, 0)):
+            ), mock.patch.object(foundation.sys, "version_info", (3, 11, 0)):
                 with self.assertRaisesRegex(
                     foundation.FoundationError,
-                    "must be created with CPython 3.12",
+                    "must be created with CPython 3.12 or later",
                 ):
                     foundation.ensure_foundation_python(paths, recipe)
 
@@ -417,7 +419,10 @@ class FoundationInspectorTest(unittest.TestCase):
             return_value={
                 "status": "SATISFIED",
                 "executable": str(self.prefix / "python" / "bin" / "python"),
+                "implementation": "CPython",
                 "version": "3.12.10",
+                "major": 3,
+                "minor": 12,
                 "soabi": "cpython-312-test",
                 "reason": None,
             },
@@ -468,10 +473,15 @@ class FoundationInspectorTest(unittest.TestCase):
         platform_os: str | None = None,
         artifact: str = "lib/component.marker",
         create_artifact: bool = True,
+        binding_mode: str = "abi3",
     ) -> None:
         os_name, architecture = foundation._host_contract()
         if component == "hakoniwa-core-pro" and artifact == "lib/component.marker":
-            artifact = "share/hakoniwa/python/hakopy.cpython-312-test.so"
+            artifact = (
+                "share/hakoniwa/python/hakopy.abi3.so"
+                if binding_mode == "abi3"
+                else "share/hakoniwa/python/hakopy.cpython-312-test.so"
+            )
         resolved = (
             self.prefix
             / "share"
@@ -489,14 +499,20 @@ class FoundationInspectorTest(unittest.TestCase):
         receipt = resolved.parent.parent / f"{component}.yaml"
         python_receipt = (
             "python:\n"
-            "  binding_mode: soabi\n"
+            f"  binding_mode: {binding_mode}\n"
             "  implementation: CPython\n"
             "  version: 3.12.10\n"
             "  major: 3\n"
             "  minor: 12\n"
-            "  soabi: cpython-312-test\n"
-            "  extension_suffix: .cpython-312-test.so\n"
-            f"  artifact: {artifact}\n"
+            + (
+                "  abi: abi3\n"
+                "  abi_floor: 3.12\n"
+                "  extension_suffix: .abi3.so\n"
+                if binding_mode == "abi3"
+                else "  soabi: cpython-312-test\n"
+                "  extension_suffix: .cpython-312-test.so\n"
+            )
+            + f"  artifact: {artifact}\n"
             if component == "hakoniwa-core-pro"
             else ""
         )
@@ -857,6 +873,7 @@ class FoundationInspectorTest(unittest.TestCase):
         self.write_receipt(
             "hakoniwa-core-pro",
             capabilities="  shared_memory: true\n",
+            binding_mode="soabi",
         )
         receipt = (
             self.prefix
@@ -886,7 +903,96 @@ class FoundationInspectorTest(unittest.TestCase):
             core["reasons"],
         )
 
-    def test_core_receipt_rejects_legacy_untagged_hakopy_alongside_soabi_artifact(self) -> None:
+    def test_abi3_receipt_accepts_312_313_and_314_metadata(self) -> None:
+        installed = {
+            "binding_mode": "abi3",
+            "implementation": "CPython",
+            "abi": "abi3",
+            "abi_floor": "3.12",
+        }
+        for minor in (12, 13, 14):
+            with self.subTest(minor=minor):
+                runtime = {
+                    "implementation": "CPython",
+                    "version": f"3.{minor}.0",
+                    "major": 3,
+                    "minor": minor,
+                    "soabi": f"cpython-3{minor}-test",
+                }
+                self.assertIsNone(
+                    foundation._core_python_compatibility_reason(installed, runtime)
+                )
+
+    def test_abi3_receipt_rejects_311_metadata(self) -> None:
+        reason = foundation._core_python_compatibility_reason(
+            {
+                "binding_mode": "abi3",
+                "implementation": "CPython",
+                "abi": "abi3",
+                "abi_floor": "3.12",
+            },
+            {
+                "implementation": "CPython",
+                "version": "3.11.9",
+                "major": 3,
+                "minor": 11,
+                "soabi": "cpython-311-test",
+            },
+        )
+        self.assertEqual(reason["field"], "python.abi_floor")
+        self.assertIn("3.12 or later", reason["required"])
+
+    def test_soabi_and_old_receipts_require_exact_soabi(self) -> None:
+        runtime = {
+            "implementation": "CPython",
+            "version": "3.12.10",
+            "major": 3,
+            "minor": 12,
+            "soabi": "cpython-312-test",
+        }
+        for installed in (
+            {"binding_mode": "soabi", "soabi": "cpython-312-test"},
+            {"soabi": "cpython-312-test"},
+        ):
+            with self.subTest(installed=installed):
+                self.assertIsNone(
+                    foundation._core_python_compatibility_reason(installed, runtime)
+                )
+                mismatch = dict(installed, soabi="cpython-313-test")
+                self.assertEqual(
+                    foundation._core_python_compatibility_reason(
+                        mismatch, runtime
+                    )["field"],
+                    "python.soabi",
+                )
+
+    def test_stale_hakopy_cleanup_keeps_only_receipt_artifact(self) -> None:
+        python_dir = self.prefix / "share/hakoniwa/python"
+        python_dir.mkdir(parents=True)
+        expected = python_dir / "hakopy.abi3.so"
+        expected.write_text("expected\n", encoding="utf-8")
+        stale = [
+            python_dir / "hakopy.so",
+            python_dir / "hakopy.pyd",
+            python_dir / "hakopy.cpython-312-test.so",
+            python_dir / "hakopy.cp312-win_amd64.pyd",
+        ]
+        for path in stale:
+            path.write_text("stale\n", encoding="utf-8")
+        unrelated = python_dir / "hakopy-helper.so"
+        unrelated.write_text("keep\n", encoding="utf-8")
+
+        removed = foundation.remove_stale_hakopy_artifacts(
+            self.prefix, "share/hakoniwa/python/hakopy.abi3.so"
+        )
+
+        self.assertEqual(set(removed), set(stale))
+        self.assertEqual(
+            sorted(path.name for path in python_dir.iterdir()),
+            ["hakopy-helper.so", "hakopy.abi3.so"],
+        )
+
+    def test_core_receipt_warns_about_stale_hakopy_alongside_receipt_artifact(self) -> None:
         self.write_recipe(
             "  hakoniwa-core-pro:\n"
             "    capabilities:\n"
@@ -902,9 +1008,9 @@ class FoundationInspectorTest(unittest.TestCase):
         result = foundation.inspect_foundation(self.recipe, self.prefix)
         core = result["components"][0]
 
-        self.assertEqual(result["status"], "INCOMPATIBLE")
+        self.assertEqual(result["status"], "SATISFIED")
         self.assertTrue(
-            any(reason["field"] == "python.artifacts.unique" for reason in core["reasons"])
+            any(warning["field"] == "python.artifacts.unique" for warning in core["warnings"])
         )
 
     def test_core_receipt_rejects_python_artifact_not_derived_from_extension_suffix(self) -> None:
@@ -920,7 +1026,7 @@ class FoundationInspectorTest(unittest.TestCase):
         receipt = self.prefix / "share/hakoniwa/receipts/hakoniwa-core-pro.yaml"
         receipt.write_text(
             receipt.read_text(encoding="utf-8").replace(
-                "artifact: share/hakoniwa/python/hakopy.cpython-312-test.so",
+                "artifact: share/hakoniwa/python/hakopy.abi3.so",
                 "artifact: share/hakoniwa/python/hakopy.so",
             ),
             encoding="utf-8",
@@ -1191,7 +1297,7 @@ class FoundationInspectorTest(unittest.TestCase):
                 {"hakoniwa-pdu-bridge-core"},
             )
 
-    def test_core_build_uses_foundation_python_and_soabi_manifest(self) -> None:
+    def test_core_build_uses_foundation_python_and_abi3_manifest(self) -> None:
         paths = foundation.resolve_workspace(self.root, "test")
         source = self.root / "hakoniwa-core-pro"
         hako = source / "tools" / "hako.py"
@@ -1219,7 +1325,9 @@ class FoundationInspectorTest(unittest.TestCase):
         self.assertNotIn("\\", command[mmap_index])
         manifest_index = command.index("--config") + 1
         manifest = Path(command[manifest_index])
-        self.assertIn("  soabi: true", manifest.read_text(encoding="utf-8"))
+        content = manifest.read_text(encoding="utf-8")
+        self.assertIn("  binding_mode: abi3", content)
+        self.assertNotIn("  soabi:", content)
         self.assertIn("  tests: false", manifest.read_text(encoding="utf-8"))
 
     def test_build_stops_after_failed_component_doctor(self) -> None:

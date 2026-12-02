@@ -97,11 +97,11 @@ execution_environment:
     hako_cmd_access: required
   notes:
     - The exact Foundation interpreter must import hakopy, hakoniwa_pdu, and hakoniwa_pdu_endpoint.
-    - The Core Receipt SOABI must match the Foundation interpreter before build or start.
+    - The Core Receipt abi3 floor must be compatible with the Foundation interpreter before build or start; an explicit soabi Receipt still requires an exact SOABI match.
 
 foundation_contract:
   mode: required
-  reason: This Recipe executes Core shared memory, hako-cmd, SOABI-tagged hakopy, PDU Python, and Endpoint callback transport.
+  reason: This Recipe executes Core shared memory, hako-cmd, abi3 hakopy, PDU Python, and Endpoint callback transport.
 
 foundation_requirements:
   hakoniwa-core-pro:
@@ -131,7 +131,7 @@ components:
     purpose: Provide the MuJoCo rover check, Hakoniwa plant asset, and Twist sender.
   - id: hakoniwa-core-pro
     roles: [simulation_core, time_sync, control_plane]
-    purpose: Provide lifecycle, shared memory, hako-cmd, simulation time, and SOABI-tagged hakopy.
+    purpose: Provide lifecycle, shared memory, hako-cmd, simulation time, and abi3 hakopy.
   - id: hakoniwa-pdu-endpoint
     roles: [communication_infrastructure, integration_boundary]
     purpose: Carry cmd_vel between the Python sender and the MuJoCo plant through callback SHM.
@@ -274,7 +274,7 @@ demo:
       - id: foundation
         kind: receipt
         target: work/foundation/install
-        expected: SATISFIED with matching Python SOABI
+        expected: SATISFIED with a compatible Core Python binding Receipt
       - id: motion
         kind: log
         target: RoverTwistAsset base.x
@@ -289,7 +289,7 @@ demo:
     - A positive linear.x command produces positive base.x displacement.
     - stop leaves a TERMINATED Launcher session and no managed processes.
   failure_signals:
-    - Foundation or SOABI mismatch
+    - Foundation or Core Python binding mismatch
     - generated model or PDU configuration missing
     - plant or sender registration failure
     - no positive displacement

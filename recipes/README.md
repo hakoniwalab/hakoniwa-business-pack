@@ -283,10 +283,11 @@ hatch for legacy Recipes.
 A Recipe that imports `hakopy` must require
 `hakoniwa-core-pro.capabilities.python_binding: true`. Business Pack Foundation
 then uses the Core stable-ABI build with a CPython 3.12 floor, requires
-the Core Receipt to report `binding_mode: soabi` and a non-empty SOABI, and
-compares that SOABI with the exact Foundation interpreter before reuse. A
-system Python, untagged `hakopy.so`/`hakopy.pyd`, or an import from another venv
-is not compatible evidence.
+the Core Receipt to report `binding_mode: abi3` and `abi_floor: "3.12"`, and
+accepts that artifact from CPython 3.12 or any later 3.x Foundation interpreter.
+An explicit `soabi` Receipt still requires an exact SOABI match. A system
+Python, an undeclared compatibility copy, or an import from another venv is not
+compatible evidence.
 
 ## Target Environment Requirement
 

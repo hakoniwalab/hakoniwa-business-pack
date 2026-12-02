@@ -400,7 +400,7 @@ Coreの`hakopy`とEndpointのCFFI package `hakoniwa_pdu_endpoint`も同じvenv�
 
 FoundationのPython契約はCPython 3.12 以上（推奨 3.14）です。Coreの`hakopy`は
 下限を3.12とするCPython stable ABI（abi3）でbuildされ、1つのbinaryが3.12以降で動作します。CoreにはFoundationが生成した
-`hakoniwa-build.yaml`を渡し、`python.soabi: true`でnative bindingをbuildします。
+`hakoniwa-build.yaml`を渡し、`python.binding_mode: abi3`でnative bindingをbuildします。
 Core Receiptはbinding mode、ABI下限、extension suffix、artifactを記録します。
 `doctor`はFoundation Pythonがmajor 3かつminor 12以上かを確認します。
 

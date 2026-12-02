@@ -142,12 +142,12 @@ execution_environment:
   notes:
     - Python 3.12 or later (3.14 recommended), hakopy, hakoniwa-pdu, PyQt5, matplotlib, and numpy must be available in the same Python environment.
     - The controller uses scripted PDU commands, so manual gamepad operation is not required.
-    - The exact Foundation Python must import hakopy and hakoniwa-pdu with a matching Core SOABI Receipt.
+    - The exact Foundation Python must import hakopy and hakoniwa-pdu with a compatible Core Python binding Receipt.
     - Runtime inputs and generated state remain under work/recipes/mujoco-turtlebot3-wall-follower/.
 
 foundation_contract:
   mode: required
-  reason: This Recipe executes Core shared memory, hako-cmd, SOABI-tagged hakopy, PDU Python, and Endpoint callback transport.
+  reason: This Recipe executes Core shared memory, hako-cmd, abi3 hakopy, PDU Python, and Endpoint callback transport.
 
 foundation_requirements:
   hakoniwa-core-pro:
@@ -420,7 +420,7 @@ demo:
       command: python3 tools/recipe/mujoco_turtlebot3_wall_follower.py build
     - order: 3
       component: hakoniwa-business-pack
-      action: Verify Foundation Python/SOABI and runtime inputs.
+      action: Verify Foundation Python/Core binding compatibility and runtime inputs.
       command: python3 tools/recipe/mujoco_turtlebot3_wall_follower.py doctor
     - order: 4
       component: hakoniwa-business-pack

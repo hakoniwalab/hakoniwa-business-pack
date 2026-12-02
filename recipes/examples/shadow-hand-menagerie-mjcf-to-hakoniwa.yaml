@@ -216,11 +216,11 @@ execution_environment:
   notes:
     - The same Recipe runner and command sequence are used on macOS and Windows; executable suffixes, CMake layout, and vcpkg selection are resolved internally.
     - Menagerie source, license, runtime inputs, build output, logs, and Launcher session remain under work/recipes/shadow-hand-menagerie-mjcf-to-hakoniwa/.
-    - The exact Foundation Python must import SOABI-compatible hakopy, hakoniwa-pdu, and hakoniwa-pdu-endpoint.
+    - The exact Foundation Python must import Receipt-compatible hakopy, hakoniwa-pdu, and hakoniwa-pdu-endpoint.
 
 foundation_contract:
   mode: required
-  reason: This Recipe executes Core shared memory, hako-cmd, SOABI-tagged hakopy, PDU Python, and Endpoint callback transport.
+  reason: This Recipe executes Core shared memory, hako-cmd, abi3 hakopy, PDU Python, and Endpoint callback transport.
 
 foundation_requirements:
   hakoniwa-core-pro:

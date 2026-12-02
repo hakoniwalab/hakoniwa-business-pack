@@ -325,6 +325,90 @@ def _version_at_least(installed: object, minimum: object) -> bool:
     )
 
 
+def _python_floor(value: object) -> tuple[int, int] | None:
+    if not isinstance(value, str):
+        return None
+    parts = value.split(".")
+    if len(parts) != 2:
+        return None
+    try:
+        return int(parts[0]), int(parts[1])
+    except ValueError:
+        return None
+
+
+def _hakopy_extension_name(name: str) -> bool:
+    path = Path(name)
+    return any(
+        path.match(pattern)
+        for pattern in (
+            "hakopy.so",
+            "hakopy.pyd",
+            "hakopy.abi3.so",
+            "hakopy.cpython-*.so",
+            "hakopy.cp*-*.pyd",
+        )
+    )
+
+
+def remove_stale_hakopy_artifacts(prefix: Path, artifact: object) -> list[Path]:
+    if not isinstance(artifact, str):
+        raise FoundationError("Core Receipt python.artifact must be a relative path")
+    relative = Path(artifact)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise FoundationError(
+            "Core Receipt python.artifact must stay under the install prefix"
+        )
+    expected = prefix / relative
+    if not expected.is_file():
+        raise FoundationError(
+            f"Core Receipt-declared hakopy artifact is missing: {expected}"
+        )
+    removed: list[Path] = []
+    for candidate in expected.parent.iterdir():
+        if candidate == expected or not candidate.is_file():
+            continue
+        if _hakopy_extension_name(candidate.name):
+            candidate.unlink()
+            removed.append(candidate)
+            print(f"Removed stale hakopy artifact: {candidate}")
+    return removed
+
+
+def _core_python_compatibility_reason(
+    installed: dict, runtime: dict
+) -> dict | None:
+    binding_mode = installed.get("binding_mode")
+    if binding_mode == "abi3":
+        floor = _python_floor(installed.get("abi_floor"))
+        actual = runtime.get("major"), runtime.get("minor")
+        if floor is None:
+            return _reason(
+                "python.abi_floor",
+                "dotted major.minor",
+                installed.get("abi_floor"),
+            )
+        if (
+            runtime.get("implementation") != "CPython"
+            or not all(isinstance(part, int) for part in actual)
+            or actual < floor
+        ):
+            return _reason(
+                "python.abi_floor",
+                f"CPython {floor[0]}.{floor[1]} or later",
+                runtime.get("version"),
+            )
+        return None
+    if binding_mode == "soabi" or (
+        binding_mode is None and installed.get("soabi")
+    ):
+        if installed.get("soabi") != runtime.get("soabi"):
+            return _reason(
+                "python.soabi", runtime.get("soabi"), installed.get("soabi")
+            )
+    return None
+
+
 def load_receipt(path: Path) -> dict:
     receipt: dict = {}
     section: str | None = None
@@ -454,6 +538,7 @@ def evaluate_component(
         }
 
     reasons: list[dict] = []
+    warnings: list[dict] = []
     missing_fields = sorted(RECEIPT_REQUIRED_FIELDS - set(receipt))
     mapping_fields = (
         "component",
@@ -522,27 +607,65 @@ def evaluate_component(
             reasons.append(
                 _reason(
                     "python",
-                    "SOABI-tagged Foundation Python binding metadata",
+                    "Foundation Python binding metadata",
                     installed_python or "missing",
                 )
             )
         else:
-            expected_python = {
-                "binding_mode": "soabi",
-                "implementation": FOUNDATION_PYTHON_IMPLEMENTATION,
-                "major": FOUNDATION_PYTHON_VERSION[0],
-                "minor": FOUNDATION_PYTHON_VERSION[1],
-            }
-            for field, expected in expected_python.items():
-                installed = installed_python.get(field)
-                if installed != expected:
-                    reasons.append(
-                        _reason(f"python.{field}", expected, installed)
-                    )
-            if not installed_python.get("soabi"):
+            binding_mode = installed_python.get("binding_mode")
+            if binding_mode not in {None, "abi3", "soabi", "legacy"}:
                 reasons.append(
-                    _reason("python.soabi", "non-empty SOABI", "missing")
+                    _reason(
+                        "python.binding_mode",
+                        "abi3, soabi, legacy, or an old Receipt",
+                        binding_mode,
+                    )
                 )
+            if (
+                installed_python.get("implementation")
+                != FOUNDATION_PYTHON_IMPLEMENTATION
+            ):
+                reasons.append(
+                    _reason(
+                        "python.implementation",
+                        FOUNDATION_PYTHON_IMPLEMENTATION,
+                        installed_python.get("implementation"),
+                    )
+                )
+            major = installed_python.get("major")
+            minor = installed_python.get("minor")
+            if (
+                major != FOUNDATION_PYTHON_VERSION[0]
+                or not isinstance(minor, int)
+                or minor < FOUNDATION_PYTHON_VERSION[1]
+            ):
+                reasons.append(
+                    _reason(
+                        "python.version",
+                        "Python 3.12 or later",
+                        installed_python.get("version"),
+                    )
+                )
+            if binding_mode == "abi3":
+                if installed_python.get("abi") != "abi3":
+                    reasons.append(
+                        _reason("python.abi", "abi3", installed_python.get("abi"))
+                    )
+                if _python_floor(installed_python.get("abi_floor")) is None:
+                    reasons.append(
+                        _reason(
+                            "python.abi_floor",
+                            "dotted major.minor",
+                            installed_python.get("abi_floor"),
+                        )
+                    )
+            elif binding_mode == "soabi" or (
+                binding_mode is None and installed_python.get("soabi")
+            ):
+                if not installed_python.get("soabi"):
+                    reasons.append(
+                        _reason("python.soabi", "non-empty SOABI", "missing")
+                    )
             extension_suffix = installed_python.get("extension_suffix")
             expected_artifact = (
                 f"share/hakoniwa/python/hakopy{extension_suffix}"
@@ -554,7 +677,7 @@ def evaluate_component(
                 reasons.append(
                     _reason(
                         "python.artifact",
-                        expected_artifact or "SOABI-tagged hakopy artifact",
+                        expected_artifact or "Receipt-declared hakopy artifact",
                         installed_artifact or "missing",
                     )
                 )
@@ -575,14 +698,14 @@ def evaluate_component(
             installed_bindings = sorted(
                 path.name
                 for path in python_dir.glob("hakopy*")
-                if path.is_file() and path.suffix.lower() in {".so", ".pyd"}
+                if path.is_file() and _hakopy_extension_name(path.name)
             )
             expected_name = Path(expected_artifact).name if expected_artifact else None
             if installed_bindings != ([expected_name] if expected_name else []):
-                reasons.append(
+                warnings.append(
                     _reason(
                         "python.artifacts.unique",
-                        [expected_name] if expected_name else ["one SOABI-tagged hakopy"],
+                        [expected_name] if expected_name else ["one Receipt-declared hakopy"],
                         installed_bindings,
                     )
                 )
@@ -671,6 +794,7 @@ def evaluate_component(
         "component": component_id,
         "status": "INCOMPATIBLE" if reasons else "SATISFIED",
         "reasons": reasons,
+        "warnings": warnings,
     }
 
 
@@ -699,7 +823,10 @@ def inspect_foundation_python(prefix: Path) -> dict:
     return {
         "status": "SATISFIED",
         "executable": str(executable),
+        "implementation": selected["implementation"],
         "version": selected["version"],
+        "major": selected["major"],
+        "minor": selected["minor"],
         "soabi": selected["soabi"],
         "reason": None,
     }
@@ -771,18 +898,17 @@ def inspect_foundation_impl(
     runtime_python = inspect_foundation_python_callback(prefix)
     core_receipt = all_receipts.get("hakoniwa-core-pro")
     if runtime_python["status"] == "SATISFIED" and core_receipt is not None:
-        installed_soabi = core_receipt.get("python", {}).get("soabi")
-        if installed_soabi != runtime_python["soabi"]:
+        installed_python = core_receipt.get("python", {})
+        compatibility_reason = (
+            _core_python_compatibility_reason(installed_python, runtime_python)
+            if isinstance(installed_python, dict)
+            else None
+        )
+        if compatibility_reason is not None:
             for component in components:
                 if component["component"] == "hakoniwa-core-pro":
                     component["status"] = "INCOMPATIBLE"
-                    component["reasons"].append(
-                        _reason(
-                            "python.soabi",
-                            runtime_python["soabi"],
-                            installed_soabi,
-                        )
-                    )
+                    component["reasons"].append(compatibility_reason)
                     break
     statuses = {component["status"] for component in components}
     statuses.add(runtime_python["status"])

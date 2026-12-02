@@ -41,6 +41,7 @@ from foundation_lib.python_bootstrap import install_workspace_python_bootstrap
 from foundation_lib.inspection import (
     ARTIFACT_PROBES,
     RECEIPT_REQUIRED_FIELDS,
+    _core_python_compatibility_reason,
     _host_contract,
     evaluate_component,
     inspect_core_runtime_config,
@@ -48,6 +49,7 @@ from foundation_lib.inspection import (
     inspect_foundation_python,
     load_foundation_requirements,
     load_receipt,
+    remove_stale_hakopy_artifacts,
 )
 
 
@@ -179,6 +181,15 @@ def execute_build_plan(plan: dict, paths: WorkspacePaths) -> dict:
                     paths.foundation_config / "cpp_core_config.json",
                     paths.foundation_mmap,
                 )
+                if len(command) > 2 and command[2] == "install":
+                    core_receipt = load_receipt(
+                        paths.install_prefix
+                        / "share/hakoniwa/receipts/hakoniwa-core-pro.yaml"
+                    )
+                    remove_stale_hakopy_artifacts(
+                        paths.install_prefix,
+                        core_receipt.get("python", {}).get("artifact"),
+                    )
     final = inspect_foundation(
         Path(plan["recipe"]), paths.install_prefix, validate_core_config=True
     )
@@ -225,7 +236,7 @@ def print_build_plan(plan: dict, json_output: bool) -> None:
         print(f"Blocked by UNKNOWN: {', '.join(plan['blocked'])}")
     if not plan["actions"]:
         if plan["status"] == "NEEDS_BUILD":
-            print("Actions: initialize or validate Foundation Python 3.12")
+            print("Actions: initialize or validate Foundation Python 3.12 or later")
         else:
             print("Actions: none (installed Foundation is reusable)")
         return
@@ -282,6 +293,12 @@ def print_inspection(result: dict, json_output: bool) -> None:
             print(
                 f"  - {reason['field']}: required={reason['required']!r}, "
                 f"installed={reason['installed']!r}"
+            )
+        for warning in component.get("warnings", []):
+            print(
+                f"  - WARNING {warning['field']}: "
+                f"expected={warning['required']!r}, "
+                f"visible={warning['installed']!r}"
             )
 
 

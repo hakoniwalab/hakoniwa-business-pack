@@ -59,7 +59,7 @@ Recipeがコア開発、共有メモリのデバッグ、低レベルアセッ�
 - インストール済みの箱庭コアライブラリとツール。
 - 共有メモリへのアクセス権限。
 - 生成済み、またはパッケージ済みのPDU定義。
-- `hakopy` を使う場合、runtime ownerが選択したPythonとSOABI付きnative bindingが一致していること。
+- `hakopy` を使う場合、runtime ownerが選択したPythonとnative bindingが互換であること。
 - シミュレーションライフサイクルの所有者。通常は `hako-cmd` またはLauncherから制御します。
 
 コアランタイムとPDU設定の経路が確認できるまでは、SHM/PDUデモを実行可能なものとして提示しないでください。
@@ -79,7 +79,7 @@ buildされ、1つのbinaryがPython 3.12以降で動作します。build manife
 binding mode、ABI下限、extension suffix、install済みartifactを記録します。
 
 Business Pack Foundationは、**CPython 3.12 以上（推奨 3.14）**を使用します。
-`work/foundation/install/python`に共通環境を作り、Coreを`python.soabi: true`で
+`work/foundation/install/python`に共通環境を作り、Coreを`python.binding_mode: abi3`で
 buildし、`work/foundation/install/share/hakoniwa/python`の`hakopy`を
 Foundation管理のimport pathとして公開します。この配置は通常の`site-packages`
 installではありません。

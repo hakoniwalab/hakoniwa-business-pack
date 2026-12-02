@@ -339,6 +339,28 @@ unset LD_LIBRARY_PATH
         errors = workspace.validate_snapshot(snapshot, self.paths)
         self.assertTrue(any("hakopy resolved outside" in error for error in errors))
 
+    def test_doctor_warns_when_multiple_hakopy_extensions_are_visible(self) -> None:
+        snapshot = {
+            "executable": str(self.paths.foundation_python),
+            "prefix": str(self.paths.foundation_python_root),
+            "modules": {},
+            "errors": {},
+            "hakopy_artifacts": [
+                str(self.paths.foundation_core_python / "hakopy.abi3.so"),
+                str(self.paths.foundation_core_python / "hakopy.so"),
+            ],
+        }
+        stderr = io.StringIO()
+        with mock.patch.object(
+            workspace, "runtime_snapshot", return_value=snapshot
+        ), mock.patch.object(
+            workspace, "validate_snapshot", return_value=[]
+        ), redirect_stderr(stderr):
+            result = workspace.doctor(self.paths)
+
+        self.assertEqual(result, 0)
+        self.assertIn("multiple hakopy extensions", stderr.getvalue())
+
     def test_interactive_shell_commands_disable_profiles(self) -> None:
         self.assertEqual(
             workspace._interactive_shell_command("/bin/bash"),
