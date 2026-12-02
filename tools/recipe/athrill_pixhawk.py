@@ -966,6 +966,10 @@ def scenario(profile: dict, extra_args: list[str]) -> int:
                 timeout_seconds=300,
                 interval_seconds=2,
             )
+            if rc == 0:
+                # PX4 closes the ULog shortly after disarming; keep time running so the
+                # disarm and the end of the log reach the SD image before time stops.
+                time.sleep(ULOG_CLOSE_WAIT_SECONDS)
         finally:
             stop_rc = run([hako_cmd, "stop"], env=env)
         if rc != 0:
@@ -1010,6 +1014,10 @@ def scenario(profile: dict, extra_args: list[str]) -> int:
     return run(command, env={**os.environ, **variables})
 
 
+ULOG_CLOSE_WAIT_SECONDS = 5
+RECOVER_WAIT_SECONDS = 20
+
+
 def retry_until_success(
     runner,
     *,
@@ -1017,23 +1025,24 @@ def retry_until_success(
     interval_seconds: float,
     monotonic=time.monotonic,
     sleeper=time.sleep,
+    what: str = "flight scenario",
 ) -> int:
-    """Retry an arm/take-off scenario until PX4 accepts it or time expires."""
+    """Retry a step (by default the arm/take-off scenario) until it succeeds or time expires."""
     deadline = monotonic() + timeout_seconds
     attempt = 0
     while True:
         attempt += 1
-        print(f"> flight scenario attempt {attempt}", flush=True)
+        print(f"> {what} attempt {attempt}", flush=True)
         rc = runner()
         if rc == 0:
             return 0
         if monotonic() >= deadline:
             print(
-                f"[NG] PX4 did not accept the flight within {timeout_seconds:.0f} s",
+                f"[NG] {what} did not succeed within {timeout_seconds:.0f} s",
                 file=sys.stderr,
             )
             return rc
-        print("PX4 is not armable yet; waiting for sensors and retrying...", flush=True)
+        print(f"{what} not done yet; retrying...", flush=True)
         sleeper(interval_seconds)
 
 
@@ -1041,12 +1050,16 @@ def stop(profile: dict) -> int:
     rc = control(profile, "terminate")
     if not profile.get("hakoniwa_link"):
         return rc
+    # After hako-cmd stop the two assets end by themselves and the Launcher with them, so a
+    # Launcher that is already gone (terminate fails, STALE) is the normal end here.
     variables = load_variables(profile)
-    recover_rc = run(
-        [foundation_command(variables, "hako-cmd"), "recover"],
-        env=runtime_env(variables),
+    recover = [foundation_command(variables, "hako-cmd"), "recover"]
+    return retry_until_success(
+        lambda: run(recover, env=runtime_env(variables)),
+        timeout_seconds=RECOVER_WAIT_SECONDS,
+        interval_seconds=2,
+        what="Hakoniwa runtime recover",
     )
-    return rc if rc != 0 else recover_rc
 
 
 def main() -> int:
