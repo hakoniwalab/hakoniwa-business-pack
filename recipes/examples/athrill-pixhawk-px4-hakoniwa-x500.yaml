@@ -133,7 +133,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/toppers/athrill.git
-      revision: ebda4033d02679ddb76636da859079ed25e2c5a8
+      revision: 28caf68a5428182fb99300714ed373e4a8d8fcdf
     required_artifacts:
       - path: src/inc/athrill_exdev.h
         kind: file
@@ -157,7 +157,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-device.git
-      revision: c10d64aaf2be284d25a772ed28f6b4f4f008e785
+      revision: 53ff72b26b0f086ee3ca18ab9f4b38f9d6fbbb56
     required_artifacts:
       - path: board/common/CMakeLists.txt
         kind: file
@@ -303,6 +303,7 @@ platform_notes:
     - Install the Visual Studio Desktop development with C++ workload and Ninja.
     - Register vcpkg with tools/foundation.py toolchain before configure.
     - Install Git for Windows; the helper discovers Program Files/Git/bin/sh.exe or Program Files/Git/usr/bin/sh.exe.
+    - Install the Visual C++ Redistributable (x64); the Foundation core's shakoc.dll and the win.zip aircraft service link the C runtime as DLLs (athrill3.exe itself does not).
 missing_pieces:
   - Record the complete macOS arm64 configure-through-ULog run before promoting macOS validation.
   - Record native Linux x86_64 and Windows x64 runs independently; neither inherits macOS validation.
@@ -374,11 +375,11 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/athrill-target-stm32
     path: examples/px4-hakoniwa
-    revision: 65227b0554bdc7a9721f2717f7bcf02366f22578
+    revision: 24096cf7dada581a7097873807b451a2c3dc79ff
     description: Hakoniwa-link run kit, Foundation core revision, SD extraction and first-boot contract.
   - repository: hakoniwalab/athrill-target-stm32
     path: examples/px4-sih/verify
-    revision: 65227b0554bdc7a9721f2717f7bcf02366f22578
+    revision: 24096cf7dada581a7097873807b451a2c3dc79ff
     description: Scripted route flight and ULog oracle reused without modification.
   - repository: toppers/hakoniwa-drone-core
     path: config/drone/x500-athrill-px4

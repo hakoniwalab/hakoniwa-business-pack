@@ -111,5 +111,18 @@ class AthrillPixhawkRecipeTest(unittest.TestCase):
         self.assertEqual(rc, 7)
 
 
+class UlogListingTests(unittest.TestCase):
+    def test_parse_ulog_listing_takes_only_ulog_paths(self):
+        text = (
+            "2026-11-04 00:00:20       3624 X500.SH\n"
+            "2026-11-04 00:00:28    2101981 log/2026-11-04/00_00_28.ulg\n"
+            "2026-11-04 00:00:31      12000 log/2026-11-04/00_00_31.ULG\n"
+        )
+        self.assertEqual(
+            recipe.parse_ulog_listing(text),
+            ["log/2026-11-04/00_00_28.ulg", "log/2026-11-04/00_00_31.ULG"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

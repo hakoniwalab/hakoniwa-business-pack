@@ -958,6 +958,9 @@ def scenario(profile: dict, extra_args: list[str]) -> int:
         command.extend(extra_args)
         env = runtime_env(variables)
         hako_cmd = foundation_command(variables, "hako-cmd")
+        sd_image = workspace(profile) / "state/sd.img"
+        extract = [foundation_python(variables), target / profile["extract"], sd_image]
+        before = list_ulogs(extract, env)
         must(run([hako_cmd, "start"], env=env), "hako-cmd start")
         rc = 1
         try:
@@ -978,20 +981,12 @@ def scenario(profile: dict, extra_args: list[str]) -> int:
         logs = workspace(profile) / "logs"
         logs.mkdir(parents=True, exist_ok=True)
         ulog = logs / "flight.ulg"
-        must(
-            run(
-                [
-                    foundation_python(variables),
-                    target / profile["extract"],
-                    workspace(profile) / "state/sd.img",
-                    "--newest",
-                    "*.ulg",
-                    ulog,
-                ],
-                env=env,
-            ),
-            "ULog extraction",
-        )
+        # The emulated clock gives every boot the same FAT dates, so "newest" can pick an
+        # earlier flight: take the ULog this flight added.
+        added = sorted(set(list_ulogs(extract, env)) - set(before))
+        if len(added) != 1:
+            raise RecipeError(f"expected one new ULog in {sd_image}, found {added or 'none'}")
+        must(run([*extract, added[0], ulog], env=env), "ULog extraction")
         return run(
             [
                 foundation_python(variables),
@@ -1015,6 +1010,26 @@ def scenario(profile: dict, extra_args: list[str]) -> int:
 
 
 ULOG_CLOSE_WAIT_SECONDS = 5
+
+
+def parse_ulog_listing(text: str) -> list[str]:
+    """Paths of the .ulg files in get-sd-file.py --list output (time, size, path per line)."""
+    paths = []
+    for line in text.splitlines():
+        fields = line.split()
+        if fields and fields[-1].lower().endswith(".ulg"):
+            paths.append(fields[-1])
+    return paths
+
+
+def list_ulogs(extract: list, env: dict[str, str]) -> list[str]:
+    result = subprocess.run(
+        [str(part) for part in [*extract, "--list"]],
+        cwd=ROOT, env=env, check=False, capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        raise RecipeError(f"cannot list the SD image: {result.stderr.strip()}")
+    return parse_ulog_listing(result.stdout)
 RECOVER_WAIT_SECONDS = 20
 
 
