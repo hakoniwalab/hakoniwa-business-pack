@@ -31,6 +31,11 @@ jobs:
       - name: Validate recipes
         run: ruby recipes/tools/validate_recipes.rb
 
+      - name: Check Athrill STM32 Recipe pins against versions.txt
+        run: |
+          python recipes/tools/test_check_athrill_stm32_pins.py -v
+          python recipes/tools/check_athrill_stm32_pins.py
+
       - name: Test Recipe execution contexts
         run: ruby recipes/tools/test_validate_recipes.rb
 

@@ -88,7 +88,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/toppers/athrill.git
-      revision: b9629af33d47f21505becb2021d084ad0b93c736
+      revision: 28caf68a5428182fb99300714ed373e4a8d8fcdf
     required_artifacts:
       - path: cmake/AthrillCore.cmake
         kind: file
@@ -112,7 +112,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-device.git
-      revision: 6d13f0c6b7993f496fd041a1bcd259289d5c83d2
+      revision: 53ff72b26b0f086ee3ca18ab9f4b38f9d6fbbb56
     required_artifacts:
       - path: include/athrill_device_if.h
         kind: file
@@ -195,7 +195,7 @@ source_catalogs:
 source_artifacts:
   - repository: toppers/athrill
     path: cmake/AthrillCore.cmake
-    revision: b9629af33d47f21505becb2021d084ad0b93c736
+    revision: 28caf68a5428182fb99300714ed373e4a8d8fcdf
     description: Common Athrill source, JIT, GDB RSP, and optional Hakoniwa CMake contract consumed by the target.
   - repository: hakoniwalab/athrill-arm-common
     path: include/arm_common/arm_helpers.h
@@ -203,7 +203,7 @@ source_artifacts:
     description: Shared Armv7-M execution support consumed by the STM32 target.
   - repository: hakoniwalab/athrill-device
     path: CMakeLists.txt
-    revision: 6d13f0c6b7993f496fd041a1bcd259289d5c83d2
+    revision: 53ff72b26b0f086ee3ca18ab9f4b38f9d6fbbb56
     description: Devicetree device framework and tick-skip CMake contract consumed by the target.
   - repository: zherczeg/sljit
     path: sljit_src/sljitLir.c
