@@ -8,10 +8,17 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
+import queue
+import shutil
 import subprocess
 import sys
+import tempfile
+import threading
+import time
 import urllib.request
 import urllib.error
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +46,25 @@ PROFILES = {
         "extra": ROOT / "recipes/config/athrill-pixhawk/px4-gazebo-viewer.txt",
         # flown by a person from QGroundControl: no scripted scenario
         "gazebo": True,
+    },
+    "px4-hakoniwa": {
+        "recipe_id": "athrill-pixhawk-px4-hakoniwa-x500",
+        "recipe": ROOT / "recipes/examples/athrill-pixhawk-px4-hakoniwa-x500.yaml",
+        "run": "examples/px4-hakoniwa/run.sh",
+        "firmware": "PX4_ELF",
+        "firmware_url": "https://github.com/hakoniwalab/athrill-target-stm32/releases/download/v0.5.0/px4_fmu-v5_default.elf",
+        "firmware_sha256": "f8a78a13f3a545305cce45eeef677e4d436325ee6a6065b1753c387283f3d05e",
+        "extra": ROOT / "recipes/config/athrill-pixhawk/px4-hakoniwa.txt",
+        "scenario": "examples/px4-sih/verify/fly_scenario.py",
+        "analyze": "examples/px4-sih/verify/analyze_ulog.py",
+        "extract": "examples/px4-hakoniwa/get-sd-file.py",
+        "drone_release": "v5.2.0",
+        "drone_sha256": {
+            "mac.zip": "de7f4f340ffe2151e5d41aa1814a6a154bed067de7f17cc3b596e886e8b1b64b",
+            "lnx.zip": "2c41dab2072592d47c38dcfd8a8b374da9af4bfa7e483a5193539b21674fc9e7",
+            "win.zip": "dd3d9b7f3b0ca2e2f00b533cfd09961f7cc85b7ccb8e8c77b68a06a9ecb4f080",
+        },
+        "hakoniwa_link": True,
     },
 }
 
@@ -79,9 +105,15 @@ def session_file(profile: dict) -> Path:
     return workspace(profile) / "runtime/launcher-session.json"
 
 
-def run(command: list[str], *, env: dict[str, str] | None = None) -> int:
-    print(">", subprocess.list2cmdline(command), flush=True)
-    return subprocess.run(command, cwd=ROOT, env=env, check=False).returncode
+def run(
+    command: list[str | Path],
+    *,
+    env: dict[str, str] | None = None,
+    cwd: Path = ROOT,
+) -> int:
+    command_text = [str(item) for item in command]
+    print(">", subprocess.list2cmdline(command_text), flush=True)
+    return subprocess.run(command_text, cwd=cwd, env=env, check=False).returncode
 
 
 def generic(command: str, profile: dict) -> int:
@@ -128,33 +160,171 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def host_release(
+    system: str | None = None, machine: str | None = None
+) -> dict[str, str]:
+    """Return the published Drone archive contract for a supported native host."""
+    system = platform.system() if system is None else system
+    machine = platform.machine().lower() if machine is None else machine.lower()
+    if (system, machine) == ("Darwin", "arm64"):
+        return {"archive": "mac.zip", "library": ".dylib", "executable": ""}
+    if system == "Linux" and machine in {"x86_64", "amd64"}:
+        return {"archive": "lnx.zip", "library": ".so", "executable": ""}
+    if system == "Windows" and machine in {"amd64", "x86_64"}:
+        return {"archive": "win.zip", "library": ".dll", "executable": ".exe"}
+    raise RecipeError(
+        f"unsupported host {system} {machine}; expected macOS arm64, "
+        "Linux x86_64, or Windows x64"
+    )
+
+
+def verify_sha256(path: Path, expected: str, label: str | None = None) -> None:
+    actual = sha256(path)
+    if actual != expected:
+        raise RecipeError(
+            f"{label or path.name} SHA-256 mismatch: {actual} != {expected}"
+        )
+
+
+def download(url: str, destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".download")
+    print(f"> download {url}", flush=True)
+    try:
+        try:
+            urllib.request.urlretrieve(url, temporary)
+        except (OSError, urllib.error.URLError) as exc:
+            raise RecipeError(f"Download failed: {url}: {exc}") from exc
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _safe_zip_members(archive: zipfile.ZipFile, destination: Path) -> list[zipfile.ZipInfo]:
+    members = archive.infolist()
+    root = destination.resolve()
+    for member in members:
+        target = (destination / member.filename).resolve()
+        if target != root and root not in target.parents:
+            raise RecipeError(f"unsafe path in Drone archive: {member.filename}")
+    return members
+
+
+def select_aircraft_service(paths: list[Path], system: str) -> Path:
+    """Select the PX4 aircraft service without assuming the Windows filename."""
+    candidates = []
+    for path in paths:
+        name = path.name.lower()
+        if "main_hako_aircraft_service_px4" not in name:
+            continue
+        if system == "Windows" and path.suffix.lower() != ".exe":
+            continue
+        if system != "Windows" and path.suffix.lower() == ".exe":
+            continue
+        candidates.append(path)
+    if len(candidates) != 1:
+        found = ", ".join(str(path) for path in candidates) or "none"
+        raise RecipeError(
+            "Drone archive must contain exactly one PX4 aircraft service for "
+            f"{system}; found {found}"
+        )
+    return candidates[0]
+
+
+def extract_drone_archive(
+    archive_path: Path, destination: Path, *, system: str | None = None
+) -> Path:
+    system = platform.system() if system is None else system
+    temporary: Path | None = Path(
+        tempfile.mkdtemp(prefix="drone-core-bin.", dir=destination.parent)
+    )
+    try:
+        with zipfile.ZipFile(archive_path) as archive:
+            members = _safe_zip_members(archive, temporary)
+            archive.extractall(temporary, members)
+            if system != "Windows":
+                for member in members:
+                    mode = (member.external_attr >> 16) & 0o777
+                    target = temporary / member.filename
+                    if mode and target.is_file():
+                        target.chmod(mode)
+        service = select_aircraft_service(
+            [path for path in temporary.rglob("*") if path.is_file()], system
+        )
+        if system != "Windows":
+            service.chmod(service.stat().st_mode | 0o111)
+        relative_service = service.relative_to(temporary)
+        if destination.exists():
+            shutil.rmtree(destination)
+        temporary.replace(destination)
+        temporary = None
+        return destination / relative_service
+    finally:
+        if temporary is not None and temporary.exists():
+            shutil.rmtree(temporary)
+
+
+def _fetch_firmware(profile: dict) -> Path:
+    destination = ROOT / "work/inputs/px4-v1.17.0/px4_fmu-v5_default.elf"
+    if destination.is_file():
+        if sha256(destination) == profile["firmware_sha256"]:
+            print(f"[OK] pinned firmware already exists: {destination}")
+            return destination
+        print(f"[WARN] replacing firmware with an invalid SHA-256: {destination}")
+    download(profile["firmware_url"], destination)
+    try:
+        verify_sha256(destination, profile["firmware_sha256"], "PX4 ELF")
+    except RecipeError:
+        destination.unlink(missing_ok=True)
+        raise
+    print(f"[OK] pinned firmware: {destination}")
+    return destination
+
+
+def _fetch_drone(profile: dict) -> Path:
+    contract = host_release()
+    archive_name = contract["archive"]
+    release = profile["drone_release"]
+    inputs = workspace(profile) / "inputs" / f"hakoniwa-drone-core-{release}"
+    archive_path = inputs / archive_name
+    base = f"https://github.com/toppers/hakoniwa-drone-core/releases/download/{release}"
+    if not archive_path.is_file():
+        download(f"{base}/{archive_name}", archive_path)
+    try:
+        verify_sha256(archive_path, profile["drone_sha256"][archive_name], archive_name)
+    except RecipeError:
+        archive_path.unlink(missing_ok=True)
+        raise
+    destination = workspace(profile) / "drone-core-bin"
+    service = extract_drone_archive(archive_path, destination)
+    manifest = workspace(profile) / "config/drone-core-bin.json"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(
+        json.dumps(
+            {
+                "release": release,
+                "archive": archive_name,
+                "sha256": profile["drone_sha256"][archive_name],
+                "aircraft_service": str(service.relative_to(destination)),
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    print(f"[OK] Hakoniwa Drone {release}: {service}")
+    return service
+
+
 def fetch(profile: dict) -> int:
     url = profile.get("firmware_url")
     if not url:
         raise RecipeError(
             "This profile requires separately supplied firmware; set its firmware root before configure"
         )
-    destination = ROOT / "work/inputs/px4-v1.17.0/px4_fmu-v5_default.elf"
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.is_file() and sha256(destination) == profile["firmware_sha256"]:
-        print(f"[OK] pinned firmware already exists: {destination}")
-        return 0
-    temporary = destination.with_suffix(".elf.download")
-    print(f"> download {url}", flush=True)
-    try:
-        try:
-            urllib.request.urlretrieve(url, temporary)
-        except (OSError, urllib.error.URLError) as exc:
-            raise RecipeError(f"Firmware download failed: {url}: {exc}") from exc
-        actual = sha256(temporary)
-        if actual != profile["firmware_sha256"]:
-            raise RecipeError(
-                f"Downloaded firmware SHA-256 mismatch: {actual} != {profile['firmware_sha256']}"
-            )
-        os.replace(temporary, destination)
-    finally:
-        temporary.unlink(missing_ok=True)
-    print(f"[OK] pinned firmware: {destination}")
+    _fetch_firmware(profile)
+    if profile.get("drone_release"):
+        _fetch_drone(profile)
     return 0
 
 
@@ -163,9 +333,188 @@ def must(rc: int, what: str) -> None:
         raise RecipeError(f"{what} failed (exit {rc})")
 
 
+def find_windows_sh(environ: dict[str, str] | None = None) -> Path:
+    environ = os.environ if environ is None else environ
+    candidates: list[Path] = []
+    for variable in ("ProgramFiles", "ProgramFiles(x86)"):
+        root = environ.get(variable)
+        if root:
+            candidates.extend(
+                [Path(root) / "Git/bin/sh.exe", Path(root) / "Git/usr/bin/sh.exe"]
+            )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    found = shutil.which("sh.exe", path=environ.get("PATH"))
+    if found:
+        return Path(found)
+    raise RecipeError(
+        "Git for Windows sh.exe was not found; install Git for Windows "
+        "under Program Files (Git/bin or Git/usr/bin)"
+    )
+
+
+def shell_command(script: Path, arguments: list[str | Path]) -> list[str]:
+    shell = find_windows_sh() if platform.system() == "Windows" else shutil.which("sh")
+    if not shell:
+        raise RecipeError("POSIX sh was not found")
+    if platform.system() == "Windows":
+        # Git for Windows sh accepts drive-letter paths in C:/... form.  Native
+        # backslashes reach dirname(1) as ordinary characters inside run.sh.
+        script_text = str(script).replace("\\", "/")
+        argument_text = [str(argument).replace("\\", "/") for argument in arguments]
+    else:
+        script_text = str(script)
+        argument_text = [str(argument) for argument in arguments]
+    return [str(shell), script_text, *argument_text]
+
+
+def _find_vsdevcmd(environ: dict[str, str] | None = None) -> Path | None:
+    environ = os.environ if environ is None else environ
+    install = environ.get("VSINSTALLDIR")
+    if install:
+        candidate = Path(install) / "Common7/Tools/VsDevCmd.bat"
+        if candidate.is_file():
+            return candidate
+    roots = [
+        environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+        environ.get("ProgramFiles", r"C:\Program Files"),
+    ]
+    for root in roots:
+        vswhere = Path(root) / "Microsoft Visual Studio/Installer/vswhere.exe"
+        if not vswhere.is_file():
+            continue
+        result = subprocess.run(
+            [
+                str(vswhere),
+                "-latest",
+                "-products",
+                "*",
+                "-requires",
+                "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                "-property",
+                "installationPath",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            candidate = Path(result.stdout.strip()) / "Common7/Tools/VsDevCmd.bat"
+            if candidate.is_file():
+                return candidate
+    return None
+
+
+def run_build_command(command: list[str | Path], *, cwd: Path = ROOT) -> int:
+    """Run CMake in the MSVC developer environment on Windows."""
+    if platform.system() != "Windows":
+        env = {key: value for key, value in os.environ.items() if key != "DYLD_LIBRARY_PATH"}
+        return run(command, env=env, cwd=cwd)
+    vsdevcmd = _find_vsdevcmd()
+    if vsdevcmd is None:
+        raise RecipeError(
+            "Visual Studio C++ developer environment was not found; install the "
+            "Desktop development with C++ workload"
+        )
+    native = subprocess.list2cmdline([str(item) for item in command])
+    script = (
+        f'call "{vsdevcmd}" -arch=x64 -host_arch=x64'
+        f' && pushd "{cwd}" && {native}'
+    )
+    return run(
+        ["cmd.exe", "/d", "/c", script],
+        cwd=Path(os.environ.get("SystemDrive", "C:") + "\\"),
+    )
+
+
+def sensor_device_path(profile: dict, variables: dict[str, str]) -> Path:
+    contract = host_release()
+    base = workspace(profile) / "build-device"
+    prefix = "" if platform.system() == "Windows" else "lib"
+    name = f"{prefix}hako_sensor_device{contract['library']}"
+    candidates = [base / name, base / "Release" / name]
+    return next((candidate for candidate in candidates if candidate.is_file()), candidates[0])
+
+
+def athrill3_path(variables: dict[str, str]) -> Path:
+    suffix = ".exe" if platform.system() == "Windows" else ""
+    return Path(variables["HAKO_FOUNDATION_INSTALL"]) / "bin" / f"athrill3{suffix}"
+
+
+def foundation_command(variables: dict[str, str], name: str) -> Path:
+    base = Path(variables["HAKO_FOUNDATION_INSTALL"]) / "bin"
+    candidates = (
+        [base / (name + ".exe"), base / name]
+        if platform.system() == "Windows"
+        else [base / name]
+    )
+    return next((candidate for candidate in candidates if candidate.is_file()), candidates[0])
+
+
+def runtime_env(variables: dict[str, str]) -> dict[str, str]:
+    env = {**os.environ, **variables}
+    if platform.system() == "Darwin":
+        env.pop("DYLD_LIBRARY_PATH", None)
+    elif platform.system() == "Linux":
+        library = str(Path(variables["HAKO_FOUNDATION_INSTALL"]) / "lib")
+        env["LD_LIBRARY_PATH"] = library + (
+            os.pathsep + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else ""
+        )
+    return env
+
+
 def build(profile: dict) -> int:
     """athrill3 with Hakoniwa (JIT, tick skip) and the Gazebo sensor device, both against the
     Foundation's Hakoniwa Core, in the Recipe workspace (only the profiles that need them)."""
+    if profile.get("hakoniwa_link"):
+        variables = load_variables(profile)
+        foundation = Path(variables["HAKO_FOUNDATION_INSTALL"])
+        target = Path(variables["ATHRILL_TARGET_ROOT"])
+        device = Path(variables["ATHRILL_DEVICE_ROOT"])
+        athrill = Path(variables["ATHRILL_ROOT"])
+        registry = target.parent / "hakoniwa-core-pro/hakoniwa-pdu-registry"
+        if not registry.is_dir():
+            raise RecipeError(
+                f"Foundation hakoniwa-core-pro PDU registry is missing: {registry}"
+            )
+        build_dir = workspace(profile) / "build-device"
+        command: list[str | Path] = [
+            "cmake",
+            "--fresh",
+            "-S",
+            device / "board/common",
+            "-B",
+            build_dir,
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DATHRILL_ADDRESS_WIDTH=32",
+            f"-DCMAKE_PREFIX_PATH={foundation}",
+            f"-DHAKO_PDU_REGISTRY_DIR={registry}",
+            f"-DATHRILL_SOURCE_DIR={athrill}",
+        ]
+        if platform.system() == "Windows":
+            command.extend(["-G", "Ninja"])
+        must(run_build_command(command), "Hakoniwa sensor device configure")
+        must(
+            run_build_command(
+                [
+                    "cmake",
+                    "--build",
+                    build_dir,
+                    "--config",
+                    "Release",
+                    "--target",
+                    "hako_sensor_device",
+                    "--parallel",
+                ]
+            ),
+            "Hakoniwa sensor device build",
+        )
+        library = sensor_device_path(profile, variables)
+        if not library.is_file():
+            raise RecipeError(f"build did not produce {library}")
+        print(f"[OK] {library}")
+        return 0
     if not profile.get("gazebo"):
         raise RecipeError("This profile uses prebuilt artifacts; it has no build step")
     variables = load_variables(profile)
@@ -211,8 +560,169 @@ def build(profile: dict) -> int:
     return 0
 
 
+def stage_px4_run_kit(profile: dict, target: Path) -> Path:
+    kit = workspace(profile) / "run-kit"
+    examples = kit / "examples"
+    run_dir = examples / "px4-hakoniwa"
+    run_dir.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(
+        target / "examples/px4-hakoniwa", run_dir, dirs_exist_ok=True
+    )
+    shutil.copy2(target / "examples/boards.sh", examples / "boards.sh")
+    shutil.copytree(
+        target / "examples/px4-sih", examples / "px4-sih", dirs_exist_ok=True
+    )
+    shutil.copytree(target / "docs/px4", kit / "docs/px4", dirs_exist_ok=True)
+    return run_dir
+
+
+def write_runtime_extra(profile: dict) -> Path:
+    state = workspace(profile) / "state"
+    destination = workspace(profile) / "config/px4-hakoniwa-runtime.txt"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    base = Path(profile["extra"]).read_text(encoding="utf-8").rstrip()
+    destination.write_text(
+        base
+        + "\n"
+        + f"DEVICE_CONFIG_STM32_FRAM_FILE {(state / 'fram.bin').as_posix()}\n"
+        + f"DEVICE_CONFIG_STM32_SDCARD_IMAGE {(state / 'sd.img').as_posix()}\n",
+        encoding="utf-8",
+    )
+    return destination
+
+
+def run_until_line(
+    command: list[str | Path],
+    marker: str,
+    *,
+    env: dict[str, str],
+    cwd: Path,
+    timeout_seconds: float,
+) -> None:
+    command_text = [str(item) for item in command]
+    print(">", subprocess.list2cmdline(command_text), flush=True)
+    windows = platform.system() == "Windows"
+    process = subprocess.Popen(
+        command_text,
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+        creationflags=(subprocess.CREATE_NEW_PROCESS_GROUP if windows else 0),
+        start_new_session=not windows,
+    )
+    lines: queue.Queue[str | None] = queue.Queue()
+
+    def read_output() -> None:
+        assert process.stdout is not None
+        for line in process.stdout:
+            lines.put(line)
+        lines.put(None)
+
+    threading.Thread(target=read_output, daemon=True).start()
+    deadline = time.monotonic() + timeout_seconds
+    found = False
+    try:
+        while time.monotonic() < deadline:
+            try:
+                line = lines.get(timeout=0.25)
+            except queue.Empty:
+                if process.poll() is not None:
+                    break
+                continue
+            if line is None:
+                break
+            print(line, end="", flush=True)
+            if marker in line:
+                found = True
+                break
+        if not found:
+            raise RecipeError(
+                f"process did not print {marker!r} within {timeout_seconds:.0f} s "
+                f"(exit {process.poll()})"
+            )
+    finally:
+        if process.poll() is None:
+            if windows:
+                subprocess.run(
+                    ["taskkill.exe", "/pid", str(process.pid), "/t", "/f"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+            else:
+                process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+
+def prepare_hakoniwa_link(profile: dict, variables: dict[str, str]) -> int:
+    target = Path(variables["ATHRILL_TARGET_ROOT"])
+    device = Path(variables["ATHRILL_DEVICE_ROOT"])
+    state = workspace(profile) / "state"
+    state.mkdir(parents=True, exist_ok=True)
+    (workspace(profile) / "logs").mkdir(parents=True, exist_ok=True)
+    firmware = Path(variables[profile["firmware"]])
+    verify_sha256(firmware, profile["firmware_sha256"], "PX4 ELF")
+    needs = [athrill3_path(variables), sensor_device_path(profile, variables)]
+    missing = [str(path) for path in needs if not path.is_file()]
+    if missing:
+        raise RecipeError("build artifacts are missing: " + ", ".join(missing))
+    run_dir = stage_px4_run_kit(profile, target)
+    write_runtime_extra(profile)
+    if all((state / name).is_file() for name in ("fram.bin", "sd.img")):
+        ensure_runtime_state_links(profile, run_dir)
+        print(f"[OK] PX4 first-boot state already exists: {state}")
+        return 0
+    for name in ("fram.bin", "sd.img", "sd.img.blank"):
+        (run_dir / name).unlink(missing_ok=True)
+    env = runtime_env(variables)
+    env.update(
+        {
+            "ATHRILL_DEVICE_DIR": str(device),
+            "PYTHON": foundation_python(variables),
+        }
+    )
+    for name in ("HAKO_DRONE_ROOT", "HAKO_AIRCRAFT_CONFIG_PATH", "ATHRILL_OPTIONS"):
+        env.pop(name, None)
+    command = shell_command(
+        run_dir / "run.sh",
+        [
+            firmware,
+            athrill3_path(variables),
+            sensor_device_path(profile, variables),
+            profile["extra"],
+        ],
+    )
+    run_until_line(
+        command,
+        "PX4 on Athrill with Hakoniwa",
+        env=env,
+        cwd=run_dir,
+        timeout_seconds=600,
+    )
+    for name in ("fram.bin", "sd.img"):
+        source = run_dir / name
+        if not source.is_file():
+            raise RecipeError(f"PX4 preparation did not produce {source}")
+        os.replace(source, state / name)
+    first_boot_log = run_dir / "first-boot.log"
+    if first_boot_log.is_file():
+        os.replace(first_boot_log, workspace(profile) / "logs/first-boot.log")
+    ensure_runtime_state_links(profile, run_dir)
+    print(f"[OK] PX4 first-boot state: {state}")
+    return 0
+
+
 def prepare(profile: dict) -> int:
     variables = load_variables(profile)
+    if profile.get("hakoniwa_link"):
+        return prepare_hakoniwa_link(profile, variables)
     target = Path(variables["ATHRILL_TARGET_ROOT"])
     device = Path(variables["ATHRILL_DEVICE_ROOT"])
     recipe_work = workspace(profile)
@@ -262,6 +772,94 @@ def prepare(profile: dict) -> int:
     return run(command, env=env)
 
 
+def ensure_runtime_state_links(profile: dict, run_dir: Path | None = None) -> None:
+    state = workspace(profile) / "state"
+    if run_dir is None:
+        run_dir = workspace(profile) / "run-kit/examples/px4-hakoniwa"
+    for name in ("fram.bin", "sd.img"):
+        source = state / name
+        target = run_dir / name
+        if not source.is_file():
+            raise RecipeError(f"prepared state is missing: {source}")
+        try:
+            if target.exists() and os.path.samefile(source, target):
+                continue
+        except OSError:
+            pass
+        target.unlink(missing_ok=True)
+        try:
+            os.link(source, target)
+        except OSError as exc:
+            raise RecipeError(
+                f"cannot hard-link Recipe state into the staged PX4 run kit: {exc}"
+            ) from exc
+
+
+def drone_aircraft_service(profile: dict) -> Path:
+    root = workspace(profile) / "drone-core-bin"
+    manifest = workspace(profile) / "config/drone-core-bin.json"
+    try:
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        relative = Path(payload["aircraft_service"])
+    except (OSError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        raise RecipeError(f"Drone binary manifest is missing or invalid: {manifest}") from exc
+    if relative.is_absolute() or ".." in relative.parts:
+        raise RecipeError(f"Drone binary manifest has an unsafe path: {relative}")
+    service = root / relative
+    if not service.is_file():
+        raise RecipeError(f"Drone aircraft service is missing: {service}; run fetch")
+    return service
+
+
+def exec_asset(profile: dict, asset: str) -> int:
+    variables = load_variables(profile)
+    env = runtime_env(variables)
+    if asset == "aircraft":
+        service = drone_aircraft_service(profile)
+        drone = Path(variables["HAKO_DRONE_CHECKOUT"])
+        command = [
+            str(service),
+            "127.0.0.1",
+            "4560",
+            "config/drone/x500-athrill-px4",
+            "config/pdudef/drone-pdudef-athrill-px4.json",
+            "--mujoco-viewer",
+            "--real-sleep-msec",
+            "1",
+        ]
+        os.chdir(drone)
+    elif asset == "athrill":
+        target = Path(variables["ATHRILL_TARGET_ROOT"])
+        run_dir = workspace(profile) / "run-kit/examples/px4-hakoniwa"
+        ensure_runtime_state_links(profile, run_dir)
+        extra = write_runtime_extra(profile)
+        env.update(
+            {
+                "ATHRILL_DEVICE_DIR": variables["ATHRILL_DEVICE_ROOT"],
+                "PYTHON": foundation_python(variables),
+            }
+        )
+        for name in ("HAKO_DRONE_ROOT", "HAKO_AIRCRAFT_CONFIG_PATH", "ATHRILL_OPTIONS"):
+            env.pop(name, None)
+        command = shell_command(
+            run_dir / "run.sh",
+            [
+                variables[profile["firmware"]],
+                athrill3_path(variables),
+                sensor_device_path(profile, variables),
+                extra,
+            ],
+        )
+        if not (target / profile["run"]).is_file():
+            raise RecipeError(f"pinned PX4 run script is missing under {target}")
+        os.chdir(run_dir)
+    else:
+        raise RecipeError(f"unknown Launcher asset: {asset}")
+    print(">", subprocess.list2cmdline(command), flush=True)
+    os.execvpe(command[0], command, env)
+    return 1
+
+
 def start(profile: dict) -> int:
     variables = load_variables(profile)
     state = workspace(profile) / "state"
@@ -272,6 +870,19 @@ def start(profile: dict) -> int:
             + ", ".join(missing)
             + "); run prepare before start"
         )
+    if profile.get("hakoniwa_link"):
+        required = [
+            Path(variables[profile["firmware"]]),
+            athrill3_path(variables),
+            sensor_device_path(profile, variables),
+            drone_aircraft_service(profile),
+            workspace(profile) / "run-kit/examples/px4-hakoniwa/run.sh",
+        ]
+        absent = [str(path) for path in required if not path.is_file()]
+        if absent:
+            raise RecipeError("runtime artifacts are missing: " + ", ".join(absent))
+        verify_sha256(required[0], profile["firmware_sha256"], "PX4 ELF")
+        ensure_runtime_state_links(profile)
     if generic("doctor", profile) != 0:
         return 1
     for directory in (workspace(profile) / "logs", session_file(profile).parent):
@@ -286,15 +897,24 @@ def start(profile: dict) -> int:
         "--background",
         str(session_file(profile)),
     ]
-    rc = run(command, env={**os.environ, **variables})
+    launcher_env = (
+        runtime_env(variables)
+        if profile.get("hakoniwa_link")
+        else {**os.environ, **variables}
+    )
+    rc = run(command, env=launcher_env)
     if rc == 0:
-        print(f"Viewer : {VIEWER_URL}")
+        if profile.get("hakoniwa_link"):
+            print("MuJoCo viewer: opened by the Hakoniwa Drone aircraft service.")
+            print("Next: run the scripted scenario after both assets are ready.")
+        else:
+            print(f"Viewer : {VIEWER_URL}")
         if profile.get("gazebo"):
             print("Press Connect in the browser.")
             print("QGroundControl: add a TCP link to 127.0.0.1:5760, connect, arm and take off.")
             print(f"Follow : tail -f {workspace(profile) / 'logs/athrill.out'}")
             print(f"Gazebo : the world log goes to {workspace(profile) / 'gz-log'}")
-        else:
+        elif not profile.get("hakoniwa_link"):
             print("Press Connect in the browser before running scenario.")
         print(f"Session: {session_file(profile)}")
     return rc
@@ -305,6 +925,11 @@ def control(profile: dict, command: str) -> int:
     session = session_file(profile)
     if not session.is_file():
         raise RecipeError(f"Launcher session is missing: {session}")
+    env = (
+        runtime_env(variables)
+        if profile.get("hakoniwa_link")
+        else {**os.environ, **variables}
+    )
     return run(
         [
             foundation_python(variables),
@@ -313,7 +938,7 @@ def control(profile: dict, command: str) -> int:
             command,
             str(session),
         ],
-        env={**os.environ, **variables},
+        env=env,
     )
 
 
@@ -324,10 +949,58 @@ def scenario(profile: dict, extra_args: list[str]) -> int:
         return 1
     variables = load_variables(profile)
     target = Path(variables["ATHRILL_TARGET_ROOT"])
-    command = [
+    command: list[str | Path] = [
         foundation_python(variables),
         str(target / profile["scenario"]),
     ]
+    if profile.get("hakoniwa_link"):
+        command.extend(["--north", "5"])
+        command.extend(extra_args)
+        env = runtime_env(variables)
+        hako_cmd = foundation_command(variables, "hako-cmd")
+        sd_image = workspace(profile) / "state/sd.img"
+        extract = [foundation_python(variables), target / profile["extract"], sd_image]
+        before = list_ulogs(extract, env)
+        must(run([hako_cmd, "start"], env=env), "hako-cmd start")
+        rc = 1
+        try:
+            rc = retry_until_success(
+                lambda: run(command, env=env),
+                timeout_seconds=300,
+                interval_seconds=2,
+            )
+            if rc == 0:
+                # PX4 closes the ULog shortly after disarming; keep time running so the
+                # disarm and the end of the log reach the SD image before time stops.
+                time.sleep(ULOG_CLOSE_WAIT_SECONDS)
+        finally:
+            stop_rc = run([hako_cmd, "stop"], env=env)
+        if rc != 0:
+            return rc
+        must(stop_rc, "hako-cmd stop")
+        logs = workspace(profile) / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        ulog = logs / "flight.ulg"
+        # The emulated clock gives every boot the same FAT dates, so "newest" can pick an
+        # earlier flight: take the ULog this flight added.
+        added = sorted(set(list_ulogs(extract, env)) - set(before))
+        if len(added) != 1:
+            raise RecipeError(f"expected one new ULog in {sd_image}, found {added or 'none'}")
+        must(run([*extract, added[0], ulog], env=env), "ULog extraction")
+        return run(
+            [
+                foundation_python(variables),
+                target / profile["analyze"],
+                ulog,
+                "--hover-alt",
+                "2.5",
+                "--target-north",
+                "5",
+                "--target-east",
+                "0",
+            ],
+            env=env,
+        )
     if profile["recipe_id"].endswith("ardupilot-dos-viewer"):
         command.extend(
             ["--watchdog-log", str(workspace(profile) / "logs/athrill.err")]
@@ -336,13 +1009,81 @@ def scenario(profile: dict, extra_args: list[str]) -> int:
     return run(command, env={**os.environ, **variables})
 
 
+ULOG_CLOSE_WAIT_SECONDS = 5
+
+
+def parse_ulog_listing(text: str) -> list[str]:
+    """Paths of the .ulg files in get-sd-file.py --list output (time, size, path per line)."""
+    paths = []
+    for line in text.splitlines():
+        fields = line.split()
+        if fields and fields[-1].lower().endswith(".ulg"):
+            paths.append(fields[-1])
+    return paths
+
+
+def list_ulogs(extract: list, env: dict[str, str]) -> list[str]:
+    result = subprocess.run(
+        [str(part) for part in [*extract, "--list"]],
+        cwd=ROOT, env=env, check=False, capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        raise RecipeError(f"cannot list the SD image: {result.stderr.strip()}")
+    return parse_ulog_listing(result.stdout)
+RECOVER_WAIT_SECONDS = 20
+
+
+def retry_until_success(
+    runner,
+    *,
+    timeout_seconds: float,
+    interval_seconds: float,
+    monotonic=time.monotonic,
+    sleeper=time.sleep,
+    what: str = "flight scenario",
+) -> int:
+    """Retry a step (by default the arm/take-off scenario) until it succeeds or time expires."""
+    deadline = monotonic() + timeout_seconds
+    attempt = 0
+    while True:
+        attempt += 1
+        print(f"> {what} attempt {attempt}", flush=True)
+        rc = runner()
+        if rc == 0:
+            return 0
+        if monotonic() >= deadline:
+            print(
+                f"[NG] {what} did not succeed within {timeout_seconds:.0f} s",
+                file=sys.stderr,
+            )
+            return rc
+        print(f"{what} not done yet; retrying...", flush=True)
+        sleeper(interval_seconds)
+
+
+def stop(profile: dict) -> int:
+    rc = control(profile, "terminate")
+    if not profile.get("hakoniwa_link"):
+        return rc
+    # After hako-cmd stop the two assets end by themselves and the Launcher with them, so a
+    # Launcher that is already gone (terminate fails, STALE) is the normal end here.
+    variables = load_variables(profile)
+    recover = [foundation_command(variables, "hako-cmd"), "recover"]
+    return retry_until_success(
+        lambda: run(recover, env=runtime_env(variables)),
+        timeout_seconds=RECOVER_WAIT_SECONDS,
+        interval_seconds=2,
+        what="Hakoniwa runtime recover",
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Prepare and operate Athrill Pixhawk validation Recipes"
     )
     parser.add_argument(
         "command",
-        choices=("fetch", "configure", "doctor", "build", "prepare", "start", "status", "scenario", "stop", "url"),
+        choices=("fetch", "configure", "doctor", "build", "prepare", "start", "status", "scenario", "stop", "asset", "url"),
     )
     parser.add_argument("profile", choices=tuple(PROFILES))
     parser.add_argument("scenario_args", nargs=argparse.REMAINDER)
@@ -365,7 +1106,11 @@ def main() -> int:
     if args.command == "scenario":
         return scenario(profile, args.scenario_args)
     if args.command == "stop":
-        return control(profile, "terminate")
+        return stop(profile)
+    if args.command == "asset":
+        if len(args.scenario_args) != 1:
+            raise RecipeError("asset requires exactly one name: aircraft or athrill")
+        return exec_asset(profile, args.scenario_args[0])
     print(VIEWER_URL)
     return 0
 

@@ -1,0 +1,40 @@
+{
+  "version": "0.1",
+  "runtime": {
+    "cleanup_mmap_on_start": false
+  },
+  "defaults": {
+    "stdout": "${HAKO_RECIPE_WORKSPACE}/logs/${asset}.out",
+    "stderr": "${HAKO_RECIPE_WORKSPACE}/logs/${asset}.err",
+    "delay_sec": 2
+  },
+  "assets": [
+    {
+      "name": "x500-aircraft-service",
+      "activation_timing": "before_start",
+      "command": "${HAKO_FOUNDATION_PYTHON}",
+      "args": [
+        "${HAKO_RECIPE_REPOSITORY}/tools/recipe/athrill_pixhawk.py",
+        "asset",
+        "px4-hakoniwa",
+        "aircraft"
+      ],
+      "cwd": "${HAKO_DRONE_CHECKOUT}",
+      "delay_sec": 3
+    },
+    {
+      "name": "athrill-px4",
+      "activation_timing": "before_start",
+      "depends_on": ["x500-aircraft-service"],
+      "command": "${HAKO_FOUNDATION_PYTHON}",
+      "args": [
+        "${HAKO_RECIPE_REPOSITORY}/tools/recipe/athrill_pixhawk.py",
+        "asset",
+        "px4-hakoniwa",
+        "athrill"
+      ],
+      "cwd": "${HAKO_RECIPE_WORKSPACE}",
+      "delay_sec": 5
+    }
+  ]
+}
