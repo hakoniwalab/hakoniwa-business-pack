@@ -77,7 +77,6 @@ foundation_requirements:
       exdev: true
       jit: true
       tick_skip: true
-      gdb_rsp: true
       hakoniwa: false
 recipe_local_requirements_schema_version: 1
 recipe_local_requirements:
