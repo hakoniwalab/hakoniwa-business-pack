@@ -241,6 +241,10 @@ known_gaps:
   - Board and peripheral coverage remains limited to the models represented by the selected athrill-device DTB.
 
 source_refs:
+  - repository: hakoniwalab/hakoniwa-business-pack
+    path: recipes/examples/athrill-stm32-build.yaml
+    revision: main
+    description: Foundation Recipe for the pinned portable build, behavioral hello smoke, installation, and Component Receipt workflow.
   - repository: hakoniwalab/athrill-target-stm32
     path: README.md
     revision: ce21b95a18b9fb1b9373bab07c8568c7b9723ffe

@@ -69,6 +69,13 @@
       "operations": ["doctor", "configure", "build", "install", "smoke"],
       "receipt": "share/hakoniwa/receipts/athrill-target-v850e2m.yaml"
     },
+    "athrill-target-stm32": {
+      "source": "../athrill-target-stm32",
+      "repository": "https://github.com/hakoniwalab/athrill-target-stm32.git",
+      "dependencies": [],
+      "operations": ["doctor", "configure", "build", "install", "smoke"],
+      "receipt": "share/hakoniwa/receipts/athrill-target-stm32.yaml"
+    },
     "athrill-device": {
       "source": "../athrill-device",
       "repository": "https://github.com/toppers/athrill-device.git",
