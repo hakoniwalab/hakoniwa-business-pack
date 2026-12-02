@@ -33,7 +33,7 @@
         "px4-hakoniwa",
         "athrill"
       ],
-      "cwd": "${HAKO_RECIPE_WORKSPACE}/run-kit/examples/px4-hakoniwa",
+      "cwd": "${HAKO_RECIPE_WORKSPACE}",
       "delay_sec": 5
     }
   ]
