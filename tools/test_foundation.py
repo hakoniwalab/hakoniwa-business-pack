@@ -1302,7 +1302,8 @@ class FoundationInspectorTest(unittest.TestCase):
         source = self.root / "hakoniwa-core-pro"
         hako = source / "tools" / "hako.py"
         hako.parent.mkdir(parents=True)
-        hako.write_text("# test\n", encoding="utf-8")
+        # A Core PRO that accepts python.binding_mode (core-pro#129).
+        hako.write_text('# test\nKEYS = {"binding_mode", "soabi"}\n', encoding="utf-8")
         (source / "hakoniwa-build.yaml").write_text(
             "version: 1\nlimits:\n  asset_num: 16\npython:\n  soabi: false\n"
             "validation:\n  tests: true\n",

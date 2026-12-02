@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import platform
 import re
+import sys
 from pathlib import Path
 
 from foundation_lib.runtime import (
@@ -99,6 +100,17 @@ def _remove_manifest_key(lines: list[str], section: str, key: str) -> list[str]:
     return result
 
 
+def _core_supports_binding_mode(source_manifest: Path) -> bool:
+    """Return whether the Core PRO checkout accepts python.binding_mode."""
+    if re.search(r"^\s+binding_mode\s*:", source_manifest.read_text(encoding="utf-8"), re.M):
+        return True
+    hako = source_manifest.parent / "tools" / "hako.py"
+    try:
+        return '"binding_mode"' in hako.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
 def _core_foundation_manifest(
     source_manifest: Path,
     *,
@@ -110,8 +122,21 @@ def _core_foundation_manifest(
             f"hakoniwa-core-pro build manifest not found: {source_manifest}"
         )
     lines = source_manifest.read_text(encoding="utf-8").splitlines()
-    lines = _remove_manifest_key(lines, "python", "soabi")
-    lines = _set_manifest_string(lines, "python", "binding_mode", "abi3")
+    if _core_supports_binding_mode(source_manifest):
+        lines = _remove_manifest_key(lines, "python", "soabi")
+        lines = _set_manifest_string(lines, "python", "binding_mode", "abi3")
+    else:
+        # An existing, older Core PRO checkout (configure never updates it) does
+        # not know python.binding_mode and would reject it. Keep the previous
+        # SOABI contract for it; the Receipt check still accepts SOABI hakopy.
+        print(
+            "NOTICE: this hakoniwa-core-pro checkout predates python.binding_mode; "
+            "building hakopy with SOABI for the selected Python only. Update "
+            "hakoniwa-core-pro to build one abi3 hakopy for Python 3.12 or later "
+            "(hakoniwalab/hakoniwa-core-pro#129).",
+            file=sys.stderr,
+        )
+        lines = _set_manifest_boolean(lines, "python", "soabi", True)
     lines = _set_manifest_boolean(
         lines, "features", "callback_assets_shared", callback_assets_shared
     )
