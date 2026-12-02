@@ -381,11 +381,11 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/athrill-target-stm32
     path: examples/px4-hakoniwa
-    revision: 90d8b2ecbffa2984a58bdf718eaff718cbf1c3e1
+    revision: 5c60dd9cbf419f735f57518a85670e55a044a4ac
     description: Hakoniwa-link run kit, Foundation core revision, SD extraction and first-boot contract.
   - repository: hakoniwalab/athrill-target-stm32
     path: examples/px4-sih/verify
-    revision: 90d8b2ecbffa2984a58bdf718eaff718cbf1c3e1
+    revision: 5c60dd9cbf419f735f57518a85670e55a044a4ac
     description: Scripted route flight and ULog oracle reused without modification.
   - repository: toppers/hakoniwa-drone-core
     path: config/drone/x500-athrill-px4
