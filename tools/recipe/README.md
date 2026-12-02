@@ -23,15 +23,15 @@ A/Bのcross-machine比較とCのmulti-host reportは
 実行します。
 
 ```bash
-python3.12 tools/recipe/drone_fleet_performance.py configure
-python3.12 tools/foundation.py plan \
+python3 tools/recipe/drone_fleet_performance.py configure
+python3 tools/foundation.py plan \
   --recipe work/recipes/drone-fleet-single-process-scaling/config/foundation-requirements.yaml
-python3.12 tools/foundation.py build \
+python3 tools/foundation.py build \
   --recipe work/recipes/drone-fleet-single-process-scaling/config/foundation-requirements.yaml
-python3.12 tools/recipe/drone_fleet_performance.py doctor
-python3.12 tools/recipe/drone_fleet_performance.py start
-python3.12 tools/recipe/drone_fleet_performance.py smoke
-python3.12 tools/recipe/drone_fleet_performance.py stop
+python3 tools/recipe/drone_fleet_performance.py doctor
+python3 tools/recipe/drone_fleet_performance.py start
+python3 tools/recipe/drone_fleet_performance.py smoke
+python3 tools/recipe/drone_fleet_performance.py stop
 ```
 
 `start`は選択されたattemptディレクトリだけを消してから起動するため、以前の
@@ -78,9 +78,9 @@ grep '^RESULT:' \
 `matrix.drone_count`を順番に実行します。
 
 ```bash
-python3.12 tools/recipe/drone_fleet_performance_a.py plan
-python3.12 tools/recipe/drone_fleet_performance_a.py run
-python3.12 tools/recipe/drone_fleet_performance_a.py summarize
+python3 tools/recipe/drone_fleet_performance_a.py plan
+python3 tools/recipe/drone_fleet_performance_a.py run
+python3 tools/recipe/drone_fleet_performance_a.py summarize
 ```
 
 `run`は各条件について既存operatorの`configure -> doctor -> start -> smoke -> stop`
@@ -88,7 +88,7 @@ python3.12 tools/recipe/drone_fleet_performance_a.py summarize
 避けるため開始しません。中断後は次で、記録済みattemptを保存してスキップします。
 
 ```bash
-python3.12 tools/recipe/drone_fleet_performance_a.py run --resume
+python3 tools/recipe/drone_fleet_performance_a.py run --resume
 ```
 
 マシン負荷preflightが失敗した場合は、その後の条件も比較不能になるため系列全体を
@@ -107,7 +107,7 @@ work/recipes/drone-fleet-single-process-scaling/results/
 小規模条件と大規模条件を同じ図で比較できます。
 
 ```bash
-python3.12 tools/recipe/drone_fleet_performance_plot.py
+python3 tools/recipe/drone_fleet_performance_plot.py
 ```
 
 生成後は次のSVGをmacOS、Linux、またはWindows側のブラウザ／画像ビューアで開きます。
@@ -126,23 +126,23 @@ Experiment Cから使用します。
 各条件では128機をプロセス間へ可能な限り均等に静的分割します。
 
 ```bash
-python3.12 tools/recipe/drone_fleet_performance_b.py plan
-python3.12 tools/recipe/drone_fleet_performance_b.py run
-python3.12 tools/recipe/drone_fleet_performance_b.py summarize
+python3 tools/recipe/drone_fleet_performance_b.py plan
+python3 tools/recipe/drone_fleet_performance_b.py run
+python3 tools/recipe/drone_fleet_performance_b.py summarize
 ```
 
 `run`は系列全体を前景で管理します。別端末から現在のLauncher sessionを確認・停止
 する場合は、`status`または`stop`を使用できます。
 
 ```bash
-python3.12 tools/recipe/drone_fleet_performance_b.py status
-python3.12 tools/recipe/drone_fleet_performance_b.py stop
+python3 tools/recipe/drone_fleet_performance_b.py status
+python3 tools/recipe/drone_fleet_performance_b.py stop
 ```
 
 中断後に記録済みattemptを保持して再開する場合は、次を使用します。
 
 ```bash
-python3.12 tools/recipe/drone_fleet_performance_b.py run --resume
+python3 tools/recipe/drone_fleet_performance_b.py run --resume
 ```
 
 Experiment Bのマシン負荷preflightは、プロセス数そのものの負荷を外部負荷と
@@ -152,7 +152,7 @@ preflight不合格のattemptを`rejected/`へ退避して再測定し、記録�
 extensionのtriggerになります。
 
 ```bash
-python3.12 tools/recipe/drone_fleet_performance_b.py run \
+python3 tools/recipe/drone_fleet_performance_b.py run \
   --resume --rerun-invalid
 ```
 
@@ -172,7 +172,7 @@ python3.12 tools/recipe/drone_fleet_performance_b.py run \
 configurationだけを追加測定して5試行で再集計します。
 
 ```bash
-python3.12 tools/recipe/drone_fleet_performance_b.py extend
+python3 tools/recipe/drone_fleet_performance_b.py extend
 ```
 
 各attemptの開始前には、前回のnative Drone Serviceが残っていないことも検査します。
@@ -180,11 +180,11 @@ Launcherが`TERMINATED`を返した後も今回起動したプロセスが残っ
 Recipe所有プロセスだけを終了し、実プロセスの消滅を確認してから次attemptへ進みます。
 
 ```bash
-python3.12 tools/recipe/drone_fleet_performance_b.py run --restart-series
+python3 tools/recipe/drone_fleet_performance_b.py run --restart-series
 ```
 
 ```bash
-python3.12 tools/recipe/drone_fleet_performance_plot.py \
+python3 tools/recipe/drone_fleet_performance_plot.py \
   work/recipes/drone-fleet-multi-process-scaling/results/\
 multi-process-scaling/summary/experiment-b.json \
   --x-field process_count
@@ -201,9 +201,9 @@ Experiment Bのperformance runは公平性のため時刻observerを無効にし
 完了後、128機の2プロセスと15プロセスについて、専用Temporal Validationを実行します。
 
 ```bash
-python3.12 tools/recipe/drone_fleet_temporal_b.py plan
-python3.12 tools/recipe/drone_fleet_temporal_b.py run
-python3.12 tools/recipe/drone_fleet_temporal_b.py summarize
+python3 tools/recipe/drone_fleet_temporal_b.py plan
+python3 tools/recipe/drone_fleet_temporal_b.py run
+python3 tools/recipe/drone_fleet_temporal_b.py summarize
 ```
 
 時刻観測結果はperformance系列と混在させず、`single-host-temporal-validation/`へ

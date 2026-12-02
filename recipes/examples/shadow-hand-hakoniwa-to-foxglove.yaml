@@ -156,7 +156,7 @@ validation:
         - The prepared URDF returned HTTP 200 with permissive CORS headers.
         - A browser connection was established on port 8766 and the user confirmed visible finger motion in Foxglove 3D.
         - SIGINT terminated the launcher-managed assets and closed listeners on ports 8766 and 8767.
-        - Python 3.12 selection is governed by the common Hakoniwa Runtime Primer contract rather than this component-specific validation.
+        - Python 3.12 or later selection is governed by the common Hakoniwa Runtime Primer contract rather than this component-specific validation.
     - id: shadow_hand_local_build_contract
       status: verified
       evidence:

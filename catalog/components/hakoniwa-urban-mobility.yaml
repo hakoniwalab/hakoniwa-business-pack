@@ -253,7 +253,7 @@ dependencies:
     - name: hakoniwa-pdu-bridge-core
       type: repository
       notes: WebBridge for the browser viewers.
-    - name: Python 3.12
+    - name: Python 3.12 or later
       type: runtime
       notes: Business Pack Foundation Python.
     - name: MuJoCo

@@ -84,7 +84,7 @@ package は **Windows x64 上で作成する**。
 前提:
 
 - Windows x64
-- CPython 3.12 の Foundation Workspace が構築済み
+- CPython 3.12 以上（推奨 3.14）の Foundation Workspace が構築済み
 - `../hakoniwa-envsim` が存在する
 - `../hakoniwa-pdu-javascript` が存在する
 - `../hakoniwa-pdu-python` が存在する

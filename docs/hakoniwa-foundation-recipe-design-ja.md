@@ -398,17 +398,16 @@ Foundation Pythonの`sys.executable`と`sys.prefix`、`pip show`の`Version`と
 
 Coreの`hakopy`とEndpointのCFFI package `hakoniwa_pdu_endpoint`も同じvenvからimportできるようにします。LauncherはこのvenvのPythonを使用するため、Core binding、Endpoint CFFI、PDU Pythonの組合せが一意になります。
 
-FoundationのPython契約はCPython 3.12です。CoreにはFoundationが生成した
-`hakoniwa-build.yaml`を渡し、`python.soabi: true`でnative bindingをbuildします。
-Core Receiptはimplementation、正確なversion、SOABI、extension suffix、artifactを
-記録します。`doctor`はFoundation PythonのSOABIとReceiptを比較し、異なる場合は
-`INCOMPATIBLE`とします。
+FoundationのPython契約はCPython 3.12 以上（推奨 3.14）です。Coreの`hakopy`は
+下限を3.12とするCPython stable ABI（abi3）でbuildされ、1つのbinaryが3.12以降で動作します。CoreにはFoundationが生成した
+`hakoniwa-build.yaml`を渡し、`python.binding_mode: abi3`でnative bindingをbuildします。
+Core Receiptはbinding mode、ABI下限、extension suffix、artifactを記録します。
+`doctor`はFoundation Pythonがmajor 3かつminor 12以上かを確認します。
 
 `hakopy`は通常のsite-packagesではなく、
 `<foundation-install-prefix>/share/hakoniwa/python`へ配置し、Foundation管理の
-import pathとして共通venvから参照します。ここでの「同じPython」は、`3.12`という
-minor versionだけでなく、Foundation venvを作成したinterpreter実体とSOABIが
-一致することを意味します。別のpyenv/Homebrew/system Pythonが暗黙に選択される
+import pathとして共通venvから参照します。ここでの「同じPython」は、Foundation venvを
+作成したinterpreter実体を意味します。別のpyenv/Homebrew/system Pythonが暗黙に選択される
 ことを防ぎます。
 
 ### 5.2 Core configとmmap
@@ -1071,7 +1070,7 @@ Foundation doctorは、原則として検出と説明を担当し、暗黙のdow
 - `catalog/foundation-components.json`によるComponent Graph
 - Componentごとのbuild input生成
 - local prefixへのArtifact、resolved manifest、Receiptの保存
-- Foundation共通CPython 3.12 venvとSOABIの検証
+- Foundation共通CPython 3.12以上のvenvとstable ABI契約の検証
 - Recipe要求とReceiptによる4状態評価
 - Foundation readinessとRecipe runtime readinessの分離
 

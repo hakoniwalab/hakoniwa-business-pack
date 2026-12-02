@@ -350,9 +350,9 @@ operations:
       - tools/hako.py validates hakoniwa-build.yaml and is the preferred OS-independent entry point; native build scripts remain available for low-level debugging.
   test:
     commands:
-      - python3.12 tools/recipe/hunter.py doctor
-      - python3.12 tools/recipe/hunter.py smoke
-      - python3.12 tools/recipe/hunter.py validate
+      - python3 tools/recipe/hunter.py doctor
+      - python3 tools/recipe/hunter.py smoke
+      - python3 tools/recipe/hunter.py validate
     notes: doctor checks static package/schema/binding readiness, smoke performs a fast shared-C++ idle/straight/turn run, and validate delegates detailed scoring to MBody.
   run:
     commands:

@@ -149,15 +149,15 @@ execution_environment:
     install_prefix: work/foundation/install
     hako_cmd_access: requires-unsandboxed-command
   notes:
-    - Python 3.12, hakopy, PyQt5, matplotlib, and hakoniwa-pdu must be available in the same Python environment.
+    - Python 3.12 or later (3.14 recommended), hakopy, PyQt5, matplotlib, and hakoniwa-pdu must be available in the same Python environment.
     - Route controllers are scripted, so gamepad input is intentionally not required.
-    - The exact Foundation interpreter must import hakopy and hakoniwa-pdu with a matching Core SOABI Receipt.
+    - The exact Foundation interpreter must import hakopy and hakoniwa-pdu with a compatible Core Python binding Receipt.
     - Runtime inputs and generated state remain under work/recipes/mujoco-turtlebot3-dual-mirror/.
     - TB3 sensor targets require a viewer-capable build even in headless mode; --headless disables runtime windows, not renderer linkage.
 
 foundation_contract:
   mode: required
-  reason: This multi-process Recipe executes Core shared memory, hako-cmd, SOABI-tagged hakopy, PDU Python, and Endpoint callback transport.
+  reason: This multi-process Recipe executes Core shared memory, hako-cmd, abi3 hakopy, PDU Python, and Endpoint callback transport.
 
 foundation_requirements:
   hakoniwa-core-pro:
@@ -454,25 +454,25 @@ demo:
     - order: 1
       component: hakoniwa-business-pack
       action: Stage the dual-runtime input closure and configure a Recipe-owned cross-platform build.
-      command: python3.12 tools/recipe/mujoco_turtlebot3_dual_mirror.py configure
+      command: python3 tools/recipe/mujoco_turtlebot3_dual_mirror.py configure
     - order: 2
       component: hakoniwa-business-pack
       action: Build both simulator targets against the managed Foundation.
-      command: python3.12 tools/recipe/mujoco_turtlebot3_dual_mirror.py build
+      command: python3 tools/recipe/mujoco_turtlebot3_dual_mirror.py build
     - order: 3
       component: hakoniwa-business-pack
-      action: Check Foundation, Python SOABI, source inputs, and platform toolchain prerequisites.
-      command: python3.12 tools/recipe/mujoco_turtlebot3_dual_mirror.py doctor
+      action: Check Foundation, Core Python binding compatibility, source inputs, and platform toolchain prerequisites.
+      command: python3 tools/recipe/mujoco_turtlebot3_dual_mirror.py doctor
     - order: 4
       component: hakoniwa-business-pack
       action: Run the bounded dual mirror lifecycle through a session-file Launcher contract.
-      command: python3.12 tools/recipe/mujoco_turtlebot3_dual_mirror.py start
+      command: python3 tools/recipe/mujoco_turtlebot3_dual_mirror.py start
   cleanup:
     owner: hakoniwa-launcher
     provider: hakoniwa-pdu-python
     mode: background
     target: work/recipes/mujoco-turtlebot3-dual-mirror/runtime/launcher-session.json
-    trigger: python3.12 tools/recipe/mujoco_turtlebot3_dual_mirror.py stop
+    trigger: python3 tools/recipe/mujoco_turtlebot3_dual_mirror.py stop
     expected_behavior:
       - LauncherService.terminate stops only the two simulators and two controllers owned by this Recipe.
       - The session remains observable as TERMINATED.

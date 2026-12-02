@@ -53,7 +53,7 @@ APIs, data receive events, and PDU-based services.
 provides Python PDU utilities and the Hakoniwa launcher entrypoint:
 
 ```bash
-python3.12 -m hakoniwa_pdu.apps.launcher.hako_launcher path/to/launch.json
+python3 -m hakoniwa_pdu.apps.launcher.hako_launcher path/to/launch.json
 ```
 
 In user-facing Recipes, treat them like this:
@@ -79,8 +79,8 @@ Typical requirements include:
 - installed Hakoniwa core libraries and tools;
 - shared-memory access permissions;
 - generated or packaged PDU definitions;
-- the Python version selected by the runtime owner and a matching SOABI-tagged
-  native binding when `hakopy` is involved;
+- the Python version selected by the runtime owner and a compatible native
+  binding when `hakopy` is involved;
 - a simulation lifecycle owner, usually controlled through `hako-cmd` or a
   launcher.
 
@@ -99,32 +99,29 @@ runtime artifacts can include:
 - `hakopy` on the import path controlled by the runtime owner.
 
 `hakoniwa-core-pro` can build `hakopy` for a selected compatible Python. A
-SOABI-enabled build installs the ABI-tagged module, for example
-`hakopy.cpython-312-...so`, and records the selected implementation, exact
-version, SOABI, extension suffix, and installed artifact in its resolved build
-manifest and Receipt. The exact version is traceability metadata; runtime
-compatibility is decided from the Python implementation and SOABI.
+`hakopy` is built for the CPython stable ABI (abi3) with a 3.12 floor, so one
+binary works on Python 3.12 or later. Its resolved build manifest and Receipt
+record the binding mode, ABI floor, extension suffix, and installed artifact.
 
-Business Pack Foundation narrows that general Core capability to **CPython
-3.12**. It creates one shared environment under
-`work/foundation/install/python`, builds Core with `python.soabi: true`, and
+Business Pack Foundation uses **CPython 3.12 or later (3.14 recommended)**. It creates one shared environment under
+`work/foundation/install/python`, builds Core with `python.binding_mode: abi3`, and
 exposes the installed `hakopy` from
 `work/foundation/install/share/hakoniwa/python` through the
 Foundation-controlled import path. This directory is not a normal
 `site-packages` installation.
 
 `hakoniwa-pdu` appears through `pip install hakoniwa-pdu` from the
-`hakoniwa-pdu-python` project. It is also installed into the active Python 3.12
+`hakoniwa-pdu-python` project. It is also installed into the active Python 3.12 or later
 environment.
 
 If `hakopy` imports in one Python but `hakoniwa-pdu` is installed in another,
 the demo is not ready. Record the intended Python command or environment in the
-Recipe, and verify both imports in that same Python 3.12 interpreter. A useful
+Recipe, and verify both imports in that same Python 3.12 or later interpreter. A useful
 preflight is:
 
 ```bash
-python3.12 -c "import hakopy; import hakoniwa_pdu"
-python3.12 -m pip show hakoniwa-pdu
+python3 -c "import hakopy; import hakoniwa_pdu"
+python3 -m pip show hakoniwa-pdu
 ```
 
 A `Successfully installed` message alone does not prove that the Foundation was
@@ -134,12 +131,10 @@ under `work/foundation/install/python` to verify `sys.executable`, `sys.prefix`,
 the `Version` and `Location` from `pip show`, and smoke imports for the required
 modules.
 
-Python 3.12 is the Business Pack Foundation contract, not a condition that
+Python 3.12 or later is the Business Pack Foundation contract, not a condition that
 should be rediscovered independently in each Recipe. Foundation `doctor`
-checks the interpreter identity and compares its SOABI with the Core Receipt.
-Foundation build must fail before modifying component workspaces when it is
-invoked with Python 3.13/3.14 and the shared Foundation environment has not yet
-been initialized. Component-owned launch wrappers should use the Foundation
+checks the interpreter identity and requires major version 3 with minor version
+12 or later. Component-owned launch wrappers should use the Foundation
 interpreter and fail before starting assets when the required modules cannot be
 imported.
 
@@ -494,20 +489,20 @@ The commonly used Hakoniwa launcher is provided by the `hakoniwa-pdu` Python
 package, from the `hakoniwa-pdu-python` repository. It is invoked with:
 
 ```bash
-python3.12 -m hakoniwa_pdu.apps.launcher.hako_launcher path/to/launch.json
+python3 -m hakoniwa_pdu.apps.launcher.hako_launcher path/to/launch.json
 ```
 
 `hakoniwa-pdu` 1.6.5 and later provide a caller-owned session-file lifecycle for
 AI and scripts that manage a long-running Launcher:
 
 ```bash
-python3.12 -m hakoniwa_pdu.apps.launcher.hako_launcher path/to/launch.json \
+python3 -m hakoniwa_pdu.apps.launcher.hako_launcher path/to/launch.json \
   --background work/recipes/<recipe-id>/runtime/launcher-session.json
 
-python3.12 -m hakoniwa_pdu.apps.launcher.hako_launcher_ctl \
+python3 -m hakoniwa_pdu.apps.launcher.hako_launcher_ctl \
   status work/recipes/<recipe-id>/runtime/launcher-session.json
 
-python3.12 -m hakoniwa_pdu.apps.launcher.hako_launcher_ctl \
+python3 -m hakoniwa_pdu.apps.launcher.hako_launcher_ctl \
   terminate work/recipes/<recipe-id>/runtime/launcher-session.json
 ```
 

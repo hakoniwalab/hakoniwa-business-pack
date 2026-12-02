@@ -364,7 +364,7 @@ components:
     roles:
       - language_binding
       - control_plane
-    purpose: Provide Python 3.12 PDU access, Launcher, and session-file lifecycle control.
+    purpose: Provide Python 3.12 or later PDU access, Launcher, and session-file lifecycle control.
   - id: hakoniwa-pdu-endpoint
     roles:
       - communication_infrastructure
@@ -733,7 +733,7 @@ source_catalogs:
   - component_id: hakoniwa-core-pro
     purpose: Single-host shared-memory execution and common simulation time.
   - component_id: hakoniwa-pdu-python
-    purpose: Python 3.12 runtime, PDU/RPC client support, and Launcher lifecycle.
+    purpose: Python 3.12 or later runtime, PDU/RPC client support, and Launcher lifecycle.
   - component_id: hakoniwa-pdu-endpoint
     purpose: Shared-memory/callback endpoint contract used by optional fleet visualization.
   - component_id: hakoniwa-pdu-bridge-core

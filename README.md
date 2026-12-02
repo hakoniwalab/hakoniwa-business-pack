@@ -75,9 +75,9 @@ Catalog and Recipes. If no Recipe exists, propose a Recipe-shaped plan with
 `feasibility` and `validation` states. Run build, fetch, install, launch, GUI,
 browser, or server commands only after the user asks for local execution.
 
-For Hakoniwa Python workflows, assume Python 3.12 unless a Recipe explicitly
+For Hakoniwa Python workflows, assume Python 3.12 or later (3.14 recommended) unless a Recipe explicitly
 verifies another version. `hakopy` comes from `hakoniwa-core-pro`; `hakoniwa-pdu`
-comes from `pip install hakoniwa-pdu`. Verify both in the same Python 3.12
+comes from `pip install hakoniwa-pdu`. Verify both in the same Python 3.12 or later
 environment before running SHM/PDU demos.
 
 Foundation-aware Recipes use an OS-independent child-shell lifecycle. Start
@@ -473,7 +473,7 @@ Recipe 固有 operator が同じ名前のコマンドを持つ場合でも、そ
 まとめた`index.html`を生成できます。
 
 ```bash
-python3.12 tools/recipe.py guide --recipe recipes/examples/<recipe-id>.yaml
+python3 tools/recipe.py guide --recipe recipes/examples/<recipe-id>.yaml
 ```
 
 生成先はRecipe IDから一意に決まります。
@@ -485,7 +485,7 @@ work/recipes/<recipe-id>/index.html
 既定ブラウザで同時に開く場合は`--open`を付けます。
 
 ```bash
-python3.12 tools/recipe.py guide \
+python3 tools/recipe.py guide \
   --recipe recipes/examples/<recipe-id>.yaml \
   --open
 ```

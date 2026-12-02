@@ -39,7 +39,7 @@ Recipeでは、どのプロセスが箱庭アセットで、どのプロセス�
 `hakoniwa-pdu-python` はPythonパッケージ `hakoniwa-pdu` としてインストールされます。Python向けPDUユーティリティと、箱庭Launcherのエントリポイントを提供します。
 
 ```bash
-python3.12 -m hakoniwa_pdu.apps.launcher.hako_launcher path/to/launch.json
+python3 -m hakoniwa_pdu.apps.launcher.hako_launcher path/to/launch.json
 ```
 
 ユーザー向けRecipeでは、次のように扱ってください。
@@ -59,7 +59,7 @@ Recipeがコア開発、共有メモリのデバッグ、低レベルアセッ�
 - インストール済みの箱庭コアライブラリとツール。
 - 共有メモリへのアクセス権限。
 - 生成済み、またはパッケージ済みのPDU定義。
-- `hakopy` を使う場合、runtime ownerが選択したPythonとSOABI付きnative bindingが一致していること。
+- `hakopy` を使う場合、runtime ownerが選択したPythonとnative bindingが互換であること。
 - シミュレーションライフサイクルの所有者。通常は `hako-cmd` またはLauncherから制御します。
 
 コアランタイムとPDU設定の経路が確認できるまでは、SHM/PDUデモを実行可能なものとして提示しないでください。
@@ -74,26 +74,23 @@ Linux/macOSでは、一般的なインストール先は `/usr/local/hakoniwa` �
 - `/var/lib/hakoniwa/mmap` 配下のmmapデータ。
 - runtime ownerが管理するimport path上の `hakopy`。
 
-`hakoniwa-core-pro`は、選択された互換Python向けに`hakopy`をbuildできます。
-SOABIを有効にしたbuildでは、たとえば`hakopy.cpython-312-...so`のような
-ABI tag付きmoduleをinstallし、選択したimplementation、正確なversion、SOABI、
-extension suffix、install済みartifactをresolved build manifestとReceiptへ記録します。
-正確なversionは追跡情報であり、runtime互換性はPython implementationとSOABIで
-判定します。
+`hakoniwa-core-pro`の`hakopy`は、下限を3.12とするCPython stable ABI（abi3）で
+buildされ、1つのbinaryがPython 3.12以降で動作します。build manifestとReceiptには
+binding mode、ABI下限、extension suffix、install済みartifactを記録します。
 
-Business Pack Foundationは、このCoreの汎用機能を**CPython 3.12**へ限定します。
-`work/foundation/install/python`に共通環境を作り、Coreを`python.soabi: true`で
+Business Pack Foundationは、**CPython 3.12 以上（推奨 3.14）**を使用します。
+`work/foundation/install/python`に共通環境を作り、Coreを`python.binding_mode: abi3`で
 buildし、`work/foundation/install/share/hakoniwa/python`の`hakopy`を
 Foundation管理のimport pathとして公開します。この配置は通常の`site-packages`
 installではありません。
 
-`hakoniwa-pdu` は `hakoniwa-pdu-python` プロジェクトから `pip install hakoniwa-pdu` によって導入されます。これも現在有効なPython 3.12環境にインストールされます。
+`hakoniwa-pdu` は `hakoniwa-pdu-python` プロジェクトから `pip install hakoniwa-pdu` によって導入されます。これも現在有効なPython 3.12以上の環境にインストールされます。
 
-あるPythonでは `hakopy` をimportできる一方、別のPython環境に `hakoniwa-pdu` がインストールされている場合、そのデモを実行可能な状態とは見なせません。Recipeには使用するPythonコマンドまたは環境を記録し、同一のPython 3.12インタプリタで両方をimportできることを確認してください。事前確認には次のコマンドが有効です。
+あるPythonでは `hakopy` をimportできる一方、別のPython環境に `hakoniwa-pdu` がインストールされている場合、そのデモを実行可能な状態とは見なせません。Recipeには使用するPythonコマンドまたは環境を記録し、同一のPython 3.12以上のインタプリタで両方をimportできることを確認してください。事前確認には次のコマンドが有効です。
 
 ```bash
-python3.12 -c "import hakopy; import hakoniwa_pdu"
-python3.12 -m pip show hakoniwa-pdu
+python3 -c "import hakopy; import hakoniwa_pdu"
+python3 -m pip show hakoniwa-pdu
 ```
 
 `Successfully installed`という出力だけでは、Foundationが更新された証拠には
@@ -102,11 +99,9 @@ installされている可能性があります。Foundation-aware Recipeでは�
 `work/foundation/install/python`のPython実体で`sys.executable`、`sys.prefix`、
 `pip show`の`Version`と`Location`、必要moduleのsmoke importを確認してください。
 
-Python 3.12はBusiness Pack Foundationの共通契約であり、個々のRecipeで毎回
+Python 3.12以上はBusiness Pack Foundationの共通契約であり、個々のRecipeで毎回
 発見し直す条件ではありません。Foundation `doctor`はinterpreter identityを
-検査し、そのSOABIをCore Receiptと比較します。共通Foundation環境が未初期化の
-状態でPython 3.13/3.14からFoundation buildを実行した場合は、component workspaceを
-変更する前に失敗させます。コンポーネントが所有する起動wrapperはFoundation
+検査し、majorが3かつminorが12以上であることを確認します。コンポーネントが所有する起動wrapperはFoundation
 interpreterを使用し、必要な箱庭packageをimportできない場合はasset起動前に
 失敗させるべきです。
 
@@ -407,20 +402,20 @@ APIによっては `conductor_start()` / `conductor_stop()` のような明示�
 一般的に使用される箱庭Launcherは、`hakoniwa-pdu-python` リポジトリ由来の `hakoniwa-pdu` Pythonパッケージによって提供されます。次のように起動します。
 
 ```bash
-python3.12 -m hakoniwa_pdu.apps.launcher.hako_launcher path/to/launch.json
+python3 -m hakoniwa_pdu.apps.launcher.hako_launcher path/to/launch.json
 ```
 
 `hakoniwa-pdu` 1.6.5以降では、AIやscriptが長時間動作するLauncherを管理するために、
 呼び出し側が明示したsession fileを使うbackground lifecycleを利用できます。
 
 ```bash
-python3.12 -m hakoniwa_pdu.apps.launcher.hako_launcher path/to/launch.json \
+python3 -m hakoniwa_pdu.apps.launcher.hako_launcher path/to/launch.json \
   --background work/recipes/<recipe-id>/runtime/launcher-session.json
 
-python3.12 -m hakoniwa_pdu.apps.launcher.hako_launcher_ctl \
+python3 -m hakoniwa_pdu.apps.launcher.hako_launcher_ctl \
   status work/recipes/<recipe-id>/runtime/launcher-session.json
 
-python3.12 -m hakoniwa_pdu.apps.launcher.hako_launcher_ctl \
+python3 -m hakoniwa_pdu.apps.launcher.hako_launcher_ctl \
   terminate work/recipes/<recipe-id>/runtime/launcher-session.json
 ```
 

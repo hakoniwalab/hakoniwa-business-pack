@@ -303,11 +303,11 @@ operations:
       - Docker generation is the recommended reproducible path.
   test:
     commands:
-      - python3.12 -m unittest tests.test_generated_artifacts
-      - python3.12 -m unittest tests.test_primitive_type_contract tests.test_cdr_generator
-      - python3.12 -m unittest tests.test_ruby_elixir_generator tests.test_ruby_elixir_generated_artifacts
+      - python3 -m unittest tests.test_generated_artifacts
+      - python3 -m unittest tests.test_primitive_type_contract tests.test_cdr_generator
+      - python3 -m unittest tests.test_ruby_elixir_generator tests.test_ruby_elixir_generated_artifacts
     notes:
-      - Use the same Python 3.12 environment that has the generator dependencies installed.
+      - Use the same Python 3.12 or later environment that has the generator dependencies installed.
       - Language-binding tests should include syntax or compile checks and cross-language oracle checks.
   run:
     commands:

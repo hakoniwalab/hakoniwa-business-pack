@@ -67,7 +67,7 @@ git status --short
 Python はこの環境では pyenv の 3.12 を使います。
 
 ```bash
-/Users/tmori/.pyenv/shims/python3.12 -c "import hakopy; import hakoniwa_pdu; print('python ok')"
+python3 -c "import hakopy; import hakoniwa_pdu; print('python ok')"
 ```
 
 Hakoniwa runtime は、原則として次の順序で開始します。
@@ -115,7 +115,7 @@ Terminal 2: simulation start
 Terminal 3: trajectory sender
 
 ```bash
-/Users/tmori/.pyenv/shims/python3.12 examples/fr5/send_joint_trajectory.py recipes/fr5/asset-manifest.json
+python3 examples/fr5/send_joint_trajectory.py recipes/fr5/asset-manifest.json
 ```
 
 成功サイン:
@@ -172,7 +172,7 @@ WAIT START
 Terminal 2: Python Twist sender
 
 ```bash
-/Users/tmori/.pyenv/shims/python3.12 examples/actuators/agilex_tracer/send_rover_twist.py --linear-x 0.2 --duration-sec 4
+python3 examples/actuators/agilex_tracer/send_rover_twist.py --linear-x 0.2 --duration-sec 4
 ```
 
 待つログ:
@@ -236,7 +236,7 @@ Terminal 1: plant asset + MuJoCo viewer
 Terminal 2: walk sender
 
 ```bash
-/Users/tmori/.pyenv/shims/python3.12 examples/actuators/unitree_go1/walk_go1.py --duration-sec 6
+python3 examples/actuators/unitree_go1/walk_go1.py --duration-sec 6
 ```
 
 Terminal 3: simulation start
@@ -261,7 +261,7 @@ sent walk phase=done
 - 倒れる場合は小さくします。
 
 ```bash
-/Users/tmori/.pyenv/shims/python3.12 examples/actuators/unitree_go1/walk_go1.py --duration-sec 6 --frequency-hz 0.45 --thigh-amp 0.07 --calf-lift 0.08 --hip-sway 0.0
+python3 examples/actuators/unitree_go1/walk_go1.py --duration-sec 6 --frequency-hz 0.45 --thigh-amp 0.07 --calf-lift 0.08 --hip-sway 0.0
 ```
 
 ### Go1 Pose Bounce
@@ -269,7 +269,7 @@ sent walk phase=done
 Terminal 2 をこちらに替えます。
 
 ```bash
-/Users/tmori/.pyenv/shims/python3.12 examples/actuators/unitree_go1/pose_bounce_go1.py --cycles 2
+python3 examples/actuators/unitree_go1/pose_bounce_go1.py --cycles 2
 ```
 
 成功サイン:
@@ -312,7 +312,7 @@ ps -axo pid,ppid,stat,command | rg 'http.server 8000|mac-main_hako_drone_service
 launcher 起動:
 
 ```bash
-PYTHON_BIN=/Users/tmori/.pyenv/shims/python3.12 \
+PYTHON_BIN=python3 \
 HAKO_DRONE_SERVICE_BIN=./lib/mac-main_hako_drone_service \
 HAKO_VISUAL_STATE_PUBLISHER_BIN=./lib/mac-drone_visual_state_publisher \
 HAKO_THREEJS_VIEWER_PATH=/Users/tmori/project/business-pack/hakoniwa-threejs-drone \
@@ -410,7 +410,7 @@ ModuleNotFoundError: No module named 'hakopy'
 対処:
 
 ```bash
-/Users/tmori/.pyenv/shims/python3.12 -c "import hakopy; import hakoniwa_pdu"
+python3 -c "import hakopy; import hakoniwa_pdu"
 ```
 
 この Python を sender/mission に使います。
@@ -439,7 +439,7 @@ curl -I http://127.0.0.1:8000/index.html
 撮影本番はデフォルト creep か小さめ設定を使います。
 
 ```bash
-/Users/tmori/.pyenv/shims/python3.12 examples/actuators/unitree_go1/walk_go1.py --duration-sec 6 --frequency-hz 0.45 --thigh-amp 0.07 --calf-lift 0.08 --hip-sway 0.0
+python3 examples/actuators/unitree_go1/walk_go1.py --duration-sec 6 --frequency-hz 0.45 --thigh-amp 0.07 --calf-lift 0.08 --hip-sway 0.0
 ```
 
 ## 編集メモ

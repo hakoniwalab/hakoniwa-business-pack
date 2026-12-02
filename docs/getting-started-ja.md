@@ -79,21 +79,21 @@ AI は Recipe があれば示し、無ければ「Recipe 案」と実現可能�
 | ツール | 用途 | 備考 |
 |---|---|---|
 | Git | このリポジトリと部品リポジトリの clone | |
-| Python **3.12** | Foundation（共通基盤）の必須バージョン | 3.11 / 3.13 では動きません（native 拡張の ABI を 3.12 に固定） |
+| Python **3.12 以上（推奨 3.14）** | Foundation（共通基盤）の必須バージョン | `hakopy` は CPython stable ABI（下限 3.12）で動作します |
 | Ruby 3.x | `recipe.py` が Recipe YAML の読み込みに使用 | 追加 gem は不要（同梱の psych / json のみ） |
 | CMake 3.16+ | C++ 部品のビルド | |
 | C++ コンパイラ | 同上 | Windows: Visual Studio 2022（C++ デスクトップ開発）/ macOS: Xcode CLT / Linux: gcc |
 | Boost（ヘッダのみ） | `hakoniwa-pdu-endpoint` の WebSocket 実装（Boost.Asio / Boost.Beast） | Windows は vcpkg、macOS は Homebrew、Linux は apt |
 | GLFW / OpenGL | MuJoCo ビューア・センサ描画（MuJoCo 系 Recipe） | Windows は vcpkg、macOS は Homebrew、Linux は apt |
 
-> Python 3.12 と Ruby は「あれば良い」ではなく、無いと `recipe.py doctor` すら動きません。
+> Python 3.12 以上と Ruby は「あれば良い」ではなく、無いと `recipe.py doctor` すら動きません。
 
 ### 4.2 Windows 11（x64）
 
 PowerShell で実行します。管理者権限は不要です。
 
 ```powershell
-# Python 3.12 / Ruby 3.3 / CMake / Git（未導入のものだけ）
+# Python 3.12 以上（推奨 3.14）/ Ruby 3.3 / CMake / Git（未導入のものだけ）
 winget install --id Python.Python.3.12 -e
 winget install --id RubyInstallerTeam.Ruby.3.3 -e
 winget install --id Kitware.CMake -e
@@ -121,7 +121,7 @@ Boost の依存（regex, date-time など）をソースからビルドするた
 インストール後、**新しい PowerShell を開き直して** PATH を反映し、確認します。
 
 ```powershell
-py -3.12 --version     # Python 3.12.x
+py -3 --version        # Python 3.12 以上
 ruby --version         # ruby 3.3.x
 cmake --version
 ```
@@ -142,7 +142,7 @@ export CMAKE_PREFIX_PATH="$(brew --prefix boost)${CMAKE_PREFIX_PATH:+:$CMAKE_PRE
 確認:
 
 ```bash
-python3.12 --version
+python3 --version
 ruby --version
 cmake --version
 ```
@@ -165,7 +165,7 @@ sudo apt-get install -y software-properties-common
 sudo add-apt-repository ppa:deadsnakes/ppa
 sudo apt-get update
 sudo apt-get install -y python3.12 python3.12-venv python3.12-dev
-python3.12 --version
+python3 --version
 ~~~
 
 （Ubuntu 24.04 は `apt-get install python3.12 python3.12-venv` で入ります。
@@ -209,7 +209,7 @@ Hakoniwa/
 Foundation の toolchain 設定として保存します（親シェルの `VCPKG_ROOT` は変更しません）。
 
 ```powershell
-py -3.12 tools\foundation.py toolchain --recipe-id mujoco-turtlebot3-wall-follower --vcpkg-root D:\vcpkg
+py -3 tools\foundation.py toolchain --recipe-id mujoco-turtlebot3-wall-follower --vcpkg-root D:\vcpkg
 ```
 
 `work\foundation\config\toolchain.json` に書き込まれ、以後の Endpoint ビルドが参照します。
@@ -234,13 +234,13 @@ macOS arm64 と Windows x64 で実行検証済みの **`mujoco-turtlebot3-wall-f
 まず隔離された作業シェルへ入ります。macOS / Linux では次を実行します。
 
 ```bash
-python3.12 tools/workspace.py enter
+python3 tools/workspace.py enter
 ```
 
 Windows の PowerShell では、代わりに次を実行します。
 
 ```powershell
-py -3.12 tools\workspace.py enter
+py -3 tools\workspace.py enter
 ```
 
 プロンプト先頭に `(hako)` が付いたら、**同じターミナルの子シェル**で
@@ -251,34 +251,34 @@ py -3.12 tools\workspace.py enter
 macOS / Linux:
 
 ```bash
-python3.12 tools/recipe.py doctor --recipe recipes/examples/mujoco-turtlebot3-wall-follower.yaml
-python3.12 tools/recipe.py plan   --recipe recipes/examples/mujoco-turtlebot3-wall-follower.yaml
+python3 tools/recipe.py doctor --recipe recipes/examples/mujoco-turtlebot3-wall-follower.yaml
+python3 tools/recipe.py plan   --recipe recipes/examples/mujoco-turtlebot3-wall-follower.yaml
 ```
 
 Windows:
 
 ```powershell
-py -3.12 tools/recipe.py doctor --recipe recipes/examples/mujoco-turtlebot3-wall-follower.yaml
-py -3.12 tools/recipe.py plan --recipe recipes/examples/mujoco-turtlebot3-wall-follower.yaml
+py -3 tools/recipe.py doctor --recipe recipes/examples/mujoco-turtlebot3-wall-follower.yaml
+py -3 tools/recipe.py plan --recipe recipes/examples/mujoco-turtlebot3-wall-follower.yaml
 ```
 
 計画を確認してから Foundation を構築します。初回は 10 分前後かかります。
 macOS / Linux:
 
 ```bash
-python3.12 tools/recipe.py configure --recipe recipes/examples/mujoco-turtlebot3-wall-follower.yaml
+python3 tools/recipe.py configure --recipe recipes/examples/mujoco-turtlebot3-wall-follower.yaml
 ```
 
 Windows:
 
 ```powershell
-py -3.12 tools/recipe.py configure --recipe recipes/examples/mujoco-turtlebot3-wall-follower.yaml
+py -3 tools/recipe.py configure --recipe recipes/examples/mujoco-turtlebot3-wall-follower.yaml
 ```
 
 エラーなく完了し、Foundation と必要な各 component が `SATISFIED` と
 表示されたら次へ進みます。構築後の `(hako)` シェルでは `python` が
-Foundation venv の CPython 3.12 を選択するため、以後は `python` を使います。
-初期構築に必要な CPython 3.12 の指定を、別の Python バージョンに置き換える意図ではありません。
+Foundation venv の CPython 3.12 以上を選択するため、以後は `python` を使います。
+初期構築には CPython 3.12 以上（推奨 3.14）を指定してください。
 
 Python の参照先を確認します。
 
@@ -385,7 +385,7 @@ work/                         # git 管理外。消しても再構築できる
 | 症状 | 見るところ |
 |---|---|
 | `error: [WinError 2]` / `ruby: command not found` | Ruby 未導入。インストールして PATH を通す |
-| `Foundation Python 3.12 ...` のエラー | Python 3.12 で `workspace.py` を起動しているか確認 |
+| `Foundation Python 3.12 or later ...` のエラー | Python 3.12 以上で `workspace.py` を起動しているか確認 |
 | `Boost headers were not discovered` | Boost 未導入。表示される `vcpkg install ...` / brew / apt を実行 |
 | `[WARNING] Hakoniwa Workspace is not active` | `workspace.py enter` の外で実行している。enter するか `workspace.py run -- <cmd>` を使う |
 | Python モジュールが別 venv から読まれる | `python tools/workspace.py doctor` で `sys.executable` と module origin を確認 |

@@ -293,10 +293,14 @@ def validate_foundation_python_probe(probe: dict, python_root: Path) -> None:
             f"required={FOUNDATION_PYTHON_IMPLEMENTATION}, "
             f"selected={probe.get('implementation')}"
         )
-    if actual != FOUNDATION_PYTHON_VERSION:
+    if (
+        not all(isinstance(part, int) for part in actual)
+        or actual[0] != expected_major
+        or actual < FOUNDATION_PYTHON_VERSION
+    ):
         raise FoundationError(
             "Foundation Python version mismatch: "
-            f"required={expected_major}.{expected_minor}, "
+            f"required=Python {expected_major}.{expected_minor} or later, "
             f"selected={probe.get('version')} ({probe.get('executable')})"
         )
     prefix = probe.get("prefix")
@@ -316,16 +320,19 @@ def ensure_foundation_python(paths: WorkspacePaths, recipe: Path) -> tuple[Path,
     rerun = (
         f"{executable} tools/foundation.py build --recipe {recipe}"
         if executable.is_file()
-        else f"python3.12 tools/foundation.py build --recipe {recipe}"
+        else f"python3 tools/foundation.py build --recipe {recipe}"
     )
     if not executable.is_file():
+        current_version = sys.version_info[:2]
         if (
             platform.python_implementation() != FOUNDATION_PYTHON_IMPLEMENTATION
-            or sys.version_info[:2] != FOUNDATION_PYTHON_VERSION
+            or current_version[0] != FOUNDATION_PYTHON_VERSION[0]
+            or current_version < FOUNDATION_PYTHON_VERSION
         ):
             raise FoundationError(
                 "Foundation Python is not initialized and must be created with "
-                "CPython 3.12 before any Foundation changes. Re-run with: " + rerun
+                "CPython 3.12 or later before any Foundation changes. Re-run with: "
+                + rerun
             )
         try:
             subprocess.run(
@@ -334,7 +341,7 @@ def ensure_foundation_python(paths: WorkspacePaths, recipe: Path) -> tuple[Path,
             )
         except subprocess.CalledProcessError as exc:
             raise FoundationError(
-                "Foundation Python 3.12 environment creation failed: "
+                "Foundation Python 3.12 or later environment creation failed: "
                 f"{paths.foundation_python}"
             ) from exc
     try:

@@ -217,22 +217,24 @@ class FoundationValidationTest < Minitest::Test
   end
 
   def test_required_foundation_contract_accepts_managed_recipe
-    errors = FoundationValidation.validate_foundation_contract(
-      {"mode" => "required", "reason" => "Uses Core shared memory and hakopy."},
-      {"hakoniwa-core-pro" => {"capabilities" => {"python_binding" => true}}},
-      {
-        "workspace" => {"mode" => "managed"},
-        "python" => {
-          "environment" => "foundation-venv",
-          "path" => "work/foundation/install/python",
-          "version" => "3.12",
-          "hakopy_available" => true
+    %w[3.12 3.13 3.14].each do |version|
+      errors = FoundationValidation.validate_foundation_contract(
+        {"mode" => "required", "reason" => "Uses Core shared memory and hakopy."},
+        {"hakoniwa-core-pro" => {"capabilities" => {"python_binding" => true}}},
+        {
+          "workspace" => {"mode" => "managed"},
+          "python" => {
+            "environment" => "foundation-venv",
+            "path" => "work/foundation/install/python",
+            "version" => version,
+            "hakopy_available" => true
+          },
+          "hakoniwa" => {"install_prefix" => "work/foundation/install"}
         },
-        "hakoniwa" => {"install_prefix" => "work/foundation/install"}
-      },
-      label: "recipe.yaml"
-    )
-    assert_empty errors
+        label: "recipe.yaml"
+      )
+      assert_empty errors
+    end
   end
 
   def test_required_foundation_contract_rejects_missing_requirements
@@ -392,6 +394,42 @@ class FoundationValidationTest < Minitest::Test
     assert_empty FoundationValidation.validate_receipt(receipt, label: "receipt.yaml")
   end
 
+  def test_receipt_accepts_abi3_python_binding_metadata
+    receipt = valid_receipt.merge(
+      "python" => {
+        "binding_mode" => "abi3",
+        "implementation" => "CPython",
+        "executable" => "/usr/bin/python3.14",
+        "version" => "3.14.2",
+        "major" => 3,
+        "minor" => 14,
+        "abi" => "abi3",
+        "abi_floor" => "3.12",
+        "extension_suffix" => ".abi3.so",
+        "artifact" => "share/hakoniwa/python/hakopy.abi3.so"
+      }
+    )
+
+    assert_empty FoundationValidation.validate_receipt(receipt, label: "receipt.yaml")
+  end
+
+  def test_receipt_accepts_old_soabi_metadata_without_binding_mode
+    receipt = valid_receipt.merge(
+      "python" => {
+        "implementation" => "CPython",
+        "executable" => "/usr/bin/python3.12",
+        "version" => "3.12.10",
+        "major" => 3,
+        "minor" => 12,
+        "soabi" => "cpython-312-test",
+        "extension_suffix" => ".cpython-312-test.so",
+        "artifact" => "share/hakoniwa/python/hakopy.cpython-312-test.so"
+      }
+    )
+
+    assert_empty FoundationValidation.validate_receipt(receipt, label: "receipt.yaml")
+  end
+
   def test_receipt_rejects_legacy_python_binding_metadata
     receipt = valid_receipt.merge(
       "python" => {
@@ -408,7 +446,6 @@ class FoundationValidationTest < Minitest::Test
     )
 
     errors = FoundationValidation.validate_receipt(receipt, label: "receipt.yaml")
-    assert errors.any? { |error| error.include?("binding_mode must be soabi") }
     assert errors.any? { |error| error.include?("soabi must be a non-empty string") }
     assert errors.any? { |error| error.include?("relative install-prefix path") }
   end

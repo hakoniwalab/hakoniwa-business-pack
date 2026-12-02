@@ -140,14 +140,14 @@ execution_environment:
     install_prefix: work/foundation/install
     hako_cmd_access: requires-unsandboxed-command
   notes:
-    - Python 3.12, hakopy, hakoniwa-pdu, PyQt5, matplotlib, and numpy must be available in the same Python environment.
+    - Python 3.12 or later (3.14 recommended), hakopy, hakoniwa-pdu, PyQt5, matplotlib, and numpy must be available in the same Python environment.
     - The controller uses scripted PDU commands, so manual gamepad operation is not required.
-    - The exact Foundation Python must import hakopy and hakoniwa-pdu with a matching Core SOABI Receipt.
+    - The exact Foundation Python must import hakopy and hakoniwa-pdu with a compatible Core Python binding Receipt.
     - Runtime inputs and generated state remain under work/recipes/mujoco-turtlebot3-wall-follower/.
 
 foundation_contract:
   mode: required
-  reason: This Recipe executes Core shared memory, hako-cmd, SOABI-tagged hakopy, PDU Python, and Endpoint callback transport.
+  reason: This Recipe executes Core shared memory, hako-cmd, abi3 hakopy, PDU Python, and Endpoint callback transport.
 
 foundation_requirements:
   hakoniwa-core-pro:
@@ -413,25 +413,25 @@ demo:
     - order: 1
       component: hakoniwa-business-pack
       action: Stage MBody and controller inputs and configure the Recipe-owned cross-platform build.
-      command: python3.12 tools/recipe/mujoco_turtlebot3_wall_follower.py configure
+      command: python3 tools/recipe/mujoco_turtlebot3_wall_follower.py configure
     - order: 2
       component: hakoniwa-business-pack
       action: Build the selected TB3 simulator against the managed Foundation.
-      command: python3.12 tools/recipe/mujoco_turtlebot3_wall_follower.py build
+      command: python3 tools/recipe/mujoco_turtlebot3_wall_follower.py build
     - order: 3
       component: hakoniwa-business-pack
-      action: Verify Foundation Python/SOABI and runtime inputs.
-      command: python3.12 tools/recipe/mujoco_turtlebot3_wall_follower.py doctor
+      action: Verify Foundation Python/Core binding compatibility and runtime inputs.
+      command: python3 tools/recipe/mujoco_turtlebot3_wall_follower.py doctor
     - order: 4
       component: hakoniwa-business-pack
       action: Run the bounded wall-following lifecycle with viewer and LiDAR plot.
-      command: python3.12 tools/recipe/mujoco_turtlebot3_wall_follower.py start
+      command: python3 tools/recipe/mujoco_turtlebot3_wall_follower.py start
   cleanup:
     owner: hakoniwa-launcher
     provider: hakoniwa-pdu-python
     mode: background
     target: work/recipes/mujoco-turtlebot3-wall-follower/runtime/launcher-session.json
-    trigger: python3.12 tools/recipe/mujoco_turtlebot3_wall_follower.py stop
+    trigger: python3 tools/recipe/mujoco_turtlebot3_wall_follower.py stop
     expected_behavior:
       - LauncherService.terminate stops only this Recipe's simulator, visualizer, and controller.
       - The session remains observable as TERMINATED.

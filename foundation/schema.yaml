@@ -82,21 +82,33 @@ component_receipt:
   resolved_manifest:
     type: install_prefix_relative_path
   python:
-    description: Optional native Python binding identity, currently emitted by hakoniwa-core-pro.
-    required_fields:
-      - binding_mode
+    description: Optional native Python binding identity emitted by hakoniwa-core-pro; abi3 uses a CPython version floor while soabi remains interpreter-exact.
+    common_fields:
       - implementation
       - executable
       - version
       - major
       - minor
-      - soabi
       - extension_suffix
       - artifact
-    binding_mode: soabi
+    binding_modes:
+      abi3:
+        required_fields:
+          - abi
+          - abi_floor
+      soabi:
+        required_fields:
+          - soabi
+      legacy:
+        required_fields:
+          - soabi
+      old_receipt_without_binding_mode:
+        required_fields:
+          - soabi
     implementation: CPython
     major: 3
-    minor: 12
-    soabi: non_empty_string
+    minimum_minor: 12
+    abi_floor: python_3_12_or_later
+    soabi: non_empty_string_for_soabi_legacy_and_old_receipts
     extension_suffix: native_python_extension_suffix
     artifact: install_prefix_relative_path

@@ -17,6 +17,35 @@ sys.path.insert(0, str(TOOLS_DIR))
 from foundation_lib.build import _core_foundation_manifest  # noqa: E402
 
 
+class CoreBindingModeCompatibilityTest(unittest.TestCase):
+    def _manifest(self, root: Path, *, new_core: bool) -> Path:
+        manifest = root / "hakoniwa-build.yaml"
+        manifest.write_text("version: 1\npython:\n  soabi: false\n", encoding="utf-8")
+        tools = root / "tools"
+        tools.mkdir()
+        (tools / "hako.py").write_text(
+            'python_keys = {"binding_mode", "soabi"}\n' if new_core else 'python_keys = {"soabi"}\n',
+            encoding="utf-8",
+        )
+        return manifest
+
+    def test_core_that_knows_binding_mode_gets_abi3(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            generated = _core_foundation_manifest(
+                self._manifest(Path(temporary), new_core=True)
+            )
+        self.assertIn("python:\n  binding_mode: abi3", generated)
+        self.assertNotIn("soabi", generated)
+
+    def test_older_core_checkout_keeps_soabi(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            generated = _core_foundation_manifest(
+                self._manifest(Path(temporary), new_core=False)
+            )
+        self.assertIn("python:\n  soabi: true", generated)
+        self.assertNotIn("binding_mode", generated)
+
+
 class CoreFoundationManifestTest(unittest.TestCase):
     def test_callback_assets_shared_is_disabled_by_default(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

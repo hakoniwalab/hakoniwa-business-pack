@@ -2288,7 +2288,8 @@ def doctor(
                 str(python),
                 "-c",
                 (
-                    "import sys; assert sys.version_info[:2] == (3, 12), sys.version; "
+                    "import sys; assert sys.version_info.major == 3 and "
+                    "sys.version_info.minor >= 12, sys.version; "
                     "import hakopy, hakoniwa_pdu; "
                     + ("import hakoniwa_measurement; " if experiment.measurement else "")
                     + "import hakoniwa_pdu.apps.launcher.hako_launcher"
