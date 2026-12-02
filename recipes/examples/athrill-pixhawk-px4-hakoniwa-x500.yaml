@@ -15,15 +15,21 @@ feasibility:
   rationale:
     - athrill-target-stm32 documents the two-asset Hakoniwa link and supplies the first-boot, route-flight, SD extraction and ULog analysis tools.
     - Hakoniwa Drone v5.2.0 publishes native x500 aircraft-service archives for macOS arm64, Linux x86_64 and Windows x64.
-    - Foundation builds athrill3 with Hakoniwa, JIT and tick skip from pinned source on each host rather than relying on a release executable.
+    - Foundation builds athrill3 with JIT and tick skip from pinned source on each host rather than relying on a release executable; the Hakoniwa link is the sensor device plugin.
     - The Recipe keeps firmware state, native builds, release archives, Launcher state and logs inside the Business Pack workspace.
 validation:
-  status: not_tested
-  summary: The cross-platform composition and offline helper contracts are statically checked; no GUI flight has been run through this Recipe yet.
+  status: partially_verified
+  verified_at: 2026-12-02
+  summary: The Recipe steps from an empty directory on macOS arm64 (configure through stop, ULog PASS); Linux x86_64 and native Windows x64 are not run through this Recipe yet.
   steps:
     - id: macos_arm64_e2e
-      status: not_tested
-      evidence: []
+      status: verified
+      evidence:
+        - source: local-foundation-e2e
+          date: 2026-12-02
+      notes:
+        - Empty directory, MuJoCo viewer on, no sudo; the first arm at vehicle time 15.9 s is refused (MAG STALE) and the retry at 28.3 s flies.
+        - ULog PASS - altitude hold 2.537 m mean (2.455-2.550), 0.201 m from (5, 0) over the last 5 s, disarmed at the end, hdg not fused (EKF2_MAG_TYPE 6).
     - id: linux_x86_64_e2e
       status: not_tested
       evidence: []
