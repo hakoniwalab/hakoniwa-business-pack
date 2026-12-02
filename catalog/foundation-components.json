@@ -72,7 +72,7 @@
     "athrill-target-stm32": {
       "source": "../athrill-target-stm32",
       "repository": "https://github.com/hakoniwalab/athrill-target-stm32.git",
-      "revision": "24096cf7dada581a7097873807b451a2c3dc79ff",
+      "revision": "90d8b2ecbffa2984a58bdf718eaff718cbf1c3e1",
       "dependencies": [],
       "operations": ["doctor", "configure", "build", "install", "smoke"],
       "receipt": "share/hakoniwa/receipts/athrill-target-stm32.yaml"
