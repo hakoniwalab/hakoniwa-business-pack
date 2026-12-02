@@ -112,7 +112,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-device.git
-      revision: f0e57c233dcc31f8b76924bd41dc2e8a8d5ad65b
+      revision: 6d13f0c6b7993f496fd041a1bcd259289d5c83d2
     required_artifacts:
       - path: include/athrill_device_if.h
         kind: file
@@ -203,7 +203,7 @@ source_artifacts:
     description: Shared Armv7-M execution support consumed by the STM32 target.
   - repository: hakoniwalab/athrill-device
     path: CMakeLists.txt
-    revision: f0e57c233dcc31f8b76924bd41dc2e8a8d5ad65b
+    revision: 6d13f0c6b7993f496fd041a1bcd259289d5c83d2
     description: Devicetree device framework and tick-skip CMake contract consumed by the target.
   - repository: zherczeg/sljit
     path: sljit_src/sljitLir.c
