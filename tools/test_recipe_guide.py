@@ -7,7 +7,7 @@ import json
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from unittest import mock
 
@@ -477,18 +477,18 @@ class RecipeGuideTest(unittest.TestCase):
                 },
             },
         }
-        paths = SimpleNamespace(recipe_root=Path("/tmp/recipe-runtime"))
+        paths = SimpleNamespace(recipe_root=PurePosixPath("/tmp/recipe-runtime"))
         foundation = SimpleNamespace(
             resolve_workspace=lambda _root, _recipe_id: paths,
-            foundation_python_executable=lambda _value: Path("/foundation/bin/python"),
+            foundation_python_executable=lambda _value: PurePosixPath("/foundation/bin/python"),
         )
-        paths.foundation_root = Path("/foundation")
-        paths.install_prefix = Path("/foundation/install")
-        paths.foundation_python = Path("/foundation/python")
+        paths.foundation_root = PurePosixPath("/foundation")
+        paths.install_prefix = PurePosixPath("/foundation/install")
+        paths.foundation_python = PurePosixPath("/foundation/python")
         with mock.patch.object(guide.sys, "platform", "linux"), mock.patch.object(
             guide, "load_foundation_module", return_value=foundation
         ), mock.patch.object(
-            guide, "recipe_repository_root", return_value=Path("/recipe")
+            guide, "recipe_repository_root", return_value=PurePosixPath("/recipe")
         ):
             variables, _ = guide.resolve_recipe_environment(Path("demo.yaml"), data)
         self.assertEqual(variables["DEMO_BIN"], "/recipe/bin/linux-demo")
