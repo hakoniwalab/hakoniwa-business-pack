@@ -111,6 +111,9 @@ jobs:
       - name: Test Foundation path portability
         run: python -m unittest tools/test_foundation.py -v
 
+      - name: Test Recipe native platform placeholders
+        run: python -m unittest tools.test_recipe_guide.RecipeGuideTest.test_native_platform_placeholders_expand_in_recipe_runtime -v
+
       - name: Test Recipe-specific tools
         run: >-
           python -m unittest discover
