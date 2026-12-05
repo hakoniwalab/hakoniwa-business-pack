@@ -6,6 +6,7 @@ require "yaml"
 require "date"
 require_relative "../../foundation/tools/validation"
 require_relative "../../schemas/native_runtime_validation"
+require_relative "recipe_extends"
 
 def load_yaml_file(path)
   YAML.load_file(path, permitted_classes: [Date])
@@ -215,8 +216,13 @@ recipe_paths = if recipe_arguments.empty?
                end
 
 recipe_paths.each do |path|
-  data = load_yaml_file(path)
   label = File.basename(path)
+  begin
+    data = load_recipe_with_extends(path)
+  rescue RecipeExtendsError => e
+    errors << "#{label}: #{e.message}"
+    next
+  end
   missing = REQUIRED_FIELDS.select { |key| !data.key?(key) }
   errors << "#{label}: missing required fields: #{missing.join(', ')}" unless missing.empty?
 

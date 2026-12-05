@@ -1261,6 +1261,40 @@ class RecipeGuideTest(unittest.TestCase):
                 guide.recipe_repository_root(recipe_path), repository.resolve()
             )
 
+    def test_extending_recipe_takes_the_base_sections_and_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base_repository = Path(temporary) / "base-repository"
+            extending_repository = Path(temporary) / "extending-repository"
+            base = base_repository / "recipes/usecases/base-run.yaml"
+            extending = extending_repository / "recipes/variant-run.yaml"
+            for repository in (base_repository, extending_repository):
+                (repository / "recipes/usecases").mkdir(parents=True)
+                (repository / ".hakoniwa-repository-root").write_text("root\n", encoding="utf-8")
+            base.write_text(
+                "id: base-run\ntitle: Base\nurban_mobility:\n  use_case: car-rc\n", encoding="utf-8"
+            )
+            extending.write_text(
+                "id: variant-run\n"
+                "extends: ../../base-repository/recipes/usecases/base-run.yaml\n"
+                "variant:\n  camera: false\n",
+                encoding="utf-8",
+            )
+            data = guide.load_recipe(extending)
+            self.assertEqual(data["id"], "variant-run")
+            self.assertEqual(data["title"], "Base")
+            self.assertEqual(data["urban_mobility"], {"use_case": "car-rc"})
+            self.assertEqual(data["variant"], {"camera": False})
+            self.assertEqual(Path(data["extends"]).resolve(), base.resolve())
+            self.assertEqual(guide.extended_recipe(extending).resolve(), base.resolve())
+            self.assertIsNone(guide.extended_recipe(base))
+            self.assertEqual(
+                guide.recipe_repository_root(extending), base_repository.resolve()
+            )
+            self.assertEqual(
+                guide.recipe_section_file(extending, "urban_mobility").resolve(), base.resolve()
+            )
+            self.assertEqual(guide.recipe_section_file(extending, "variant"), extending)
+
     def test_launcher_environment_substitution_escapes_windows_paths(self) -> None:
         substituted = guide._substitute_launcher_environment(
             '{"cwd":"${RECIPE_REPOSITORY}"}',

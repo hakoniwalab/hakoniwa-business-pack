@@ -699,6 +699,34 @@ Every Recipe should make these sections explicit when applicable:
 - `source_catalogs`
 - `source_artifacts`
 
+## Extending A Recipe
+
+A Recipe may take everything it does not write from another Recipe with
+`extends`. Use it when a repository needs the run contract of another
+repository's Recipe plus a few sections of its own (for example a
+component-owned section that switches an optional private component on or off),
+instead of copying the whole Recipe.
+
+```yaml
+id: scenario-run
+extends: ../../hakoniwa-urban-mobility/recipes/usecases/urban-car-rc.yaml
+title: Run a scenario on the Urban car route
+my_component:
+  optional_camera: false
+```
+
+| Rule | Why |
+|---|---|
+| The path is relative to the extending Recipe file | Recipes never carry absolute paths |
+| A top-level section the extending Recipe writes replaces the base's section whole; nothing is merged inside a section | The result is predictable from the two files alone |
+| The base must not itself extend a Recipe (one level) | One place to look for the inherited contract |
+| Repository-relative paths (`relative_to: recipe_repository`, launcher templates, `${RECIPE_REPOSITORY}`) resolve from the base Recipe's repository | The inherited sections were written for that repository |
+| `id` is the extending Recipe's own; its workspace is `work/recipes/<id>` | Each Recipe keeps its own generated files and logs |
+
+The loaded Recipe carries `extends` as the base Recipe's absolute path. Tools
+that read a component-owned section get the merged Recipe from
+`tools/recipe.py` (`load_recipe`).
+
 ## Validate Recipe Files
 
 Validate every Recipe under `recipes/examples` with:
@@ -724,6 +752,7 @@ recipes/
 ├── README.md
 ├── recipe-template.yaml
 ├── tools/
+│   ├── recipe_extends.rb
 │   └── validate_recipes.rb
 └── examples/
     └── <recipe-id>.yaml

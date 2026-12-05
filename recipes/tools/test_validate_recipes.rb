@@ -115,4 +115,41 @@ class RecipePathValidationTest < Minitest::Test
       assert_includes stderr, "recipe path does not exist: #{missing}"
     end
   end
+
+  def test_extending_recipe_validates_with_the_base_sections
+    Dir.mktmpdir("extending-recipe") do |directory|
+      source = File.join(ROOT, "recipes", "examples", "nova5-public-reference.yaml")
+      FileUtils.cp(source, File.join(directory, "base.yaml"))
+      File.write(File.join(directory, "nova5-variant.yaml"),
+                 "id: nova5-variant\nextends: base.yaml\ntitle: Variant\nmy_component:\n  enabled: false\n")
+
+      data = load_recipe_with_extends(File.join(directory, "nova5-variant.yaml"))
+      assert_equal "nova5-variant", data["id"]
+      assert_equal "Variant", data["title"]
+      assert_equal load_yaml_file(source)["goal"], data["goal"]
+      assert_equal({ "enabled" => false }, data["my_component"])
+      assert_equal File.join(File.realpath(directory), "base.yaml"), File.realpath(data["extends"])
+
+      stdout, stderr, status = run_validator(File.join(directory, "nova5-variant.yaml"))
+      assert status.success?, stderr
+      assert_includes stdout, "recipes=1"
+    end
+  end
+
+  def test_extends_is_one_level_and_relative
+    Dir.mktmpdir("extending-recipe") do |directory|
+      File.write(File.join(directory, "a.yaml"), "id: a\n")
+      File.write(File.join(directory, "b.yaml"), "id: b\nextends: a.yaml\n")
+      File.write(File.join(directory, "c.yaml"), "id: c\nextends: b.yaml\n")
+      File.write(File.join(directory, "d.yaml"), "id: d\nextends: #{File.join(directory, 'a.yaml')}\n")
+      File.write(File.join(directory, "e.yaml"), "id: e\nextends: missing.yaml\n")
+
+      error = assert_raises(RecipeExtendsError) { load_recipe_with_extends(File.join(directory, "c.yaml")) }
+      assert_includes error.message, "one level only"
+      error = assert_raises(RecipeExtendsError) { load_recipe_with_extends(File.join(directory, "d.yaml")) }
+      assert_includes error.message, "relative to the Recipe file"
+      error = assert_raises(RecipeExtendsError) { load_recipe_with_extends(File.join(directory, "e.yaml")) }
+      assert_includes error.message, "not found"
+    end
+  end
 end

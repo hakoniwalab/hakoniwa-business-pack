@@ -105,7 +105,37 @@ def load_recipe(path: Path) -> dict:
     return data
 
 
+def extended_recipe(recipe_path: Path) -> Path | None:
+    """The base of a Recipe that `extends` another (recipes/README.md), else None."""
+    recipe = recipe_path.expanduser().resolve()
+    try:
+        text = recipe.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    if not re.search(r"^extends\s*:", text, re.MULTILINE):
+        return None
+    base = load_recipe(recipe).get("extends")
+    return Path(base) if isinstance(base, str) else None
+
+
+def recipe_section_file(recipe_path: Path, section: str) -> Path:
+    """The file that writes a top-level section: the Recipe, or the base it extends.
+
+    For readers that take a section from the file text (foundation_requirements)."""
+    base = extended_recipe(recipe_path)
+    if base is None:
+        return recipe_path
+    text = recipe_path.expanduser().resolve().read_text(encoding="utf-8")
+    if re.search(rf"^{re.escape(section)}\s*:", text, re.MULTILINE):
+        return recipe_path
+    return base
+
+
 def recipe_repository_root(recipe_path: Path) -> Path:
+    # Repository-relative paths of an extending Recipe come from its base.
+    base = extended_recipe(recipe_path)
+    if base is not None:
+        return recipe_repository_root(base)
     recipe = recipe_path.expanduser().resolve()
     start = recipe.parent
     for candidate in (start, *start.parents):
@@ -980,7 +1010,7 @@ def _foundation_requirements_input(
     if generated_path is not None:
         return generated_path.expanduser().resolve()
     if isinstance(data.get("foundation_requirements"), dict):
-        return recipe_path
+        return recipe_section_file(recipe_path, "foundation_requirements")
     return None
 
 

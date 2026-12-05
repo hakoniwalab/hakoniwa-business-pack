@@ -4,12 +4,7 @@
 require "date"
 require "json"
 require "yaml"
-
-def load_yaml_file(path)
-  YAML.load_file(path, permitted_classes: [Date])
-rescue ArgumentError
-  YAML.load_file(path)
-end
+require_relative "recipe_extends"
 
 unless ARGV.length == 1
   warn "usage: ruby recipes/tools/export_recipe_json.rb <recipe.yaml>"
@@ -22,9 +17,10 @@ unless File.file?(path)
   exit 2
 end
 
-data = load_yaml_file(path)
-unless data.is_a?(Hash)
-  warn "recipe root must be a mapping: #{path}"
+begin
+  data = load_recipe_with_extends(path)
+rescue RecipeExtendsError => e
+  warn e.message
   exit 2
 end
 
