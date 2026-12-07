@@ -162,7 +162,7 @@ leaves the Workspace shell; it does not replace a Recipe's `stop` operation.
 箱庭コア（hakoniwa-core-cpp / hakoniwa-core-pro / hakoniwa-pdu-python）を新しくするときの手順です。持ち主が死んだ鍵を検出するコア（hakoniwa-core-cpp#62、`hako-cmd` 1.1.0 以降）からは、古いコアが残した共有メモリのファイルがあると、起動を止めて知らせます。
 
 1. 動いている Recipe をすべて止める（各 Recipe の停止の手順。例：`urban_mobility.py stop`。Launcher のセッションが残っていないこと）
-2. 対象コンポーネントの Git checkout を目的のリビジョンに揃え、Workspace の中で `foundation.py update` を実行する。Receipt とローカル HEAD を比較し、変更したコンポーネントとインストール済みの依存コンポーネントを、既存の依存順でクリーンビルドします。Git fetch / pull / checkout は自動で行いません。
+2. 対象コンポーネントの Git checkout を目的のリビジョンに揃え、Workspace の中で `foundation.py update` を実行する。Receipt とローカル HEAD を比較し、変更したコンポーネントとインストール済みの依存コンポーネントを、既存の依存順でクリーンビルドします。Git fetch / pull / checkout は自動で行いません。ソースの場所は `catalog/foundation-components.json` の `source`（Business Pack checkout からの相対パス）に従います。別の場所に worktree を作る場合も、既定の兄弟リポジトリ配置を維持するか、適切な `--catalog` を指定してください。
 
    ```bash
    # 計画だけ確認（Workspace 外からでも可）
@@ -173,7 +173,7 @@ leaves the Workspace shell; it does not replace a Recipe's `stop` operation.
 
    同じリビジョンでも強制更新したい場合は `--force hakoniwa-core-pro` などを追加します。更新対象の checkout に未コミットの追跡ファイルや submodule の変更がある場合は停止します。既存のインストール済み capability / build limit を維持し、Recipe がそれらを縮小する場合は明示的な `build` を要求します。既存の `build` / `configure` の動作は変わりません。
 
-   Urban、Camera PRO の兄弟リポジトリと `work/recipes` の `shakoc.dll` / `hako.dll` の写しを SHA-256 で比較します。別の配置は `--consumer-dir <path>` を追加します。警告が出たら所有コンポーネントの手順で再ビルド／configure してください（自動上書きはしません）。終了コード 1 は DLL の要確認、2 は更新・検査エラーです。更新はインプレースなので、失敗時は利用を再開せず原因を直して再実行してください。
+   Urban、Camera PRO の兄弟リポジトリと `work/recipes` の DLL の写しを SHA-256 で比較します。対象は Receipt に個別記録された DLL と、`shakoc.dll` / `hako.dll` / `assets.dll` / `hakoniwa_pdu_endpoint*.dll` です。別の配置は `--consumer-dir <path>` を追加します。`--dry-run` でも現在インストール済みの DLL との比較を行い、ビルド予定がない場合も警告します（更新後の DLL との比較は実際の更新後に行います）。警告が出たら所有コンポーネントの手順で再ビルド／configure してください（自動上書きはしません）。実行／dry-run ともに終了コード 1 は DLL の要確認、2 は更新・検査エラーです。更新はインプレースなので、失敗時は利用を再開せず原因を直して再実行してください。
 3. 更新後に既存の共有メモリの更新処理を実行します。`workspace.py enter` / `run` でも従来どおり確認します。
 
 この処理では、共有メモリの置き場所（`work/foundation/runtime/mmap`）が今のコアのものかを確かめます。前のコアのファイルが残っていて、Launcher が動いていなければ、`work/foundation/runtime/mmap-upgrade-<日時>/` に移して（証拠として新しい 3 つまで残す）、今のコアの印を付けます。Launcher が動いているときは何も移さず、止めてから入り直すよう表示します。

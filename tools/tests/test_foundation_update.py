@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -11,6 +13,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from workspace_test_isolation import isolate_from_active_workspace
+
+isolate_from_active_workspace()
+
 import foundation
 from foundation_lib import update
 from foundation_lib.runtime import FoundationError
@@ -119,6 +125,50 @@ class FoundationUpdateTest(unittest.TestCase):
             self.assertEqual([path for path, _ in result], [old.resolve()])
             self.assertEqual(old.read_bytes(), b"old")
 
+    def test_dll_copy_comparison_includes_core_endpoint_and_receipt_artifacts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            prefix = root / "install"
+            (prefix / "bin").mkdir(parents=True)
+            receipt_dir = prefix / "share/hakoniwa/receipts"
+            receipt_dir.mkdir(parents=True)
+            (receipt_dir / "example.yaml").write_text(
+                "artifacts:\n  - path: bin/custom_native.dll\n    kind: library\n",
+                encoding="utf-8",
+            )
+            consumer = root / "consumer"
+            consumer.mkdir()
+            names = ["assets.dll", "hakoniwa_pdu_endpoint.dll",
+                     "hakoniwa_pdu_endpoint_core_callback.dll", "custom_native.dll"]
+            for name in names:
+                (prefix / "bin" / name).write_bytes(b"new")
+                (consumer / name.upper()).write_bytes(b"old")
+            missing = "hakoniwa_pdu_endpoint_core_polling.dll"
+            (consumer / missing).write_bytes(b"old")
+            # Unrelated DLLs with no declared Foundation ownership are ignored.
+            (prefix / "bin/unrelated.dll").write_bytes(b"new")
+            (consumer / "unrelated.dll").write_bytes(b"old")
+            warnings = dict(update.stale_dll_copies(prefix, [consumer]))
+            self.assertEqual(
+                {path.name.lower() for path in warnings}, set(names) | {missing}
+            )
+            self.assertIn("no unique", warnings[consumer / missing])
+            for name in names:
+                self.assertEqual((consumer / name.upper()).read_bytes(), b"old")
+
+    def test_conflicting_canonical_dlls_are_not_silently_selected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            prefix = root / "install"
+            for name in ("bin", "lib"):
+                (prefix / name).mkdir(parents=True)
+                (prefix / name / "assets.dll").write_bytes(name.encode())
+            consumer = root / "consumer"
+            consumer.mkdir()
+            dll = consumer / "assets.dll"
+            dll.write_bytes(b"bin")
+            self.assertIn("no unique", dict(update.stale_dll_copies(prefix, [consumer]))[dll])
+
     def test_dry_run_does_not_execute_or_reconcile(self):
         api = SimpleNamespace(
             validate_build_plan_sources=mock.Mock(), print_build_plan=mock.Mock(),
@@ -127,10 +177,43 @@ class FoundationUpdateTest(unittest.TestCase):
         args = argparse.Namespace(dry_run=True, force=[], consumer_dir=[])
         paths = SimpleNamespace()
         with mock.patch.object(update, "make_update_plan", return_value={"blocked": [], "actions": [{}]}), \
-             mock.patch.object(update, "finish_runtime") as reconcile:
+             mock.patch.object(update, "finish_runtime") as reconcile, \
+             mock.patch.object(update, "report_consumer_dlls", return_value=False) as report:
             self.assertEqual(update.run_update(api, Path("recipe.yaml"), paths, {}, args), 0)
         api.execute_build_plan.assert_not_called()
         reconcile.assert_not_called()
+        report.assert_called_once_with(paths, [])
+
+    def test_dry_run_reports_stale_dll_even_when_no_build_is_needed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            prefix = root / "work/foundation/install"
+            (prefix / "bin").mkdir(parents=True)
+            (prefix / "bin/assets.dll").write_bytes(b"new")
+            consumer = root / "work/recipes/camera/build"
+            consumer.mkdir(parents=True)
+            dll = consumer / "assets.dll"
+            dll.write_bytes(b"old")
+            paths = SimpleNamespace(
+                business_pack_root=root / "business-pack",
+                work_root=root / "work", install_prefix=prefix,
+            )
+            api = SimpleNamespace(
+                validate_build_plan_sources=mock.Mock(), print_build_plan=mock.Mock(),
+                execute_build_plan=mock.Mock(),
+            )
+            args = argparse.Namespace(dry_run=True, force=[], consumer_dir=[])
+            stderr = io.StringIO()
+            before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            with mock.patch.object(update, "make_update_plan", return_value={"blocked": [], "actions": []}), \
+                 mock.patch.object(update, "finish_runtime") as reconcile, \
+                 contextlib.redirect_stderr(stderr):
+                self.assertEqual(update.run_update(api, Path("recipe.yaml"), paths, {}, args), 1)
+            self.assertIn(str(dll), stderr.getvalue())
+            self.assertIn("SHA-256 differs", stderr.getvalue())
+            self.assertEqual(before, {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()})
+            api.execute_build_plan.assert_not_called()
+            reconcile.assert_not_called()
 
     def test_active_launcher_blocks_upgrade(self):
         paths = SimpleNamespace(work_root=Path("work"))

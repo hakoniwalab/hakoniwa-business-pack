@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from foundation_lib import runtime_upgrade
+from foundation_lib.inspection import load_receipt
 from foundation_lib.runtime import FoundationError, WorkspacePaths
 
 CORE = "hakoniwa-core-pro"
@@ -25,7 +26,7 @@ PROFILE_FLAGS = {
     "athrill-target-v850e2m": {"exdev"},
     "athrill-target-stm32": {"exdev", "jit", "tick_skip", "gdb_rsp", "hakoniwa"},
 }
-DLL_NAMES = {"shakoc.dll", "hako.dll"}
+CORE_DLL_NAMES = {"shakoc.dll", "hako.dll", "assets.dll"}
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
@@ -44,7 +45,11 @@ def _git(source: Path, *args: str) -> str:
 
 def source_revision(source: Path) -> str:
     if not source.is_dir() or Path(_git(source, "rev-parse", "--show-toplevel")).resolve() != source.resolve():
-        raise FoundationError(f"Foundation source is not its own Git checkout: {source}")
+        raise FoundationError(
+            f"Foundation source is not its own Git checkout: {source}. "
+            "Source paths are resolved relative to the Business Pack checkout; "
+            "check sibling repositories or the selected Foundation catalog."
+        )
     revision = _git(source, "rev-parse", "HEAD")
     if not SHA.fullmatch(revision):
         raise FoundationError(f"invalid Git HEAD for {source}: {revision}")
@@ -174,14 +179,55 @@ def _digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def stale_dll_copies(prefix: Path, roots: list[Path]) -> list[tuple[Path, str]]:
-    """Report content differences, never overwrite a consumer's binaries."""
+def _known_dll(name: str) -> bool:
+    name = name.lower()
+    # Core receipts may omit Windows DLLs installed into bin; endpoint
+    # variants may disappear when a profile changes. Keep these names
+    # discoverable even when the installed canonical file is absent.
+    return name in CORE_DLL_NAMES or (
+        name.startswith("hakoniwa_pdu_endpoint") and name.endswith(".dll")
+    )
+
+
+def _canonical_dlls(prefix: Path) -> dict[str, set[str]]:
+    """Index receipt-declared DLLs plus known Core/Endpoint install surfaces."""
+    prefix = prefix.resolve()
+    paths: set[Path] = set()
     canonical: dict[str, set[str]] = {}
+    for receipt in sorted((prefix / "share/hakoniwa/receipts").glob("*.yaml")):
+        for artifact in load_receipt(receipt).get("artifacts", []):
+            relative = artifact.get("path") if isinstance(artifact, dict) else None
+            if not isinstance(relative, str):
+                continue
+            path = Path(relative)
+            if path.suffix.lower() != ".dll":
+                continue
+            if path.is_absolute() or ".." in path.parts:
+                raise FoundationError(f"invalid DLL artifact path in {receipt}: {relative}")
+            installed = prefix / path
+            if not installed.resolve().is_relative_to(prefix):
+                raise FoundationError(f"DLL artifact escapes Foundation: {installed}")
+            canonical.setdefault(path.name.lower(), set())
+            paths.add(installed)
+    # Include copies in both bin and lib for a known or receipt-declared name;
+    # differing canonical hashes are reported as ambiguous, not silently picked.
     for directory in (prefix / "bin", prefix / "lib"):
         if directory.is_dir():
             for path in directory.iterdir():
-                if path.name.lower() in DLL_NAMES and path.is_file():
-                    canonical.setdefault(path.name.lower(), set()).add(_digest(path))
+                if _known_dll(path.name) or path.name.lower() in canonical:
+                    paths.add(path)
+    for path in paths:
+        if path.is_file():
+            if not path.resolve().is_relative_to(prefix):
+                raise FoundationError(f"DLL artifact escapes Foundation: {path}")
+            canonical.setdefault(path.name.lower(), set()).add(_digest(path))
+    return canonical
+
+
+def stale_dll_copies(prefix: Path, roots: list[Path]) -> list[tuple[Path, str]]:
+    """Report content differences, never overwrite a consumer's binaries."""
+    prefix = prefix.resolve()
+    canonical = _canonical_dlls(prefix)
     found: dict[Path, str] = {}
     for root in roots:
         if not root.is_dir():
@@ -198,7 +244,7 @@ def stale_dll_copies(prefix: Path, roots: list[Path]) -> list[tuple[Path, str]]:
                 and not (parent / name).resolve().is_relative_to(prefix)
             ]
             for name in names:
-                if name.lower() not in DLL_NAMES:
+                if not _known_dll(name) and name.lower() not in canonical:
                     continue
                 path = parent / name
                 if path.is_symlink() or not path.is_file() or path.resolve().is_relative_to(prefix):
@@ -244,6 +290,19 @@ def finish_runtime(api, paths: WorkspacePaths) -> None:
         raise FoundationError(f"Foundation runtime reconciliation incomplete: {result}")
 
 
+def report_consumer_dlls(paths: WorkspacePaths, consumer_dirs: list[Path]) -> bool:
+    roots = [
+        paths.work_root / "recipes",
+        paths.business_pack_root.parent / "hakoniwa-urban-mobility",
+        paths.business_pack_root.parent / "hakoniwa-camera-pro",
+        *(path.resolve() for path in consumer_dirs),
+    ]
+    warnings = stale_dll_copies(paths.install_prefix, roots)
+    for path, reason in warnings:
+        print(f"WARNING: {reason}: {path}; rebuild/reconfigure the owning consumer", file=sys.stderr)
+    return bool(warnings)
+
+
 def run_update(api, recipe: Path, paths: WorkspacePaths, components: dict, args) -> int:
     from workspace_guard import validate_workspace
 
@@ -260,8 +319,14 @@ def run_update(api, recipe: Path, paths: WorkspacePaths, components: dict, args)
         if plan["blocked"]:
             return 2
         if args.dry_run:
+            print("Dry run: comparing consumer DLLs with the currently installed Foundation.")
+            warnings = report_consumer_dlls(paths, args.consumer_dir)
+            if plan["actions"]:
+                print("Recheck after the build: planned updates may change the canonical DLLs.")
+            if not warnings:
+                print("No stale DLL copies found in the scanned roots.")
             print("Dry run: no build trees, install files, or mmap files changed.")
-            return 0
+            return 1 if warnings else 0
         if plan["actions"] or plan["status"] != "SATISFIED":
             _check_stopped(paths)
             final = api.execute_build_plan(plan, paths)
@@ -273,16 +338,7 @@ def run_update(api, recipe: Path, paths: WorkspacePaths, components: dict, args)
                 if receipts.get(name, {}).get("component", {}).get("source_revision") != plan["revisions"][name]:
                     raise FoundationError(f"{name}: installed Receipt revision does not match selected source")
         finish_runtime(api, paths)
-        roots = [
-            paths.work_root / "recipes",
-            paths.business_pack_root.parent / "hakoniwa-urban-mobility",
-            paths.business_pack_root.parent / "hakoniwa-camera-pro",
-            *(path.resolve() for path in args.consumer_dir),
-        ]
-        warnings = stale_dll_copies(paths.install_prefix, roots)
-        for path, reason in warnings:
-            print(f"WARNING: {reason}: {path}; rebuild/reconfigure the owning consumer", file=sys.stderr)
-        if warnings:
+        if report_consumer_dlls(paths, args.consumer_dir):
             print("Foundation updated; consumer DLL compatibility requires attention.", file=sys.stderr)
             return 1
         print("Foundation update complete. No stale DLL copies found in the scanned roots.")
