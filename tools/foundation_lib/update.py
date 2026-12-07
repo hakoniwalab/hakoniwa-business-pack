@@ -1,0 +1,287 @@
+"""Explicit, local Foundation upgrade. No implicit Git checkout or consumer writes."""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from foundation_lib import runtime_upgrade
+from foundation_lib.runtime import FoundationError, WorkspacePaths
+
+CORE = "hakoniwa-core-pro"
+# Preserve explicitly configurable false values, as well as existing true
+# capabilities. In particular a Camera recipe must not downgrade Urban's Core.
+PROFILE_FLAGS = {
+    CORE: {"callback_assets_shared", "core_shared"},
+    "hakoniwa-pdu-endpoint": {"hakoniwa_core", "core_free_runtime", "python_binding"},
+    "hakoniwa-pdu-bridge-core": {"hakoniwa_app", "standalone_app", "monitor"},
+    "athrill-device": {"hakotime_shared", "hakopdu_ev3"},
+    "athrill-target-v850e2m": {"exdev"},
+    "athrill-target-stm32": {"exdev", "jit", "tick_skip", "gdb_rsp", "hakoniwa"},
+}
+DLL_NAMES = {"shakoc.dll", "hako.dll"}
+SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+
+def _git(source: Path, *args: str) -> str:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(source), *args], capture_output=True,
+            text=True, encoding="utf-8", errors="replace", check=False,
+        )
+    except OSError as exc:
+        raise FoundationError(f"cannot run Git for {source}: {exc}") from exc
+    if result.returncode:
+        raise FoundationError(f"Git {' '.join(args)} failed for {source}: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def source_revision(source: Path) -> str:
+    if not source.is_dir() or Path(_git(source, "rev-parse", "--show-toplevel")).resolve() != source.resolve():
+        raise FoundationError(f"Foundation source is not its own Git checkout: {source}")
+    revision = _git(source, "rev-parse", "HEAD")
+    if not SHA.fullmatch(revision):
+        raise FoundationError(f"invalid Git HEAD for {source}: {revision}")
+    return revision
+
+
+def installed_receipts(api, prefix: Path) -> dict[str, dict]:
+    result = {}
+    for path in sorted((prefix / "share/hakoniwa/receipts").glob("*.yaml")):
+        receipt = api.load_receipt(path)
+        if receipt.get("component", {}).get("id") != path.stem:
+            raise FoundationError(f"invalid Component Receipt identity: {path}")
+        result[path.stem] = receipt
+    return result
+
+
+def _merge_installed_profile(component: str, required: dict, receipt: dict) -> None:
+    capabilities = required.setdefault("capabilities", {})
+    for name, enabled in receipt.get("capabilities", {}).items():
+        if not isinstance(enabled, bool):
+            continue
+        if enabled and capabilities.get(name) is False:
+            raise FoundationError(
+                f"{component}: update would disable installed capability {name}; "
+                "use an explicit Foundation build to change profiles"
+            )
+        if enabled or name in PROFILE_FLAGS.get(component, set()):
+            capabilities.setdefault(name, enabled)
+    limits = required.setdefault("build_limits", {})
+    for name, installed in receipt.get("build_limits", {}).items():
+        if isinstance(installed, int) and not isinstance(installed, bool):
+            limit = limits.setdefault(name, {})
+            limit["min"] = max(limit.get("min", 0), installed)
+
+
+def update_requirements(api, recipe: Path, components: dict, receipts: dict) -> dict:
+    """Include already-installed reverse dependents, not unrelated installs."""
+    required = copy.deepcopy(api.load_foundation_requirements(recipe))
+    if not required:
+        raise FoundationError("update requires a Recipe with Foundation components")
+    selected = set(api.dependency_order(list(required), components, required))
+    while True:
+        extra = {
+            name for name, receipt in receipts.items()
+            if name not in selected
+            and set(receipt.get("dependencies", {})) & selected
+        }
+        if not extra:
+            break
+        unknown = extra - components.keys()
+        if unknown:
+            raise FoundationError(
+                "installed dependents have no Foundation build adapter: " + ", ".join(sorted(unknown))
+            )
+        for name in sorted(extra):
+            required.setdefault(name, {})
+            _merge_installed_profile(name, required[name], receipts[name])
+        selected.update(api.dependency_order(list(required), components, required))
+    # Also preserve the profile of transitive dependencies and explicitly
+    # requested components. Recompute closure if a saved profile narrows it.
+    for name in sorted(selected):
+        if name in receipts:
+            _merge_installed_profile(name, required.setdefault(name, {}), receipts[name])
+    return required
+
+
+def make_update_plan(api, recipe: Path, paths: WorkspacePaths, components: dict, force: set[str]) -> dict:
+    receipts = installed_receipts(api, paths.install_prefix)
+    required = update_requirements(api, recipe, components, receipts)
+    order = api.dependency_order(list(required), components, required)
+    if force - set(order):
+        raise FoundationError("forced components are outside the update closure: " + ", ".join(sorted(force - set(order))))
+    revisions = {}
+    changed = set()
+    for component in order:
+        source = (paths.business_pack_root / components[component]["source"]).resolve()
+        if component not in receipts:
+            # Missing components are handled by the normal build plan.
+            continue
+        head = source_revision(source)
+        revisions[component] = head
+        installed = receipts[component]["component"].get("source_revision")
+        if head != installed:
+            changed.add(component)
+    plan = api.create_build_plan(
+        recipe, paths.install_prefix, components, paths.business_pack_root,
+        force | changed, requirements_override=required,
+    )
+    plan["update"] = True
+    plan["revisions"] = revisions
+    for action in plan["actions"]:
+        name = action["component"]
+        if name in changed:
+            old = receipts[name]["component"].get("source_revision")
+            action["reason"] = f"source revision changed: {old} -> {revisions[name]}"
+        source = Path(action["source"])
+        head = revisions.get(name) or source_revision(source)
+        revisions[name] = head
+        pinned = components[name].get("revision")
+        if isinstance(pinned, str) and SHA.fullmatch(pinned) and pinned != head:
+            raise FoundationError(f"{name}: checkout {head} differs from catalog pin {pinned}")
+        if _git(source, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=none"):
+            raise FoundationError(f"{name}: tracked source or submodule changes; commit or restore them before updating: {source}")
+    return plan
+
+
+def clean_build_tree(paths: WorkspacePaths, component: str) -> None:
+    """Delete only the generated component build tree owned by this Foundation."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", component):
+        raise FoundationError(f"invalid component build directory: {component}")
+    build = paths.foundation_build
+    target = build / component
+    # Refuse symlinks/junctions, including a redirected build root.
+    if build.resolve() != paths.foundation_root / "build" or target.resolve() != build / component:
+        raise FoundationError(f"refusing redirected Foundation build directory: {target}")
+    if target.is_symlink() or getattr(target, "is_junction", lambda: False)():
+        raise FoundationError(f"refusing linked Foundation build directory: {target}")
+    if target.exists():
+        if not target.is_dir():
+            raise FoundationError(f"Foundation build path is not a directory: {target}")
+        print(f"Clean Foundation build tree: {target}")
+        shutil.rmtree(target)
+
+
+def _digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def stale_dll_copies(prefix: Path, roots: list[Path]) -> list[tuple[Path, str]]:
+    """Report content differences, never overwrite a consumer's binaries."""
+    canonical: dict[str, set[str]] = {}
+    for directory in (prefix / "bin", prefix / "lib"):
+        if directory.is_dir():
+            for path in directory.iterdir():
+                if path.name.lower() in DLL_NAMES and path.is_file():
+                    canonical.setdefault(path.name.lower(), set()).add(_digest(path))
+    found: dict[Path, str] = {}
+    for root in roots:
+        if not root.is_dir():
+            continue
+        def onerror(error):
+            raise error
+        for folder, dirs, names in os.walk(root, followlinks=False, onerror=onerror):
+            parent = Path(folder)
+            dirs[:] = [
+                name for name in dirs
+                if name not in {".git", ".venv", "venv", "node_modules", "__pycache__"}
+                and not (parent / name).is_symlink()
+                and not getattr(parent / name, "is_junction", lambda: False)()
+                and not (parent / name).resolve().is_relative_to(prefix)
+            ]
+            for name in names:
+                if name.lower() not in DLL_NAMES:
+                    continue
+                path = parent / name
+                if path.is_symlink() or not path.is_file() or path.resolve().is_relative_to(prefix):
+                    continue
+                hashes = canonical.get(name.lower(), set())
+                if len(hashes) != 1:
+                    found[path.resolve()] = "no unique installed Foundation DLL to compare"
+                elif _digest(path) not in hashes:
+                    found[path.resolve()] = "SHA-256 differs from installed Foundation DLL"
+    return sorted(found.items(), key=lambda item: str(item[0]))
+
+
+def _check_stopped(paths: WorkspacePaths) -> None:
+    sessions = runtime_upgrade.active_sessions(paths.work_root)
+    if sessions:
+        raise FoundationError(
+            "Stop all Launcher sessions before updating Foundation:\n  "
+            + "\n  ".join(map(str, sessions))
+        )
+
+
+def finish_runtime(api, paths: WorkspacePaths) -> None:
+    prefix = paths.install_prefix
+    receipt = prefix / "share/hakoniwa/receipts" / (CORE + ".yaml")
+    if not receipt.is_file():
+        return
+    config = api.inspect_core_runtime_config(prefix)
+    if config["status"] != "SATISFIED":
+        raise FoundationError(f"cannot reconcile Foundation runtime: {config['reason']}")
+    _check_stopped(paths)
+    hako_cmd = prefix / "bin" / ("hako-cmd.exe" if os.name == "nt" else "hako-cmd")
+    check = runtime_upgrade.inspect(paths.foundation_config / "cpp_core_config.json", hako_cmd, paths.work_root)
+    if check.directory is None or check.directory.resolve() != paths.foundation_mmap.resolve():
+        raise FoundationError("refusing to reconcile mmap outside the selected Foundation")
+    if check.core is None:
+        raise FoundationError("could not identify installed Core; runtime reconciliation not performed")
+    result = runtime_upgrade.reconcile(check)
+    if result in {"in-use", "skipped"}:
+        raise FoundationError(f"Foundation runtime reconciliation incomplete: {result}")
+
+
+def run_update(api, recipe: Path, paths: WorkspacePaths, components: dict, args) -> int:
+    from workspace_guard import validate_workspace
+
+    try:
+        if not args.dry_run:
+            if validate_workspace(paths.business_pack_root):
+                raise FoundationError("update must run inside the selected managed Workspace")
+            if paths.foundation_root != paths.work_root / "foundation":
+                raise FoundationError("update must target the active Foundation install prefix")
+            _check_stopped(paths)
+        plan = make_update_plan(api, recipe, paths, components, set(args.force))
+        api.validate_build_plan_sources(plan)
+        api.print_build_plan(plan, False)
+        if plan["blocked"]:
+            return 2
+        if args.dry_run:
+            print("Dry run: no build trees, install files, or mmap files changed.")
+            return 0
+        if plan["actions"] or plan["status"] != "SATISFIED":
+            _check_stopped(paths)
+            final = api.execute_build_plan(plan, paths)
+            api.print_inspection(final, False)
+            # Verify each rebuilt component actually installed its selected revision.
+            receipts = installed_receipts(api, paths.install_prefix)
+            for action in plan["actions"]:
+                name = action["component"]
+                if receipts.get(name, {}).get("component", {}).get("source_revision") != plan["revisions"][name]:
+                    raise FoundationError(f"{name}: installed Receipt revision does not match selected source")
+        finish_runtime(api, paths)
+        roots = [
+            paths.work_root / "recipes",
+            paths.business_pack_root.parent / "hakoniwa-urban-mobility",
+            paths.business_pack_root.parent / "hakoniwa-camera-pro",
+            *(path.resolve() for path in args.consumer_dir),
+        ]
+        warnings = stale_dll_copies(paths.install_prefix, roots)
+        for path, reason in warnings:
+            print(f"WARNING: {reason}: {path}; rebuild/reconfigure the owning consumer", file=sys.stderr)
+        if warnings:
+            print("Foundation updated; consumer DLL compatibility requires attention.", file=sys.stderr)
+            return 1
+        print("Foundation update complete. No stale DLL copies found in the scanned roots.")
+        return 0
+    except (OSError, ValueError) as exc:
+        raise FoundationError(f"Foundation update failed: {exc}") from exc

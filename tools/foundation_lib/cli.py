@@ -59,6 +59,16 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--catalog", default=None)
     build.add_argument("--force", action="append", default=[])
 
+    update = subparsers.add_parser(
+        "update", help="rebuild changed local Foundation sources and their installed dependents"
+    )
+    update.add_argument("--recipe", required=True)
+    update.add_argument("--install-dir", default=None)
+    update.add_argument("--catalog", default=None)
+    update.add_argument("--force", action="append", default=[])
+    update.add_argument("--dry-run", action="store_true")
+    update.add_argument("--consumer-dir", action="append", default=[], type=Path)
+
     return parser
 
 
@@ -67,7 +77,7 @@ def run(argv: list[str] | None, api: ModuleType) -> int:
     if args.command in {"toolchain", "doctor", "plan", "build"}:
         api.warn_if_workspace_invalid(api.repository_root())
     try:
-        if args.command in {"doctor", "plan", "build"}:
+        if args.command in {"doctor", "plan", "build", "update"}:
             root = api.repository_root()
             recipe = Path(args.recipe)
             if not recipe.is_absolute():
@@ -78,13 +88,24 @@ def run(argv: list[str] | None, api: ModuleType) -> int:
                 if args.install_dir
                 else work_root / "foundation" / "install"
             )
-            if args.command in {"plan", "build"}:
+            if args.command in {"plan", "build", "update"}:
                 catalog = (
                     Path(args.catalog).resolve()
                     if args.catalog
                     else root / "catalog" / "foundation-components.json"
                 )
                 components = api.load_build_catalog(catalog)
+                if args.command == "update":
+                    from foundation_lib.update import run_update
+
+                    paths = api.resolve_workspace(
+                        root, api.validate_recipe_id(recipe.stem), prefix.parent
+                    )
+                    if prefix.name != "install" or prefix != paths.install_prefix:
+                        raise api.FoundationError(
+                            "update install prefix must be <workdir>/<foundation-name>/install"
+                        )
+                    return run_update(api, recipe, paths, components, args)
                 result = api.create_build_plan(
                     recipe,
                     prefix,

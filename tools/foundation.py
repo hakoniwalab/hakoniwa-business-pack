@@ -57,6 +57,8 @@ def inspect_foundation(
     recipe: Path,
     prefix: Path,
     validate_core_config: bool = False,
+    *,
+    requirements_override: dict[str, dict] | None = None,
 ) -> dict:
     return inspect_foundation_impl(
         recipe,
@@ -64,6 +66,7 @@ def inspect_foundation(
         validate_core_config,
         inspect_foundation_python_callback=inspect_foundation_python,
         inspect_foundation_toolchain_callback=inspect_foundation_toolchain,
+        requirements_override=requirements_override,
     )
 
 
@@ -80,6 +83,8 @@ def create_build_plan(
     components: dict[str, dict],
     business_pack_root: Path,
     force: set[str] | None = None,
+    *,
+    requirements_override: dict[str, dict] | None = None,
 ) -> dict:
     return create_build_plan_impl(
         recipe,
@@ -87,8 +92,16 @@ def create_build_plan(
         components,
         business_pack_root,
         force,
-        load_foundation_requirements=load_foundation_requirements,
-        inspect_foundation=inspect_foundation,
+        load_foundation_requirements=(
+            load_foundation_requirements if requirements_override is None
+            else lambda _recipe: requirements_override
+        ),
+        inspect_foundation=(
+            inspect_foundation if requirements_override is None
+            else lambda recipe, prefix: inspect_foundation(
+                recipe, prefix, requirements_override=requirements_override
+            )
+        ),
         load_receipt=load_receipt,
         evaluate_component=evaluate_component,
     )
@@ -135,6 +148,10 @@ def execute_build_plan(plan: dict, paths: WorkspacePaths) -> dict:
     prepare_workspace(paths)
     for action in plan["actions"]:
         source = Path(action["source"])
+        if plan.get("update"):
+            from foundation_lib.update import clean_build_tree
+
+            clean_build_tree(paths, action["component"])
         for command in component_commands(
             action["component"],
             source,
@@ -190,8 +207,13 @@ def execute_build_plan(plan: dict, paths: WorkspacePaths) -> dict:
                         paths.install_prefix,
                         core_receipt.get("python", {}).get("artifact"),
                     )
+    inspection_options = (
+        {"requirements_override": plan["requirements"]}
+        if plan.get("update") else {}
+    )
     final = inspect_foundation(
-        Path(plan["recipe"]), paths.install_prefix, validate_core_config=True
+        Path(plan["recipe"]), paths.install_prefix, validate_core_config=True,
+        **inspection_options,
     )
     if final["status"] != "SATISFIED":
         raise FoundationError(
