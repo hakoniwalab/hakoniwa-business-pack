@@ -7,6 +7,7 @@ import hashlib
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -171,7 +172,13 @@ def clean_build_tree(paths: WorkspacePaths, component: str) -> None:
         if not target.is_dir():
             raise FoundationError(f"Foundation build path is not a directory: {target}")
         print(f"Clean Foundation build tree: {target}")
-        shutil.rmtree(target)
+        shutil.rmtree(target, onexc=_clear_readonly_and_retry)
+
+
+def _clear_readonly_and_retry(function, path, _exc_info):
+    """Windows: git objects fetched by CMake FetchContent are read-only."""
+    os.chmod(path, stat.S_IWRITE)
+    function(path)
 
 
 def _digest(path: Path) -> str:
