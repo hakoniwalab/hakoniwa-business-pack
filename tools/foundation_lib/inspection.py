@@ -876,8 +876,12 @@ def inspect_foundation_impl(
     *,
     inspect_foundation_python_callback,
     inspect_foundation_toolchain_callback,
+    requirements_override: dict[str, dict] | None = None,
 ) -> dict:
-    requirements = load_foundation_requirements(recipe)
+    requirements = (
+        load_foundation_requirements(recipe)
+        if requirements_override is None else requirements_override
+    )
     toolchain = inspect_foundation_toolchain_callback(recipe, prefix, requirements)
     all_receipts: dict[str, dict] = {}
     receipt_dir = prefix / "share" / "hakoniwa" / "receipts"
