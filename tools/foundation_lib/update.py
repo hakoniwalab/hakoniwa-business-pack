@@ -231,7 +231,11 @@ def finish_runtime(api, paths: WorkspacePaths) -> None:
     _check_stopped(paths)
     hako_cmd = prefix / "bin" / ("hako-cmd.exe" if os.name == "nt" else "hako-cmd")
     check = runtime_upgrade.inspect(paths.foundation_config / "cpp_core_config.json", hako_cmd, paths.work_root)
-    if check.directory is None or check.directory.resolve() != paths.foundation_mmap.resolve():
+    if (
+        paths.foundation_mmap.resolve() != paths.foundation_mmap
+        or check.directory is None
+        or check.directory.resolve() != paths.foundation_mmap
+    ):
         raise FoundationError("refusing to reconcile mmap outside the selected Foundation")
     if check.core is None:
         raise FoundationError("could not identify installed Core; runtime reconciliation not performed")
