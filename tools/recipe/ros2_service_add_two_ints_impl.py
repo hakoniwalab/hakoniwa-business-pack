@@ -647,7 +647,9 @@ def start(args: argparse.Namespace) -> None:
         "--service-config",
         str(p["config"] / "rpc-server-services.json"),
         "--endpoint-config",
-        str(p["config"] / "endpoints.json"),
+        # RpcMuxServer takes the server's own Endpoint config (cache + comm),
+        # not the endpoints.json node list.
+        str(p["config"] / "endpoints" / "server_node.json"),
         "--rpc-library",
         str(rpc_library(foundation_prefix())),
         "--session",
