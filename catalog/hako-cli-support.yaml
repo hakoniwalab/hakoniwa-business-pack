@@ -173,3 +173,32 @@ components:
       - "The user-facing build manifest is validated by hako.py and adapted into the existing native build-default mechanism."
       - "Default manifest values reproduce the tracked native capacity defaults."
       - "build delegates to build.bash on POSIX and win-build.ps1 on Windows; native arguments remain available after --."
+
+  hakoniwa-sensor-pro:
+    path: tools/hako.py
+    common_options:
+      - --config
+      - --build-dir
+      - --install-dir
+    commands:
+      doctor:
+        supported: true
+      configure:
+        supported: true
+      build:
+        supported: true
+      test:
+        supported: true
+        options:
+          - --exclude
+          - --update-repository
+      install:
+        supported: true
+      smoke:
+        supported: true
+    notes:
+      - "Repository extension: package makes the release archive of the installed binary set (needs a passed test record)."
+      - "Not manifest-driven: --config is accepted and ignored; the pinned sources are in config/sources.json and MuJoCo in config/mujoco.json."
+      - "configure downloads the pinned MuJoCo package once (SHA-256 checked) into the build directory."
+      - "build delegates to tools/build-binaries.py, test to tools/run-tests.py, package to tools/package.py."
+      - "Called by the Recipe sensor-pro-release-build (maintainers; the implementation repository is private)."

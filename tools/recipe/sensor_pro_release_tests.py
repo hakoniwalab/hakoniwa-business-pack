@@ -3,7 +3,7 @@
 
     python tools/recipe/sensor_pro_release_tests.py configure   # Foundation (Hakoniwa core) and the pinned repositories
     python tools/recipe/sensor_pro_release_tests.py doctor
-    python tools/recipe/sensor_pro_release_tests.py fetch       # the v0.2.0 archive of this host and MuJoCo, SHA-256 checked
+    python tools/recipe/sensor_pro_release_tests.py fetch       # the v1.0.0 archive of this host and MuJoCo, SHA-256 checked
     python tools/recipe/sensor_pro_release_tests.py check       # the plugin finds every library it needs
     python tools/recipe/sensor_pro_release_tests.py test        # the release tests against the archive
 
@@ -34,20 +34,20 @@ CATALOG = ROOT / "catalog/components/hakoniwa-sensor-pro.yaml"
 WORK = ROOT / "work/recipes" / RECIPE_ID
 RUNTIME = WORK / "runtime"            # the native runtime root of the catalog profile: archive/, mujoco/, MUJOCO_VERSION.txt
 FOUNDATION = ROOT / "work/foundation/install"
-VERSION = "0.2.0"
+VERSION = "1.0.0"
 RELEASE = f"https://github.com/hakoniwalab/hakoniwa-sensor-pro/releases/download/v{VERSION}"
 MUJOCO = "3.16.0"
 MUJOCO_RELEASE = f"https://github.com/google-deepmind/mujoco/releases/download/{MUJOCO}"
 HOSTS = {
     ("Darwin", "arm64"): {
         "platform": "macos-arm64",
-        "archive_sha256": "bd212c9b89cdbcb4da93e015c70ea4657d76b9ca4cd4ce708df9046e4bb70367",
+        "archive_sha256": "2064ac0a95252238360275ac2cd0db985855813e7deafe2b4ccc9722c414622a",
         "mujoco": f"mujoco-{MUJOCO}-macos-universal2.dmg",
         "mujoco_sha256": "e31ab79c0a5e4280649329f9812b6a402f3c3e416cee04f2f658e5ee26a4d85f",
     },
     ("Linux", "x86_64"): {
         "platform": "linux-x64",
-        "archive_sha256": "ad042871005e7713e1fc97bd414a4c3b2b991d9dcb587b73e2ede377173371ba",
+        "archive_sha256": "LINUX_ARCHIVE_SHA256",
         "mujoco": f"mujoco-{MUJOCO}-linux-x86_64.tar.gz",
         "mujoco_sha256": "139577c541d43716a63992ab698cbc7b09788b1d547fb82b682d59b40ef49b9d",
     },
@@ -137,11 +137,24 @@ def extract_mujoco(package: Path, target: Path) -> None:
             shutil.move(str(Path(tmp) / f"mujoco-{MUJOCO}"), target)
 
 
-def fetch() -> int:
+def fetch(local_archive: str | None = None) -> int:
     h = host()
     name = f"hakoniwa-sensor-pro-{VERSION}-{h['platform']}"
     downloads = WORK / "downloads"
-    archive = download_checked(f"{RELEASE}/{name}.zip", downloads / f"{name}.zip", h["archive_sha256"])
+    if local_archive:
+        # Before the upload: the archive the Recipe sensor-pro-release-build made, checked against the
+        # same pinned SHA-256, so the file uploaded is the file tested here.
+        source = Path(local_archive).resolve()
+        if source.name != f"{name}.zip":
+            raise RecipeError(f"{source.name} is not {name}.zip")
+        downloads.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, downloads / source.name)
+        archive = downloads / source.name
+        if sha256(archive) != h["archive_sha256"]:
+            raise RecipeError(f"{source.name}: SHA-256 {sha256(archive)} is not the pinned {h['archive_sha256']}")
+        print(f"{archive.name}: OK (local, sha256 {h['archive_sha256'][:12]}...)")
+    else:
+        archive = download_checked(f"{RELEASE}/{name}.zip", downloads / f"{name}.zip", h["archive_sha256"])
     package = download_checked(f"{MUJOCO_RELEASE}/{h['mujoco']}", downloads / h["mujoco"], h["mujoco_sha256"])
     if RUNTIME.exists():
         shutil.rmtree(RUNTIME)
@@ -228,10 +241,13 @@ def test() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Operate the Hakoniwa Sensor PRO release-test Recipe")
     parser.add_argument("command", choices=("configure", "doctor", "fetch", "check", "test"))
+    parser.add_argument("--archive", help="fetch: a local release archive (before its upload) instead of the download")
     args = parser.parse_args()
     if args.command in ("configure", "doctor"):
         return run([sys.executable, ROOT / "tools/recipe.py", args.command, "--recipe", RECIPE])
-    return {"fetch": fetch, "check": check, "test": test}[args.command]()
+    if args.command == "fetch":
+        return fetch(args.archive)
+    return {"check": check, "test": test}[args.command]()
 
 
 if __name__ == "__main__":

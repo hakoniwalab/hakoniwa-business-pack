@@ -1,0 +1,261 @@
+id: sensor-pro-release-build
+title: Hakoniwa Sensor PRO Release Build
+recipe_version: 0.1
+goal:
+  user_request: Build the Hakoniwa Sensor PRO release binaries of this host from the pinned sources, test them and make the release archive, the way every platform's release is made.
+  description: >
+    Maintainers. Resolve the Hakoniwa core through the Foundation, build the Sensor PRO
+    binary set of this host from the private implementation and the public interface at
+    the revisions pinned in hakoniwa-sensor-pro's config/sources.json (its tools/hako.py,
+    called by the Recipe flow), install it into the Recipe workspace, run the release tests
+    on it, check that the external sensor plugin loads, and make the release archive
+    hakoniwa-sensor-pro-1.0.0-<platform>.zip with its SHA-256. The published archive is then
+    checked from an empty folder with the Recipe sensor-pro-release-tests.
+feasibility:
+  status: feasible
+  confidence: high
+  rationale:
+    - hakoniwa-sensor-pro's tools/hako.py builds the binary set from the pinned sources (tools/build-binaries.py) and tests it (tools/run-tests.py).
+    - The plugin links the Foundation's Hakoniwa core; MuJoCo is the release pinned in config/mujoco.json (SHA-256 checked).
+validation:
+  status: partially_verified
+  summary: The Recipe steps on macOS arm64 from an empty Business Pack workspace; the archive passed the Recipe sensor-pro-release-tests. Linux x86_64 and Windows x64 are still to be run.
+  steps:
+    - id: macos_recipe_e2e
+      status: verified
+      evidence:
+        - source: local-foundation-e2e
+          date: 2026-12-12
+      notes:
+        - "macOS arm64, empty workspace: configure (Foundation core built, MuJoCo taken) then build 14 s, install 1 s, test 17 s (317 of 317 passed, 0 warnings), smoke 1 s, package (hakoniwa-sensor-pro-1.0.0-macos-arm64.zip, sha256 2064ac0a...)."
+        - "The same archive through sensor-pro-release-tests (fetch --archive): check OK (all 8 Hakoniwa core functions in the Foundation libassets), 317 of 317 passed."
+        - "configure refuses a pinned checkout with untracked files; a clean worktree at the pin given by its override variable (for example HAKONIWA_DRONE_CORE_ROOT) is the way round."
+    - id: linux_x86_64_wsl2
+      status: unverified
+    - id: windows_x64_msvc
+      status: unverified
+constraints:
+  - maintainers-only-private-implementation
+  - macos-arm64-or-linux-x86_64
+  - no-sudo-inside-the-recipe
+target_environment:
+  required_for: build
+  status: specified
+  os: macOS | Linux
+  os_version: macOS 14 or newer | Ubuntu 24.04
+  architecture: arm64 | x86_64
+  execution_mode: native
+  runtimes:
+    - name: Python
+      required: true
+      version: "3.12"
+      path: work/foundation/install/python
+    - name: CMake, a C++17 compiler, git, GoogleTest, GLFW 3.3 or later
+      required: true
+      version: current
+      path: host
+  hakoniwa:
+    install_prefix: work/foundation/install
+    components_built: [hakoniwa-core-pro]
+execution_environment:
+  required_for: build
+  status: specified
+  workspace:
+    mode: managed
+  os: macOS | Linux
+  architecture: arm64 | x86_64
+  execution_mode: native
+  gui:
+    required: false
+    status: image-renderer-tests-use-a-display-when-present
+  shared_memory:
+    required: false
+    access: not-used
+  python:
+    environment: foundation-venv
+    path: work/foundation/install/python
+    version: "3.12"
+    hakopy_available: not-required
+  hakoniwa:
+    install_prefix: work/foundation/install
+    hako_cmd_access: not-required
+  notes:
+    - Host tools are installed by the user before the Recipe (macOS brew install cmake googletest glfw; Ubuntu apt build-essential cmake ninja-build libgtest-dev libglfw3-dev libgl-dev nlohmann-json3-dev); the Recipe installs nothing outside the Workspace.
+    - The implementation hakoniwalab/hakoniwa-mujoco-sensors-pro is private; its checkout needs read access to that repository.
+    - hakoniwa-drone-core is read only for the IMU, magnetometer, barometer and GNSS test design in the traceability record.
+    - The tests build the interface from the hakoniwa-sensor-adapter checkout itself, so that checkout must be at the pinned revision (hako.py doctor checks it).
+foundation_contract:
+  mode: required
+  reason: The external sensor plugin links the Hakoniwa core library (libassets); it is built and tested against the Foundation install.
+foundation_requirements:
+  hakoniwa-core-pro:
+    capabilities:
+      shared_memory: true
+recipe_local_requirements_schema_version: 2
+recipe_local_requirements:
+  hakoniwa-sensor-adapter:
+    root:
+      default_path: ../hakoniwa-sensor-adapter
+      override_env: HAKONIWA_SENSOR_ADAPTER_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-sensor-adapter.git
+      revision: be1940d6334b78531bcbdaa021fcde722c53d230
+    required_artifacts:
+      - path: include/hakoniwa/sensor_adapter/lidar_sensor_adapter.hpp
+        kind: file
+      - path: docs/spec/README.md
+        kind: file
+  hakoniwa-mujoco-sensors-pro:
+    root:
+      default_path: ../hakoniwa-mujoco-sensors-pro
+      override_env: HAKONIWA_MUJOCO_SENSORS_PRO_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-mujoco-sensors-pro.git
+      revision: c1494215c2cce043a5c1e8779feb5f63f1100b1a
+    required_artifacts:
+      - path: CMakeLists.txt
+        kind: file
+  hakoniwa-drone-core:
+    root:
+      default_path: ../hakoniwa-drone-core
+      override_env: HAKONIWA_DRONE_CORE_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/hakoniwa-drone-core.git
+      revision: 221afa40809c9edb476f88c71383a43c134d4b9d
+    required_artifacts:
+      - path: docs/architecture/aircraft/sensor
+        kind: directory
+  hakoniwa-sensor-pro:
+    root:
+      default_path: ../hakoniwa-sensor-pro
+      override_env: HAKONIWA_SENSOR_PRO_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-sensor-pro.git
+      revision: f8e08628855656d8c06b98e6700317d911b45d84
+    build:
+      contract: hako_cli
+      operations: [configure, build, install]
+    required_artifacts:
+      - path: tools/hako.py
+        kind: file
+      - path: config/sources.json
+        kind: file
+      - path: config/mujoco.json
+        kind: file
+      - path: share/hakoniwa-sensor-pro/installed.json
+        kind: file
+        phase: installed
+agency_boundary:
+  agent_actions:
+    - id: build_test_package
+      description: Build, install, test and package the binary set in the Recipe workspace; the tests write their record into the hakoniwa-sensor-pro checkout (results/, docs/traceability.md, README status).
+      autonomous: true
+      preconditions: [user_requested_execution]
+  human_decisions:
+    - id: publish_release
+      description: Whether to commit the test record and upload the archive to a GitHub release.
+  human_actions:
+    - id: install_host_tools
+      description: Install CMake, a compiler, GoogleTest and GLFW with the host's package manager (needs sudo on Ubuntu).
+      confirmation_required: true
+      required_before: [build_test_package]
+  required_permissions: [local-process-execution, network-download, private-repository-read]
+components:
+  - id: hakoniwa-sensor-pro
+    roles: [physics_runtime, integration_boundary]
+  - id: hakoniwa-core-pro
+    roles: [simulation_core]
+connections:
+  - from: hakoniwa-sensor-pro
+    to: hakoniwa-core-pro
+    interface: libassets (the external sensor plugin)
+    contract:
+      status: verified
+      requires: [the Foundation core]
+      validation_notes: [The plugin tests on macOS against the Business Pack Foundation core.]
+data_flow:
+  - Pinned sources (config/sources.json) -> tools/hako.py build -> binary set with MANIFEST.json -> Recipe install prefix -> release tests (record in the checkout) -> release archive and .sha256
+time_model:
+  mode: none
+  notes:
+    - The tests step the sensors on simulated time inside each test; no Hakoniwa time synchronisation.
+artifact_sets: {}
+artifacts:
+  - id: binary_set
+    kind: directory
+    path: work/recipes/sensor-pro-release-build/install/share/hakoniwa-sensor-pro/dist/<platform>
+    platforms: [macos-arm64, linux-x86_64]
+  - id: release_archive
+    kind: file
+    path: work/recipes/sensor-pro-release-build/install/share/hakoniwa-sensor-pro/release/hakoniwa-sensor-pro-1.0.0-<platform>.zip
+    platforms: [macos-arm64, linux-x86_64]
+  - id: test_record
+    kind: file
+    path: ../hakoniwa-sensor-pro/results/<platform>.json
+    platforms: [macos-arm64, linux-x86_64]
+missing_pieces:
+  - Windows x64 (MSVC): hakoniwa-sensor-pro's tools do not yet name the Windows libraries and the MuJoCo Windows package.
+demo:
+  prerequisites:
+    - The host tools of execution_environment.notes are installed.
+    - The hakoniwa-mujoco-sensors-pro checkout is readable (private repository).
+  steps:
+    - id: configure
+      command: python tools/recipe/sensor_pro_release_build.py configure
+      expected: Foundation is SATISFIED, the three repositories are at their pinned commits, hako.py configure takes MuJoCo and writes configure.json.
+    - id: build
+      command: python tools/recipe/sensor_pro_release_build.py build
+      expected: hako.py build writes the binary set of this host with its MANIFEST.json.
+    - id: install
+      command: python tools/recipe/sensor_pro_release_build.py install
+      expected: The binary set is under work/recipes/sensor-pro-release-build/install/share/hakoniwa-sensor-pro/dist/<platform> with a receipt, and doctor passes.
+    - id: test
+      command: python tools/recipe/sensor_pro_release_build.py test
+      expected: The release tests end with "N of N passed" and the record is written in the hakoniwa-sensor-pro checkout.
+    - id: smoke
+      command: python tools/recipe/sensor_pro_release_build.py smoke
+      expected: The installed plugin loads and exports hako_external_sensor_plugin_v1.
+    - id: package
+      command: python tools/recipe/sensor_pro_release_build.py package
+      expected: hakoniwa-sensor-pro-1.0.0-<platform>.zip and its .sha256 under install/share/hakoniwa-sensor-pro/release.
+  observability:
+    success_signals:
+      - test ends with "N of N passed" and exit status 0.
+      - smoke prints [OK].
+      - package prints the archive path and its sha256.
+    failure_signals:
+      - A doctor [NG] line, a failed build, failed tests listed at the end of test, or package refusing an untested binary set.
+  cleanup:
+    owner: recipe
+    provider: none
+    mode: foreground
+    target: work/recipes/sensor-pro-release-build
+    normal:
+      interactive: none needed; every command ends by itself
+      signal: none
+    expected_behavior:
+      - Nothing keeps running after a command ends.
+    verification_checks:
+      - No process of the Recipe remains.
+    cautions:
+      - test writes the record into the hakoniwa-sensor-pro checkout (results/, docs/traceability.md, README); commit it only for a release.
+expected_result: >
+  The release archive of this host, built from the pinned sources against the Foundation
+  core, with every release test passed and recorded, ready to be uploaded and then checked
+  with the Recipe sensor-pro-release-tests.
+source_catalogs:
+  - component_id: hakoniwa-sensor-pro
+  - component_id: hakoniwa-core-pro
+source_artifacts:
+  - repository: hakoniwalab/hakoniwa-sensor-pro
+    path: tools/hako.py
+    revision: f8e08628855656d8c06b98e6700317d911b45d84
+    description: The component operations this Recipe calls.
