@@ -115,7 +115,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/hakoniwa-mujoco-sensors-pro.git
-      revision: c1494215c2cce043a5c1e8779feb5f63f1100b1a
+      revision: 1f70860fc039fc7ea18daf1748b68bd78baf7abd
     required_artifacts:
       - path: CMakeLists.txt
         kind: file
@@ -139,7 +139,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/hakoniwa-sensor-pro.git
-      revision: f8e08628855656d8c06b98e6700317d911b45d84
+      revision: ea965fc5cd8d8045c35260740b061ab3ed75a226
     build:
       contract: hako_cli
       operations: [configure, build, install]
@@ -257,5 +257,5 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/hakoniwa-sensor-pro
     path: tools/hako.py
-    revision: f8e08628855656d8c06b98e6700317d911b45d84
+    revision: ea965fc5cd8d8045c35260740b061ab3ed75a226
     description: The component operations this Recipe calls.

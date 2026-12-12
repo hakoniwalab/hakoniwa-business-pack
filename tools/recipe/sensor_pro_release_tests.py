@@ -41,7 +41,7 @@ MUJOCO_RELEASE = f"https://github.com/google-deepmind/mujoco/releases/download/{
 HOSTS = {
     ("Darwin", "arm64"): {
         "platform": "macos-arm64",
-        "archive_sha256": "2064ac0a95252238360275ac2cd0db985855813e7deafe2b4ccc9722c414622a",
+        "archive_sha256": "3f599a62f22397ecd20d18342b5d1aff79c41a4bf05207a8a29b02612821f4cb",
         "mujoco": f"mujoco-{MUJOCO}-macos-universal2.dmg",
         "mujoco_sha256": "e31ab79c0a5e4280649329f9812b6a402f3c3e416cee04f2f658e5ee26a4d85f",
     },
