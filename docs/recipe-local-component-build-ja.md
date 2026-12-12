@@ -1,7 +1,7 @@
 # Recipe 固有のネイティブ部品のビルドとインストール（設計メモ）
 
 - 日付：2026-10-27（森・Claude）
-- 状態：設計（方向は森の了承済み）。実装はまだ
+- 状態：5 章の 1（Business Pack の版 2）を 2026-12-12 に実装した。使い方は [recipes/README.md](../recipes/README.md) の「Building A Recipe Dependency (version 2)」。2〜4（部品の側と ArduPilot の Recipe）はまだ
 - 位置づけ：[Foundation と個別 Recipe の設計仕様](hakoniwa-foundation-recipe-design-ja.md) への追加。正本は Business Pack に置く
 - きっかけ：箱庭ドローン PRO のお客さん向けに、ArduPilot SITL / ArduPilot Control Link / ArduPilot PID チューニングの Recipe を作る中で、部品ごとの「方言」が見つかった。この機会に正本へそろえる
 
@@ -110,6 +110,8 @@ python recipes/recipe.py <doctor|plan|configure|build|install|launch> --recipe r
 ## 5. 進め方（お客さんの ArduPilot の Recipe に効く順）
 
 1. Business Pack：このメモの決まりを実装する（版 2 の読み方、build / install の流れ、目印の文書化、部品の入口から渡された Recipe の検査）。デグレの確かめは 3 章のとおり
+   - 2026-12-12 済み：版 2 の読み方、`recipe.py build` / `install`、install の受領書と doctor の確かめ、目印の文書化。3 章の確かめ方 1（45 本の Recipe で plan の出力が一字一句同じ）と 2（既存の試験）を通した。部品は Business Pack から `--config`、`--build-dir`、`--install-dir` を受け取る（`hako.py` の約束 1.1 の `--config` に、2 つを足した）
+   - 残り：部品の入口（`<component>/recipes/recipe.py`）から渡された Recipe の検査。3 章の確かめ方 3（代表の Recipe を configure から起動まで）は、版 1 の流れを変えていないので、まだ流していない
 2. hakoniwa-drone-pro：`recipes/recipe.py`（薄い入口）、`tools/hako.py` の不足（ArduPilot の機体サービスを install する、Mac だけのライブラリのつなぎ直しを build / install の中へ、install 先を受け取る、smoke）、ソース納品に目印を入れる
 3. hakoniwa-drone-control-adapter-ap、hakoniwa-drone-control-adapter-px4：`tools/hako.py` を置く（今の `build.bash` と SITL のビルドを呼ぶ薄いもの。Python の部品は宣言する）
 4. ArduPilot の 3 つの Recipe（SITL、Control Link、PID チューニング）を版 2 で書き、まっさらな環境（ソース納品＋Business Pack の clone）で Mac → WSL2 の順に確かめる

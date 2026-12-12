@@ -203,7 +203,11 @@ class RecipeGuideTest(unittest.TestCase):
         self.assertIn("--recipe", help_text)
         self.assertIn("--foundation-requirements", help_text)
         self.assertIn("--open", help_text)
-        self.assertNotIn("build", help_text)
+        # build and install run the hako.py builds of version 2 Recipe
+        # dependencies (docs/recipe-local-component-build-ja.md); Foundation
+        # builds still go only through configure.
+        self.assertIn("build", help_text)
+        self.assertIn("install", help_text)
 
     def test_execution_context_preserves_interpreters_and_terminal_specific_steps(self) -> None:
         host = {
@@ -822,7 +826,10 @@ class RecipeGuideTest(unittest.TestCase):
             foundation.create_build_plan.call_args.args[0], generated.resolve()
         )
         doctor.assert_called_once_with(
-            recipe_path, {"id": "drone-fleet-single-host"}, generated
+            recipe_path,
+            {"id": "drone-fleet-single-host"},
+            generated,
+            check_installed=False,
         )
 
     def test_doctor_inspects_generated_foundation_requirements(self) -> None:

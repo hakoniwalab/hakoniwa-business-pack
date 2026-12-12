@@ -40,6 +40,7 @@ recipe_local_requirements:
   schema_version_field: recipe_local_requirements_schema_version
   supported_schema_versions:
     - 1
+    - 2
   type: mapping
   dependency_key: stable_dependency_id
   dependency:
@@ -47,6 +48,31 @@ recipe_local_requirements:
       - root
       - source
       - required_artifacts
+    version_2_optional_fields:
+      - build
+    build:
+      required_fields:
+        - contract
+      optional_fields:
+        - config
+        - operations
+      contract:
+        allowed:
+          - hako_cli
+      config:
+        type: dependency_root_relative_path
+      operations:
+        type: non_empty_list
+        allowed:
+          - configure
+          - build
+          - install
+        rule: must contain build and install; run in the order configure, build, install
+      semantics:
+        - recipe.py configure, build and install each run the same hako.py operation of every dependency with a build, in declaration order.
+        - "Command: <Foundation Python> tools/hako.py <operation> [--config <dependency root>/<config>] --build-dir work/recipes/<id>/build/<dependency> --install-dir work/recipes/<id>/install, run in the dependency root."
+        - The environment adds HAKONIWA_RECIPE_ID, HAKONIWA_RECIPE_INSTALL and HAKONIWA_FOUNDATION_INSTALL.
+        - recipe.py install writes work/recipes/<id>/install/share/hakoniwa/recipe-receipts/<dependency>.json with the checkout revision.
     root:
       required_fields:
         - default_path
@@ -91,6 +117,15 @@ recipe_local_requirements:
             - file
             - directory
             - executable
+        phase:
+          schema_version: 2
+          default: source
+          allowed:
+            - source
+            - installed
+          semantics:
+            source: Under the dependency root; plan, configure and doctor ask for it.
+            installed: Under work/recipes/<id>/install; only with a build; doctor asks for it (and for the install receipt) after recipe.py install.
 
 recipe_runtime:
   schema_version_field: recipe_runtime_schema_version
@@ -101,7 +136,7 @@ recipe_runtime:
     - launcher
   environment:
     type: non_empty_mapping
-    values: strings expanded from RECIPE_REPOSITORY, RECIPE_WORKSPACE, FOUNDATION_ROOT, FOUNDATION_INSTALL, FOUNDATION_PYTHON, NATIVE_BIN_PREFIX, NATIVE_EXECUTABLE_SUFFIX, NATIVE_SHARED_LIBRARY_SUFFIX, or DEPENDENCY:<id>
+    values: strings expanded from RECIPE_REPOSITORY, RECIPE_WORKSPACE, RECIPE_INSTALL, FOUNDATION_ROOT, FOUNDATION_INSTALL, FOUNDATION_PYTHON, NATIVE_BIN_PREFIX, NATIVE_EXECUTABLE_SUFFIX, NATIVE_SHARED_LIBRARY_SUFFIX, or DEPENDENCY:<id>
     secrets: forbidden
   launcher:
     required_fields:

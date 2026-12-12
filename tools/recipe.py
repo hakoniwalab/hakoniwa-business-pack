@@ -34,6 +34,17 @@ class RecipeGuideError(RuntimeError):
 
 
 LOCAL_REQUIREMENTS_SCHEMA_VERSION = 1
+# Version 2 adds, per dependency, a build through the component's tools/hako.py
+# and artifacts checked after that install (docs/recipe-local-component-build-ja.md).
+LOCAL_REQUIREMENTS_SCHEMA_VERSIONS = {1, 2}
+LOCAL_REQUIREMENT_OPTIONAL_FIELDS_V2 = {"build"}
+LOCAL_ARTIFACT_OPTIONAL_FIELDS_V2 = {"phase"}
+LOCAL_ARTIFACT_PHASES = {"source", "installed"}
+LOCAL_BUILD_REQUIRED_FIELDS = {"contract"}
+LOCAL_BUILD_OPTIONAL_FIELDS = {"config", "operations"}
+LOCAL_BUILD_CONTRACTS = {"hako_cli"}
+LOCAL_BUILD_OPERATIONS = ("configure", "build", "install")
+RECIPE_RECEIPT_DIR = Path("share/hakoniwa/recipe-receipts")
 LOCAL_REQUIREMENT_FIELDS = {"root", "source", "required_artifacts"}
 LOCAL_ROOT_FIELDS = {"default_path", "override_env", "relative_to"}
 LOCAL_SOURCE_FIELDS = {"type", "url", "revision"}
@@ -183,9 +194,9 @@ def validate_local_requirements(data: dict) -> dict[str, dict]:
     # explicitly versioned form is an executable dependency contract.
     if schema_version is None:
         return {}
-    if schema_version != LOCAL_REQUIREMENTS_SCHEMA_VERSION:
+    if schema_version not in LOCAL_REQUIREMENTS_SCHEMA_VERSIONS:
         raise RecipeGuideError(
-            "recipe_local_requirements_schema_version must be 1 when "
+            "recipe_local_requirements_schema_version must be 1 or 2 when "
             "recipe_local_requirements is declared"
         )
     if not isinstance(requirements, dict) or not requirements:
@@ -195,7 +206,15 @@ def validate_local_requirements(data: dict) -> dict[str, dict]:
     for dependency_id, raw in requirements.items():
         dependency_path = f"recipe_local_requirements.{dependency_id}"
         _required_string(dependency_id, "recipe_local_requirements dependency id")
-        requirement = _exact_fields(raw, LOCAL_REQUIREMENT_FIELDS, dependency_path)
+        if schema_version == 2:
+            requirement = _fields(
+                raw,
+                LOCAL_REQUIREMENT_FIELDS,
+                LOCAL_REQUIREMENT_OPTIONAL_FIELDS_V2,
+                dependency_path,
+            )
+        else:
+            requirement = _exact_fields(raw, LOCAL_REQUIREMENT_FIELDS, dependency_path)
         root_spec = _exact_fields(
             requirement["root"], LOCAL_ROOT_FIELDS, f"{dependency_path}.root"
         )
@@ -245,9 +264,27 @@ def validate_local_requirements(data: dict) -> dict[str, dict]:
             )
         for index, artifact_raw in enumerate(artifacts):
             artifact_path = f"{dependency_path}.required_artifacts[{index}]"
-            artifact = _exact_fields(
-                artifact_raw, LOCAL_ARTIFACT_FIELDS, artifact_path
-            )
+            if schema_version == 2:
+                artifact = _fields(
+                    artifact_raw,
+                    LOCAL_ARTIFACT_FIELDS,
+                    LOCAL_ARTIFACT_OPTIONAL_FIELDS_V2,
+                    artifact_path,
+                )
+                phase = artifact.get("phase", "source")
+                if phase not in LOCAL_ARTIFACT_PHASES:
+                    raise RecipeGuideError(
+                        f"{artifact_path}.phase must be source or installed"
+                    )
+                if phase == "installed" and "build" not in requirement:
+                    raise RecipeGuideError(
+                        f"{artifact_path}.phase installed needs "
+                        f"{dependency_path}.build"
+                    )
+            else:
+                artifact = _exact_fields(
+                    artifact_raw, LOCAL_ARTIFACT_FIELDS, artifact_path
+                )
             relative = Path(_required_string(artifact["path"], f"{artifact_path}.path"))
             if relative.is_absolute() or ".." in relative.parts:
                 raise RecipeGuideError(
@@ -257,8 +294,73 @@ def validate_local_requirements(data: dict) -> dict[str, dict]:
                 raise RecipeGuideError(
                     f"{artifact_path}.kind must be file, directory, or executable"
                 )
+        if "build" in requirement:
+            _validate_local_build(requirement["build"], f"{dependency_path}.build")
         result[dependency_id] = requirement
     return result
+
+
+def _fields(value: object, required: set[str], optional: set[str], path: str) -> dict:
+    if not isinstance(value, dict):
+        raise RecipeGuideError(f"{path} must be a mapping")
+    actual = set(value)
+    missing = sorted(required - actual)
+    unknown = sorted(actual - required - optional)
+    if missing:
+        raise RecipeGuideError(f"{path} missing fields: {', '.join(missing)}")
+    if unknown:
+        raise RecipeGuideError(f"{path} has unknown fields: {', '.join(unknown)}")
+    return value
+
+
+def _validate_local_build(raw: object, path: str) -> None:
+    build = _fields(raw, LOCAL_BUILD_REQUIRED_FIELDS, LOCAL_BUILD_OPTIONAL_FIELDS, path)
+    if build["contract"] not in LOCAL_BUILD_CONTRACTS:
+        raise RecipeGuideError(f"{path}.contract must be hako_cli")
+    if "config" in build:
+        config = Path(_required_string(build["config"], f"{path}.config"))
+        if config.is_absolute() or ".." in config.parts:
+            raise RecipeGuideError(f"{path}.config must stay under the dependency root")
+    operations = build.get("operations", list(LOCAL_BUILD_OPERATIONS))
+    if (
+        not isinstance(operations, list)
+        or not operations
+        or any(item not in LOCAL_BUILD_OPERATIONS for item in operations)
+        or len(set(operations)) != len(operations)
+        or "build" not in operations
+        or "install" not in operations
+    ):
+        raise RecipeGuideError(
+            f"{path}.operations must list build and install, and may add "
+            "configure (each once)"
+        )
+
+
+def local_build_operations(requirement: dict) -> list[str]:
+    """Operations of a version 2 build, in lifecycle order; [] without a build."""
+    build = requirement.get("build")
+    if build is None:
+        return []
+    declared = build.get("operations", list(LOCAL_BUILD_OPERATIONS))
+    return [operation for operation in LOCAL_BUILD_OPERATIONS if operation in declared]
+
+
+def local_artifacts(requirement: dict, phase: str) -> list[dict]:
+    """Artifacts of one phase: source (under the dependency root) or installed."""
+    return [
+        artifact
+        for artifact in requirement["required_artifacts"]
+        if artifact.get("phase", "source") == phase
+    ]
+
+
+def recipe_install_prefix(paths) -> Path:
+    """Install prefix of Recipe dependency builds, under the Recipe workspace."""
+    return paths.recipe_root / "install"
+
+
+def recipe_dependency_build_dir(paths, dependency_id: str) -> Path:
+    return paths.recipe_root / "build" / dependency_id
 
 
 def resolve_local_requirement_root(
@@ -339,6 +441,7 @@ def _runtime_context(recipe_path: Path, data: dict) -> tuple[dict[str, str], obj
         "RECIPE_WORKSPACE": str(paths.recipe_root),
         "FOUNDATION_ROOT": str(paths.foundation_root),
         "FOUNDATION_INSTALL": str(paths.install_prefix),
+        "RECIPE_INSTALL": str(recipe_install_prefix(paths)),
         "FOUNDATION_PYTHON": str(
             foundation.foundation_python_executable(paths.foundation_python)
         ),
@@ -522,24 +625,44 @@ def materialize_recipe_runtime(recipe_path: Path, data: dict) -> dict | None:
     return payload
 
 
+def _artifact_satisfied(target: Path, kind: str) -> bool:
+    if kind == "file":
+        return target.is_file()
+    if kind == "directory":
+        return target.is_dir()
+    return target.is_file() and os.access(target, os.X_OK)
+
+
 def inspect_local_requirements(
     recipe_path: Path,
     data: dict,
     environ: dict[str, str] | None = None,
+    *,
+    check_installed: bool = True,
 ) -> list[dict]:
     requirements = validate_local_requirements(data)
     platform_context = native_platform_context()
     results: list[dict] = []
+    install_prefix: Path | None = None
+    if any(local_build_operations(item) for item in requirements.values()):
+        paths = load_foundation_module().resolve_workspace(root(), data["id"])
+        install_prefix = recipe_install_prefix(paths)
     for dependency_id, requirement in requirements.items():
         dependency_root, overridden = resolve_local_requirement_root(
             recipe_path, requirement, environ
         )
         missing: list[str] = []
         warning: str | None = None
+        notes: list[str] = []
         if not dependency_root.is_dir():
             missing.append("dependency root")
         else:
-            for artifact in requirement["required_artifacts"]:
+            source_artifacts = local_artifacts(requirement, "source")
+            if local_build_operations(requirement):
+                source_artifacts = source_artifacts + [
+                    {"path": "tools/hako.py", "kind": "file"}
+                ]
+            for artifact in source_artifacts:
                 artifact_path = _expand_runtime_value(
                     artifact["path"],
                     platform_context,
@@ -547,14 +670,7 @@ def inspect_local_requirements(
                 )
                 target = dependency_root / artifact_path
                 kind = artifact["kind"]
-                satisfied = (
-                    target.is_file()
-                    if kind == "file"
-                    else target.is_dir()
-                    if kind == "directory"
-                    else target.is_file() and os.access(target, os.X_OK)
-                )
-                if not satisfied:
+                if not _artifact_satisfied(target, kind):
                     missing.append(f"{kind}:{artifact_path}")
             source = requirement["source"]
             revision = source.get("revision")
@@ -572,6 +688,30 @@ def inspect_local_requirements(
                     )
             elif source["type"] == "git" and isinstance(revision, str):
                 warning = _checkout_ref_mismatch(dependency_root, revision)
+        if local_build_operations(requirement) and install_prefix is not None:
+            if not check_installed:
+                notes.append(
+                    "installed artifacts are checked after recipe.py build and install"
+                )
+            else:
+                for artifact in local_artifacts(requirement, "installed"):
+                    artifact_path = _expand_runtime_value(
+                        artifact["path"],
+                        platform_context,
+                        f"recipe_local_requirements.{dependency_id}.required_artifacts.path",
+                    )
+                    if not _artifact_satisfied(install_prefix / artifact_path, artifact["kind"]):
+                        missing.append(f"installed {artifact['kind']}:{artifact_path}")
+                receipt = read_dependency_receipt(install_prefix, dependency_id)
+                if receipt is None:
+                    missing.append("install receipt (run recipe.py build and install)")
+                elif dependency_root.is_dir():
+                    current = _checkout_revision(dependency_root)
+                    if current is not None and receipt.get("revision") not in {None, current}:
+                        warning = (
+                            f"installed from {receipt.get('revision')}, the checkout is "
+                            f"now {current}; run recipe.py build and install again"
+                        )
         results.append(
             {
                 "dependency": dependency_id,
@@ -581,6 +721,7 @@ def inspect_local_requirements(
                 "override_env": requirement["root"]["override_env"],
                 "missing": missing,
                 "warning": warning,
+                "notes": notes,
             }
         )
     return results
@@ -596,6 +737,8 @@ def print_local_inspection(results: list[dict]) -> None:
             print(f"  - missing {missing}")
         if result.get("warning"):
             print(f"  - WARNING: {result['warning']}")
+        for note in result.get("notes", []):
+            print(f"  - {note}")
         if result["status"] != "SATISFIED":
             print(f"  - override with {result['override_env']}")
 
@@ -1059,9 +1202,28 @@ def create_recipe_plan(
 
     requirements = validate_local_requirements(data)
     platform_context = native_platform_context() if requirements else {}
+    builds: list[dict] = []
     for dependency_id, requirement in requirements.items():
         target, overridden = resolve_local_requirement_root(recipe_path, requirement)
         source = requirement["source"]
+        source_artifacts = local_artifacts(requirement, "source")
+        operations = local_build_operations(requirement)
+        if operations:
+            # The plan asks only for what the source has; the build makes the rest.
+            source_artifacts = source_artifacts + [
+                {"path": "tools/hako.py", "kind": "file"}
+            ]
+            builds.append(
+                {
+                    "id": dependency_id,
+                    "root": str(target),
+                    "contract": requirement["build"]["contract"],
+                    "config": requirement["build"].get("config"),
+                    "operations": operations,
+                    "build_dir": str(recipe_dependency_build_dir(paths, dependency_id)),
+                    "install_prefix": str(recipe_install_prefix(paths)),
+                }
+            )
         artifacts = [
             {
                 "path": _expand_runtime_value(
@@ -1071,7 +1233,7 @@ def create_recipe_plan(
                 ),
                 "kind": artifact["kind"],
             }
-            for artifact in requirement["required_artifacts"]
+            for artifact in source_artifacts
         ]
         sources.append(
             _resolve_source_requirement(
@@ -1096,6 +1258,7 @@ def create_recipe_plan(
             str(foundation_input) if foundation_input is not None else None
         ),
         "sources": sources,
+        "builds": builds,
         "python_requirements": str(python_requirements) if python_requirements else None,
         "runtime": (
             {
@@ -1162,8 +1325,18 @@ def print_recipe_plan(plan: dict) -> None:
             "  - materialize Recipe environment and Launcher: "
             f"{plan['runtime']['environment']}, {plan['runtime']['launcher']}"
         )
+    for build in plan.get("builds", []):
+        config = f" --config {build['config']}" if build["config"] else ""
+        steps = ", ".join(
+            f"{operation} at recipe.py {operation}" for operation in build["operations"]
+        )
+        print(
+            f"  - build Recipe dependency {build['id']} with tools/hako.py{config} "
+            f"({steps}) -> {build['install_prefix']}"
+        )
     if (
         not plan["sources"]
+        and not plan.get("builds")
         and (foundation_plan is None or not foundation_plan["actions"])
         and not plan["python_requirements"]
         and not plan["runtime"]
@@ -1220,6 +1393,105 @@ def configure_recipe(
             f"{paths.recipe_root / 'environment.json'}"
         )
         print(f"Recipe Launcher   : {materialized['launcher']['path']}")
+    run_dependency_operation(recipe_path, data, "configure")
+    return doctor_recipe(
+        recipe_path, data, foundation_requirements_path, check_installed=False
+    )
+
+
+def read_dependency_receipt(install_prefix: Path, dependency_id: str) -> dict | None:
+    path = install_prefix / RECIPE_RECEIPT_DIR / f"{dependency_id}.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def run_dependency_operation(recipe_path: Path, data: dict, operation: str) -> int:
+    """Run one hako.py operation of every version 2 build, in declaration order.
+
+    A later dependency may use what an earlier one installed: every operation
+    gets the same Recipe install prefix (HAKONIWA_RECIPE_INSTALL).
+    """
+    requirements = validate_local_requirements(data)
+    selected = [
+        (dependency_id, requirement)
+        for dependency_id, requirement in requirements.items()
+        if operation in local_build_operations(requirement)
+    ]
+    if not selected:
+        return 0
+    foundation = load_foundation_module()
+    paths = foundation.resolve_workspace(root(), data["id"])
+    python = _foundation_python(foundation, paths)
+    if not python.is_file():
+        raise RecipeGuideError(
+            f"Foundation Python not found: {python}; run recipe.py configure first"
+        )
+    install_prefix = recipe_install_prefix(paths)
+    env = dict(os.environ)
+    env.update(
+        {
+            "HAKONIWA_RECIPE_ID": data["id"],
+            "HAKONIWA_RECIPE_INSTALL": str(install_prefix),
+            "HAKONIWA_FOUNDATION_INSTALL": str(paths.install_prefix),
+        }
+    )
+    for dependency_id, requirement in selected:
+        dependency_root, _ = resolve_local_requirement_root(recipe_path, requirement)
+        hako = dependency_root / "tools" / "hako.py"
+        if not hako.is_file():
+            raise RecipeGuideError(f"{dependency_id}: tools/hako.py not found: {hako}")
+        build_dir = recipe_dependency_build_dir(paths, dependency_id)
+        build_dir.mkdir(parents=True, exist_ok=True)
+        install_prefix.mkdir(parents=True, exist_ok=True)
+        command = [str(python), str(hako), operation]
+        config = requirement["build"].get("config")
+        if config:
+            command += ["--config", str(dependency_root / config)]
+        command += ["--build-dir", str(build_dir), "--install-dir", str(install_prefix)]
+        print(f"> {subprocess.list2cmdline(command)}", flush=True)
+        completed = subprocess.run(command, cwd=dependency_root, env=env, check=False)
+        if completed.returncode:
+            raise RecipeGuideError(
+                f"{dependency_id}: hako.py {operation} failed: exit={completed.returncode}"
+            )
+        if operation == "install":
+            receipt = {
+                "dependency": dependency_id,
+                "recipe": data["id"],
+                "root": str(dependency_root),
+                "revision": _checkout_revision(dependency_root),
+                "dirty": (
+                    _git_worktree_is_dirty(dependency_root)
+                    if (dependency_root / ".git").exists()
+                    else None
+                ),
+                "contract": requirement["build"]["contract"],
+                "config": config,
+                "operations": local_build_operations(requirement),
+            }
+            _atomic_write_text(
+                install_prefix / RECIPE_RECEIPT_DIR / f"{dependency_id}.json",
+                json.dumps(receipt, indent=2) + "\n",
+            )
+    return 0
+
+
+def _foundation_python(foundation, paths) -> Path:
+    return foundation.foundation_python_executable(paths.foundation_python)
+
+
+def build_recipe(recipe_path: Path, data: dict) -> int:
+    return run_dependency_operation(recipe_path, data, "build")
+
+
+def install_recipe(
+    recipe_path: Path,
+    data: dict,
+    foundation_requirements_path: Path | None = None,
+) -> int:
+    run_dependency_operation(recipe_path, data, "install")
     return doctor_recipe(recipe_path, data, foundation_requirements_path)
 
 
@@ -1379,6 +1651,8 @@ def doctor_recipe(
     recipe_path: Path,
     data: dict,
     foundation_requirements_path: Path | None = None,
+    *,
+    check_installed: bool = True,
 ) -> int:
     foundation_status = "SATISFIED"
     foundation_input = _foundation_requirements_input(
@@ -1394,7 +1668,9 @@ def doctor_recipe(
         foundation_status = result["status"]
     else:
         print("Foundation: not declared")
-    local_results = inspect_local_requirements(recipe_path, data)
+    local_results = inspect_local_requirements(
+        recipe_path, data, check_installed=check_installed
+    )
     print_local_inspection(local_results)
     local_satisfied = all(item["status"] == "SATISFIED" for item in local_results)
     runtime_result = inspect_recipe_runtime(recipe_path, data)
@@ -1735,7 +2011,8 @@ def parser() -> argparse.ArgumentParser:
         description="Generate a human-facing workspace guide from a Hakoniwa Recipe"
     )
     result.add_argument(
-        "command", choices=("guide", "doctor", "plan", "configure", "launch")
+        "command",
+        choices=("guide", "doctor", "plan", "configure", "build", "install", "launch"),
     )
     result.add_argument("--recipe", type=Path, required=True)
     result.add_argument(
@@ -1756,7 +2033,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    if args.command in {"doctor", "plan", "configure", "launch"}:
+    if args.command in {"doctor", "plan", "configure", "build", "install", "launch"}:
         warn_if_workspace_invalid(root())
     try:
         recipe_path = args.recipe.expanduser().resolve()
@@ -1775,6 +2052,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "configure":
             return configure_recipe(recipe_path, data, requirements_path)
+        if args.command == "build":
+            return build_recipe(recipe_path, data)
+        if args.command == "install":
+            return install_recipe(recipe_path, data, requirements_path)
         if args.command == "launch":
             return launch_recipe(recipe_path, data)
         output = write_guide(recipe_path, data, requirements_path)
