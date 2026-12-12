@@ -158,15 +158,18 @@ class BuildFlowTest(unittest.TestCase):
         git(self.component, "add", ".")
         git(self.component, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "init")
         self.work = base / "work"
-        self.foundation_python = self.work / "foundation" / "install" / "python" / "bin" / "python"
-        self.foundation_python.parent.mkdir(parents=True)
-        self.foundation_python.symlink_to(sys.executable)
         self.env = mock.patch.dict(os.environ, {"HAKONIWA_WORK_DIR": str(self.work)})
         self.env.start()
+        # The Foundation Python is this interpreter (its place differs per OS).
+        self.python = mock.patch.object(
+            recipe, "_foundation_python", lambda foundation, paths: Path(sys.executable)
+        )
+        self.python.start()
         self.data = v2_data()
         self.install = self.work / "recipes" / "fake-v2" / "install"
 
     def tearDown(self) -> None:
+        self.python.stop()
         self.env.stop()
         self.temporary.cleanup()
 
@@ -211,7 +214,7 @@ class BuildFlowTest(unittest.TestCase):
         self.assertEqual([call["operation"] for call in calls], ["configure", "build", "install"])
         build_dir = self.work.resolve() / "recipes" / "fake-v2" / "build" / "fake-component"
         for call in calls:
-            self.assertEqual(Path(call["config"]), self.component.resolve() / "config/build/sensor.yaml")
+            self.assertEqual(Path(call["config"]), self.component.resolve() / "config" / "build" / "sensor.yaml")
             self.assertEqual(Path(call["build_dir"]), build_dir)
             self.assertEqual(Path(call["install_dir"]), self.install.resolve())
             self.assertEqual(Path(call["recipe_install"]), self.install.resolve())

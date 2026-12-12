@@ -1423,7 +1423,7 @@ def run_dependency_operation(recipe_path: Path, data: dict, operation: str) -> i
         return 0
     foundation = load_foundation_module()
     paths = foundation.resolve_workspace(root(), data["id"])
-    python = foundation.foundation_python_executable(paths.foundation_python)
+    python = _foundation_python(foundation, paths)
     if not python.is_file():
         raise RecipeGuideError(
             f"Foundation Python not found: {python}; run recipe.py configure first"
@@ -1476,6 +1476,10 @@ def run_dependency_operation(recipe_path: Path, data: dict, operation: str) -> i
                 json.dumps(receipt, indent=2) + "\n",
             )
     return 0
+
+
+def _foundation_python(foundation, paths) -> Path:
+    return foundation.foundation_python_executable(paths.foundation_python)
 
 
 def build_recipe(recipe_path: Path, data: dict) -> int:
