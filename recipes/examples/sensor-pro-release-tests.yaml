@@ -38,6 +38,9 @@ validation:
         - "macOS arm64 from the published release v1.0.0 (fetch without --archive), empty directory, this branch at 82dd8a0: every step rc 0, archive d4c65f22... and MuJoCo matched, MANIFEST matched, 317 of 317 passed."
         - "WSL2 Ubuntu 24.04 (Windows 11, Intel Core Ultra 7 155H), empty directory, 82dd8a0, fetch --archive linux-x64 f43ff95d... (the published file): every step rc 0, MANIFEST matched, 317 of 317 passed (GCC 13.3.0)."
         - "Windows 11 (MSVC 19.44, Japanese locale), empty directory, 82dd8a0, fetch --archive windows-x64 91ba5170... (the published file): 317 of 317 passed, but the test step ended rc 1. hakoniwa-sensor-pro's tools read the UTF-8 specifications without naming the encoding and the traceability update failed under cp932. The test step now runs them with PYTHONUTF8=1; with it the step is rc 0 (MANIFEST matched, 317 of 317). The tools themselves are to be fixed in hakoniwa-sensor-pro after the release."
+        - "WSL2 Ubuntu 24.04 from the published release (fetch without --archive), empty directory: every step rc 0 at 82dd8a0, the test step again rc 0 at 942e292; linux-x64 f43ff95d... downloaded and matched, MANIFEST matched, 317 of 317 passed."
+        - "Windows 11 (MSVC 19.44, Japanese locale) from the published release, empty directory, 942e292, without setting PYTHONUTF8 by hand: every step rc 0; windows-x64 91ba5170... downloaded and matched, MANIFEST matched, 317 of 317 passed, no decoding error. Warnings: Core config outside the prefix (by design) and CMake CMP0177 at hakoniwa-core-pro CMakeLists.txt:227 (developer notice)."
+        - "hakoniwa-sensor-pro a59619e reads its files as UTF-8 itself: on macOS with LC_ALL=ja_JP.SJIS and no PYTHONUTF8, the test step at 82dd8a0 with that checkout passed 317 of 317, rc 0."
     - id: macos_recipe_e2e
       status: verified
       evidence:
