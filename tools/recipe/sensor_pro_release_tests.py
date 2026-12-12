@@ -47,7 +47,7 @@ HOSTS = {
     },
     ("Linux", "x86_64"): {
         "platform": "linux-x64",
-        "archive_sha256": "LINUX_ARCHIVE_SHA256",
+        "archive_sha256": "81c231552386948f43867b7fc6da6f83fc3e6e2f11626ce2dc32b6daa49beae2",
         "mujoco": f"mujoco-{MUJOCO}-linux-x86_64.tar.gz",
         "mujoco_sha256": "139577c541d43716a63992ab698cbc7b09788b1d547fb82b682d59b40ef49b9d",
     },
