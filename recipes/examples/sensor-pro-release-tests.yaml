@@ -28,6 +28,7 @@ validation:
           date: 2026-12-12
       notes:
         - "v1.0.0 before its upload: fetch --archive with the archive of sensor-pro-release-build (pinned SHA-256 matched), check OK, 317 of 317 passed."
+        - "From an empty directory (a fresh clone of this branch at cdb2ea9, nothing beside it), archive d4c65f22...: configure 112 s, fetch 23 s, check 1 s, test 20 s (2 min 36 s); every file matched MANIFEST.json (2ecc1891...); 317 of 317 passed."
     - id: macos_recipe_e2e
       status: verified
       evidence:
