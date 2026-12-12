@@ -3,12 +3,12 @@
 
     python tools/recipe/sensor_pro_release_tests.py configure   # Foundation (Hakoniwa core) and the pinned repositories
     python tools/recipe/sensor_pro_release_tests.py doctor
-    python tools/recipe/sensor_pro_release_tests.py fetch       # the v0.2.0 archive of this host and MuJoCo, SHA-256 checked
+    python tools/recipe/sensor_pro_release_tests.py fetch       # the v1.0.0 archive of this host and MuJoCo, SHA-256 checked
     python tools/recipe/sensor_pro_release_tests.py check       # the plugin finds every library it needs
     python tools/recipe/sensor_pro_release_tests.py test        # the release tests against the archive
 
 Everything it downloads stays under work/recipes/sensor-pro-release-tests/; the tests build under the
-hakoniwa-sensor-pro checkout's build/. macOS arm64 or Linux x86_64. No sudo; the host tools (CMake, a C++
+hakoniwa-sensor-pro checkout's build/. macOS arm64, Linux x86_64 or Windows x64. No sudo; the host tools (CMake, a C++
 compiler, GoogleTest, GLFW) come from the host's package manager first.
 """
 
@@ -34,24 +34,32 @@ CATALOG = ROOT / "catalog/components/hakoniwa-sensor-pro.yaml"
 WORK = ROOT / "work/recipes" / RECIPE_ID
 RUNTIME = WORK / "runtime"            # the native runtime root of the catalog profile: archive/, mujoco/, MUJOCO_VERSION.txt
 FOUNDATION = ROOT / "work/foundation/install"
-VERSION = "0.2.0"
+VERSION = "1.0.0"
 RELEASE = f"https://github.com/hakoniwalab/hakoniwa-sensor-pro/releases/download/v{VERSION}"
 MUJOCO = "3.16.0"
 MUJOCO_RELEASE = f"https://github.com/google-deepmind/mujoco/releases/download/{MUJOCO}"
 HOSTS = {
     ("Darwin", "arm64"): {
         "platform": "macos-arm64",
-        "archive_sha256": "bd212c9b89cdbcb4da93e015c70ea4657d76b9ca4cd4ce708df9046e4bb70367",
+        "archive_sha256": "d4c65f2231ad25320df88a7251fae0b2c7552c5b3dac63db97aa729f57b6237a",
         "mujoco": f"mujoco-{MUJOCO}-macos-universal2.dmg",
         "mujoco_sha256": "e31ab79c0a5e4280649329f9812b6a402f3c3e416cee04f2f658e5ee26a4d85f",
     },
     ("Linux", "x86_64"): {
         "platform": "linux-x64",
-        "archive_sha256": "ad042871005e7713e1fc97bd414a4c3b2b991d9dcb587b73e2ede377173371ba",
+        "archive_sha256": "f43ff95d0c637ab47b184065829a7abacb9e2551903501984bbee65885fe31b9",
         "mujoco": f"mujoco-{MUJOCO}-linux-x86_64.tar.gz",
         "mujoco_sha256": "139577c541d43716a63992ab698cbc7b09788b1d547fb82b682d59b40ef49b9d",
     },
+    ("Windows", "AMD64"): {
+        "platform": "windows-x64",
+        "archive_sha256": "91ba5170c566bf6625c0525e91a81225c61c0578f639ef9462b7548eb59bee2e",
+        "mujoco": f"mujoco-{MUJOCO}-windows-x86_64.zip",
+        "mujoco_sha256": "0e25e6fc21fa8d6d214481d9d8a50e2649a7f1fba39c0176be4b8198cc6d84c3",
+    },
 }
+WINDOWS = platform.system() == "Windows"
+PLUGIN = "hakoniwa_mujoco_sensors_plugin." + ("dll" if WINDOWS else "so")
 
 
 class RecipeError(RuntimeError):
@@ -80,7 +88,7 @@ def must(rc: int, what: str) -> None:
 def host() -> dict[str, str]:
     key = (platform.system(), platform.machine())
     if key not in HOSTS:
-        raise RecipeError(f"no Sensor PRO archive for {key[0]} {key[1]} (macOS arm64 or Linux x86_64)")
+        raise RecipeError(f"no Sensor PRO archive for {key[0]} {key[1]} (macOS arm64, Linux x86_64 or Windows x64)")
     return HOSTS[key]
 
 
@@ -117,7 +125,12 @@ def extract_mujoco(package: Path, target: Path) -> None:
     """MuJoCo's include/ and lib/ (and on macOS its framework, which the plugin names) under target."""
     if target.exists():
         shutil.rmtree(target)
-    if package.suffix == ".dmg":
+    if package.suffix == ".zip":
+        # Windows: bin/ (mujoco.dll), include/ and lib/ (mujoco.lib) at the top of the archive.
+        target.mkdir(parents=True)
+        with zipfile.ZipFile(package) as z:
+            z.extractall(target)
+    elif package.suffix == ".dmg":
         (target / "include/mujoco").mkdir(parents=True)
         (target / "lib").mkdir()
         with tempfile.TemporaryDirectory() as mount:
@@ -137,11 +150,24 @@ def extract_mujoco(package: Path, target: Path) -> None:
             shutil.move(str(Path(tmp) / f"mujoco-{MUJOCO}"), target)
 
 
-def fetch() -> int:
+def fetch(local_archive: str | None = None) -> int:
     h = host()
     name = f"hakoniwa-sensor-pro-{VERSION}-{h['platform']}"
     downloads = WORK / "downloads"
-    archive = download_checked(f"{RELEASE}/{name}.zip", downloads / f"{name}.zip", h["archive_sha256"])
+    if local_archive:
+        # Before the upload: the archive the Recipe sensor-pro-release-build made, checked against the
+        # same pinned SHA-256, so the file uploaded is the file tested here.
+        source = Path(local_archive).resolve()
+        if source.name != f"{name}.zip":
+            raise RecipeError(f"{source.name} is not {name}.zip")
+        downloads.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, downloads / source.name)
+        archive = downloads / source.name
+        if sha256(archive) != h["archive_sha256"]:
+            raise RecipeError(f"{source.name}: SHA-256 {sha256(archive)} is not the pinned {h['archive_sha256']}")
+        print(f"{archive.name}: OK (local, sha256 {h['archive_sha256'][:12]}...)")
+    else:
+        archive = download_checked(f"{RELEASE}/{name}.zip", downloads / f"{name}.zip", h["archive_sha256"])
     package = download_checked(f"{MUJOCO_RELEASE}/{h['mujoco']}", downloads / h["mujoco"], h["mujoco_sha256"])
     if RUNTIME.exists():
         shutil.rmtree(RUNTIME)
@@ -162,7 +188,14 @@ def library_environment() -> dict[str, str]:
     """Where a host would find the plugin's libraries: the Foundation core, MuJoCo, and GLFW."""
     env = os.environ.copy()
     dirs = [str(FOUNDATION / "lib"), str(RUNTIME / "mujoco/lib")]
-    if platform.system() == "Darwin":
+    if WINDOWS:
+        # The DLLs: MuJoCo's bin/, and GLFW from the bin/ of the host's package prefixes (for example vcpkg's
+        # installed/x64-windows); the Hakoniwa core is linked into the plugin.
+        dirs = [str(RUNTIME / "mujoco/bin")] + [
+            str(Path(p) / "bin") for p in env.get("CMAKE_PREFIX_PATH", "").split(os.pathsep)
+            if p and (Path(p) / "bin").is_dir()]
+        key = next((k for k in env if k.upper() == "PATH"), "PATH")
+    elif platform.system() == "Darwin":
         dirs.append(str(RUNTIME / "mujoco"))  # @rpath/mujoco.framework/...
         brew = shutil.which("brew")
         if brew:
@@ -193,9 +226,17 @@ def check() -> int:
     # A core library of the right name can still be too old: every Hakoniwa core function the plugin
     # imports (MANIFEST.json runtime_dependencies) must be exported by the Foundation's libassets.
     manifest = json.loads((RUNTIME / "archive/MANIFEST.json").read_text(encoding="utf-8"))
-    needed = manifest["runtime_dependencies"]["lib/hakoniwa_mujoco_sensors_plugin.so"]["hakoniwa_core_functions"]
+    needed = manifest["runtime_dependencies"][f"lib/{PLUGIN}"]["hakoniwa_core_functions"]
     library = next(iter(sorted((FOUNDATION / "lib").glob("libassets.*"))), None)
-    if library is None:
+    if WINDOWS:
+        # The Windows core is static (assets.lib): the plugin contains it and imports no core function.
+        assets = FOUNDATION / "lib/assets.lib"
+        ok = assets.is_file() and not needed
+        print(f"[{'OK' if ok else 'NG'}] Hakoniwa core: "
+              + (f"linked into the plugin (static {assets.name}); the plugin imports no core function" if ok
+                 else f"expected the static {assets} and no imported core function, got {needed}"))
+        failed += 0 if ok else 1
+    elif library is None:
         print(f"[NG] Hakoniwa core functions: no libassets in {FOUNDATION / 'lib'}")
         failed += 1
     else:
@@ -221,6 +262,9 @@ def test() -> int:
     env = os.environ.copy()
     # nlohmann/json for the tests: the Foundation install has it when the host does not.
     env["CMAKE_PREFIX_PATH"] = os.pathsep.join([str(FOUNDATION)] + ([env["CMAKE_PREFIX_PATH"]] if env.get("CMAKE_PREFIX_PATH") else []))
+    # The test tools read the UTF-8 specifications without naming the encoding; on Japanese
+    # Windows the default is cp932 and the traceability update fails after the tests passed.
+    env["PYTHONUTF8"] = "1"
     return run([sys.executable, "tools/run-tests.py", "--dist", RUNTIME / "archive", "--mujoco-root", RUNTIME / "mujoco",
                 "--hakoniwa-prefix", FOUNDATION], env=env, cwd=sensor_pro)
 
@@ -228,10 +272,13 @@ def test() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Operate the Hakoniwa Sensor PRO release-test Recipe")
     parser.add_argument("command", choices=("configure", "doctor", "fetch", "check", "test"))
+    parser.add_argument("--archive", help="fetch: a local release archive (before its upload) instead of the download")
     args = parser.parse_args()
     if args.command in ("configure", "doctor"):
         return run([sys.executable, ROOT / "tools/recipe.py", args.command, "--recipe", RECIPE])
-    return {"fetch": fetch, "check": check, "test": test}[args.command]()
+    if args.command == "fetch":
+        return fetch(args.archive)
+    return {"check": check, "test": test}[args.command]()
 
 
 if __name__ == "__main__":
