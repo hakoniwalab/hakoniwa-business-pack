@@ -166,6 +166,23 @@ A repository MAY expose only a very small manifest surface. The component roll-o
 
 This diversity is intentional. A cross-repository contract is successful when it removes caller-side platform/config-selection knowledge without forcing unrelated component internals into one schema.
 
+## Recipe dependency builds: `--build-dir` and `--install-dir`
+
+A component that a Recipe builds as a version 2 Recipe dependency
+(`recipe_local_requirements_schema_version: 2` with `build.contract: hako_cli`,
+see [`recipes/README.md`](../recipes/README.md)) is called by `tools/recipe.py` as:
+
+```text
+<Foundation Python> tools/hako.py <configure|build|install> [--config <path>] --build-dir <dir> --install-dir <prefix>
+```
+
+- The working directory is the component root. `--config` is an absolute path.
+- `--build-dir` is `work/recipes/<id>/build/<dependency>`; the component keeps its build tree there.
+- `--install-dir` is `work/recipes/<id>/install`, shared by every dependency of the Recipe. `install` MUST place its artifacts there and nowhere else (not in the component tree, not in a system directory).
+- The environment carries `HAKONIWA_RECIPE_ID`, `HAKONIWA_RECIPE_INSTALL` (the same prefix) and `HAKONIWA_FOUNDATION_INSTALL` (the Foundation prefix, for example for `CMAKE_PREFIX_PATH`).
+- The same two options are passed to every operation, so `configure` can record them and `build` and `install` can check them.
+- Fetching a pinned distribution (an SDK, a submodule) is allowed in `configure`; the Recipe plan states that the build runs, and the user runs `recipe.py configure` explicitly.
+
 ## Source dependency ownership
 
 When a component is built from source together with another repository, the

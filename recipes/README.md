@@ -193,6 +193,52 @@ variable. Direct `foundation.py` commands remain available for component and CI
 maintenance, but Recipe users need only `recipe.py`. The contract is defined in
 [`recipes/schema.yaml`](schema.yaml).
 
+### Building A Recipe Dependency (version 2)
+
+A Recipe-specific native component (not a Foundation component) is built and
+installed through its own `tools/hako.py` when the Recipe declares
+`recipe_local_requirements_schema_version: 2` and gives the dependency a
+`build`. Version 1 Recipes are read exactly as before.
+
+```yaml
+recipe_local_requirements_schema_version: 2
+recipe_local_requirements:
+  hakoniwa-sensor-pro:
+    root: {default_path: ../hakoniwa-sensor-pro, override_env: HAKO_SENSOR_PRO_ROOT, relative_to: recipe_repository}
+    source: {type: git, url: https://github.com/hakoniwalab/hakoniwa-sensor-pro.git, revision: <pinned revision>}
+    build:
+      contract: hako_cli                 # call the component's tools/hako.py
+      config: config/build/urban-car.yaml  # optional, relative to the dependency root
+      operations: [configure, build, install]  # optional; build and install are required
+    required_artifacts:
+      - {path: tools/hako.py, kind: file}                     # phase source (default)
+      - {path: lib/libhakoniwa_sensor.a, kind: file, phase: installed}
+```
+
+```bash
+python tools/recipe.py plan --recipe path/to/<recipe-id>.yaml       # shows the build; asks only for source files
+python tools/recipe.py configure --recipe path/to/<recipe-id>.yaml  # ... then hako.py configure
+python tools/recipe.py build --recipe path/to/<recipe-id>.yaml      # hako.py build
+python tools/recipe.py install --recipe path/to/<recipe-id>.yaml    # hako.py install, receipt, doctor
+```
+
+| Rule | Why |
+|---|---|
+| Business Pack runs `<Foundation Python> tools/hako.py <operation> [--config <file>] --build-dir work/recipes/<id>/build/<dependency> --install-dir work/recipes/<id>/install` in the dependency root | One flow for every component; the component owns what the build does |
+| The install prefix is the Recipe workspace's `install/`, never the component's own tree or a system directory | Each Recipe keeps its own generated files |
+| Dependencies run in declaration order and share the install prefix (`HAKONIWA_RECIPE_INSTALL`); `HAKONIWA_FOUNDATION_INSTALL` names the Foundation prefix | A later component can use what an earlier one installed |
+| `plan` asks only for what the source has (`phase: source`, plus `tools/hako.py`) | Built files do not exist before the build |
+| `doctor` asks for `phase: installed` artifacts under the install prefix and for the receipt `recipe.py install` writes (`share/hakoniwa/recipe-receipts/<dependency>.json`); files placed by hand are not enough | The install is known to come from this flow |
+| `doctor` warns when the checkout moved after the install | A stale build is visible |
+| `configure` ends with a doctor that skips installed artifacts | They come after `build` and `install` |
+| `${RECIPE_INSTALL}` is available in `recipe_runtime.environment` | A launcher can find installed files |
+
+A source delivery without git information marks its root with an empty
+`.hakoniwa-repository-root` file; `recipe.py` takes the directory holding it as
+the Recipe repository. A delivery tool that filters files by extension must
+write the marker after filtering. The design is
+[`docs/recipe-local-component-build-ja.md`](../docs/recipe-local-component-build-ja.md).
+
 When a Recipe declares `recipe_runtime_schema_version: 1`, `configure` also
 materializes a resolved runtime contract:
 
