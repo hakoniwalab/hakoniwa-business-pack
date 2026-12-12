@@ -8,7 +8,7 @@
     python tools/recipe/sensor_pro_release_tests.py test        # the release tests against the archive
 
 Everything it downloads stays under work/recipes/sensor-pro-release-tests/; the tests build under the
-hakoniwa-sensor-pro checkout's build/. macOS arm64 or Linux x86_64. No sudo; the host tools (CMake, a C++
+hakoniwa-sensor-pro checkout's build/. macOS arm64, Linux x86_64 or Windows x64. No sudo; the host tools (CMake, a C++
 compiler, GoogleTest, GLFW) come from the host's package manager first.
 """
 
@@ -262,6 +262,9 @@ def test() -> int:
     env = os.environ.copy()
     # nlohmann/json for the tests: the Foundation install has it when the host does not.
     env["CMAKE_PREFIX_PATH"] = os.pathsep.join([str(FOUNDATION)] + ([env["CMAKE_PREFIX_PATH"]] if env.get("CMAKE_PREFIX_PATH") else []))
+    # The test tools read the UTF-8 specifications without naming the encoding; on Japanese
+    # Windows the default is cp932 and the traceability update fails after the tests passed.
+    env["PYTHONUTF8"] = "1"
     return run([sys.executable, "tools/run-tests.py", "--dist", RUNTIME / "archive", "--mujoco-root", RUNTIME / "mujoco",
                 "--hakoniwa-prefix", FOUNDATION], env=env, cwd=sensor_pro)
 

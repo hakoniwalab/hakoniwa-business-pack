@@ -18,8 +18,8 @@ feasibility:
     - The plugin's load-time libraries are recorded in MANIFEST.json runtime_dependencies and declared in the catalog.
 validation:
   status: verified
-  verified_at: 2026-11-21
-  summary: The Recipe steps from an empty directory on macOS arm64 and on Linux x86_64 (WSL2, Ubuntu 24.04).
+  verified_at: 2026-12-12
+  summary: The Recipe steps from an empty directory on macOS arm64, Linux x86_64 (WSL2, Ubuntu 24.04) and Windows x64 (MSVC), against the v1.0.0 archives.
   steps:
     - id: macos_v1_0_0_local_archive
       status: verified
@@ -29,6 +29,15 @@ validation:
       notes:
         - "v1.0.0 before its upload: fetch --archive with the archive of sensor-pro-release-build (pinned SHA-256 matched), check OK, 317 of 317 passed."
         - "From an empty directory (a fresh clone of this branch at cdb2ea9, nothing beside it), archive d4c65f22...: configure 112 s, fetch 23 s, check 1 s, test 20 s (2 min 36 s); every file matched MANIFEST.json (2ecc1891...); 317 of 317 passed."
+    - id: v1_0_0_published_release
+      status: verified
+      evidence:
+        - source: local-foundation-e2e
+          date: 2026-12-12
+      notes:
+        - "macOS arm64 from the published release v1.0.0 (fetch without --archive), empty directory, this branch at 82dd8a0: every step rc 0, archive d4c65f22... and MuJoCo matched, MANIFEST matched, 317 of 317 passed."
+        - "WSL2 Ubuntu 24.04 (Windows 11, Intel Core Ultra 7 155H), empty directory, 82dd8a0, fetch --archive linux-x64 f43ff95d... (the published file): every step rc 0, MANIFEST matched, 317 of 317 passed (GCC 13.3.0)."
+        - "Windows 11 (MSVC 19.44, Japanese locale), empty directory, 82dd8a0, fetch --archive windows-x64 91ba5170... (the published file): 317 of 317 passed, but the test step ended rc 1. hakoniwa-sensor-pro's tools read the UTF-8 specifications without naming the encoding and the traceability update failed under cp932. The test step now runs them with PYTHONUTF8=1; with it the step is rc 0 (MANIFEST matched, 317 of 317). The tools themselves are to be fixed in hakoniwa-sensor-pro after the release."
     - id: macos_recipe_e2e
       status: verified
       evidence:
