@@ -18,8 +18,8 @@ feasibility:
     - hakoniwa-sensor-pro's tools/hako.py builds the binary set from the pinned sources (tools/build-binaries.py) and tests it (tools/run-tests.py).
     - The plugin links the Foundation's Hakoniwa core; MuJoCo is the release pinned in config/mujoco.json (SHA-256 checked).
 validation:
-  status: partially_verified
-  summary: The Recipe steps on macOS arm64 from an empty Business Pack workspace; the archive passed the Recipe sensor-pro-release-tests. Linux x86_64 and Windows x64 are still to be run.
+  status: verified
+  summary: The Recipe steps on macOS arm64, Linux x86_64 (WSL2) and Windows x64 (MSVC) at implementation fbc849c; every release test passes on the three.
   steps:
     - id: macos_recipe_e2e
       status: verified
@@ -27,13 +27,23 @@ validation:
         - source: local-foundation-e2e
           date: 2026-12-12
       notes:
-        - "macOS arm64, empty workspace: configure (Foundation core built, MuJoCo taken) then build 14 s, install 1 s, test 17 s (317 of 317 passed, 0 warnings), smoke 1 s, package (hakoniwa-sensor-pro-1.0.0-macos-arm64.zip, sha256 2064ac0a...)."
-        - "The same archive through sensor-pro-release-tests (fetch --archive): check OK (all 8 Hakoniwa core functions in the Foundation libassets), 317 of 317 passed."
+        - "macOS arm64 at implementation fbc849c: configure, build 14 s, install 1 s, test 17 s (317 of 317 passed, 0 warnings), smoke 1 s, package (hakoniwa-sensor-pro-1.0.0-macos-arm64.zip, sha256 d4c65f22...)."
         - "configure refuses a pinned checkout with untracked files; a clean worktree at the pin given by its override variable (for example HAKONIWA_DRONE_CORE_ROOT) is the way round."
     - id: linux_x86_64_wsl2
-      status: unverified
+      status: verified
+      evidence:
+        - source: local-foundation-e2e
+          date: 2026-12-12
+      notes:
+        - "Ubuntu 24.04 on Windows 11 WSL2 (GCC 13.3) at implementation fbc849c: configure 1 s, build 32 s, install 0 s, test 31 s (317 of 317 passed, 0 warnings), smoke 0 s, package (hakoniwa-sensor-pro-1.0.0-linux-x64.zip, sha256 f43ff95d...)."
     - id: windows_x64_msvc
-      status: unverified
+      status: verified
+      evidence:
+        - source: local-foundation-e2e
+          date: 2026-12-12
+      notes:
+        - "Windows 11 (MSVC 19.44, Ninja, Release) at implementation fbc849c: configure 19 s, build 51 s, install 6 s, test 89 s (317 of 317 passed), smoke 5 s, package (hakoniwa-sensor-pro-1.0.0-windows-x64.zip, sha256 91ba5170...)."
+        - "Build warnings, all from outside Sensor PRO: C4819 (code page) three times in the Foundation header pdu_primitive_ctypes.h, and CMake's CMAKE_OBJECT_PATH_MAX notice."
 constraints:
   - maintainers-only-private-implementation
   - macos-arm64-or-linux-x86_64
@@ -192,17 +202,16 @@ artifacts:
   - id: binary_set
     kind: directory
     path: work/recipes/sensor-pro-release-build/install/share/hakoniwa-sensor-pro/dist/<platform>
-    platforms: [macos-arm64, linux-x86_64]
+    platforms: [macos-arm64, linux-x86_64, windows-x64]
   - id: release_archive
     kind: file
     path: work/recipes/sensor-pro-release-build/install/share/hakoniwa-sensor-pro/release/hakoniwa-sensor-pro-1.0.0-<platform>.zip
-    platforms: [macos-arm64, linux-x86_64]
+    platforms: [macos-arm64, linux-x86_64, windows-x64]
   - id: test_record
     kind: file
     path: ../hakoniwa-sensor-pro/results/<platform>.json
-    platforms: [macos-arm64, linux-x86_64]
-missing_pieces:
-  - Windows x64 (MSVC): hakoniwa-sensor-pro's tools do not yet name the Windows libraries and the MuJoCo Windows package.
+    platforms: [macos-arm64, linux-x86_64, windows-x64]
+missing_pieces: []
 demo:
   prerequisites:
     - The host tools of execution_environment.notes are installed.

@@ -135,6 +135,8 @@ native_runtime:
               library: mujoco/lib/libmujoco.so.{version}
             macos:
               library: mujoco/lib/libmujoco.{version}.dylib
+            windows:
+              library: mujoco/bin/mujoco.dll
       platforms:
         linux:
           dependency_inspector: elf
@@ -146,6 +148,12 @@ native_runtime:
           binary_roles:
             external_sensor_plugin: archive/lib/hakoniwa_mujoco_sensors_plugin.so
           required_libraries: ["libassets.1.dylib", "libmujoco.3.16.0.dylib", "libglfw.3.dylib"]
+        windows:
+          dependency_inspector: pe
+          binary_roles:
+            external_sensor_plugin: archive/lib/hakoniwa_mujoco_sensors_plugin.dll
+          # The Windows Hakoniwa core is static and linked into the plugin: no core DLL.
+          required_libraries: ["mujoco.dll", "glfw3.dll"]
 
 # The profile's paths are relative to the runtime root the recipe sensor-pro-release-tests makes: archive/ (the
 # extracted release archive, unchanged), mujoco/ (the MuJoCo release) and MUJOCO_VERSION.txt (from the repository).

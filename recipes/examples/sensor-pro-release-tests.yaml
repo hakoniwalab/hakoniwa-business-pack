@@ -187,15 +187,15 @@ artifacts:
   - id: release_archive
     kind: directory
     path: work/recipes/sensor-pro-release-tests/runtime/archive
-    platforms: [macos-arm64, linux-x86_64]
+    platforms: [macos-arm64, linux-x86_64, windows-x64]
   - id: mujoco
     kind: directory
     path: work/recipes/sensor-pro-release-tests/runtime/mujoco
-    platforms: [macos-arm64, linux-x86_64]
+    platforms: [macos-arm64, linux-x86_64, windows-x64]
   - id: test_report
     kind: directory
     path: ../hakoniwa-sensor-pro/build/tests-<platform>/report
-    platforms: [macos-arm64, linux-x86_64]
+    platforms: [macos-arm64, linux-x86_64, windows-x64]
 missing_pieces: []
 demo:
   prerequisites:
