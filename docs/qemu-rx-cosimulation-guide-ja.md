@@ -201,3 +201,65 @@ python3.12 tools/workspace.py run -- python recipes/config/qemu-rx-runtime.py ve
   - `bridge.log`：TurtleBot3 の位置と、ゲストのステップ数。
 - この警告は出てよい：各プロセスの `.err` に「`Warning: Log message truncated to fit 256 byte limit.`」が、1 回につき合わせて 9 行出ます（bridge 3 行、pacer 2 行、qemu 2 行、tb3 2 行）。箱庭のコアのログは 1 行 256 バイトまでなので、それより長い行が切られたという知らせです。動作には影響しません。
 - `qemu.err` の「`qemu-system-rx: terminating on signal 15`」は、Ctrl+C のあとで launcher が QEMU を止めたときに出るものです。
+
+## 3. 測った結果
+
+### 3.1 待ちの休みで、CPU 使用率が 302 % から 11 % に下がった
+
+**測ったこと**：ライントレースをビューアなしで動かし、40 秒間のプロセスごとの CPU 使用率を、
+CPU 時間の増え方から出しました。Core の版と、待ちの休み（`HAKO_ASSET_IDLE_SLEEP_USEC`）だけを変えています。
+
+![ライントレース中のプロセスごとの CPU 使用率。直す前は QEMU、ブリッジ、TB3 がそれぞれ約 100 %、直した後はそれぞれ約 4 %](assets/qemu-rx-cpu-before-after-ja.png)
+
+| | 直す前（Core 722ce022） | 直した後（Core 2cedb9e6、休み 200 µs） | 比較用（直した後の Core、休み 0） |
+| --- | --- | --- | --- |
+| QEMU | 99.7〜100.1 % | 3.2〜3.7 % | 100.0〜100.1 % |
+| ブリッジ | 102.0〜102.3 % | 3.8〜3.9 % | 102.3 % |
+| TurtleBot3 | 99.5〜99.8 % | 3.5〜3.9 % | 99.7〜99.8 % |
+| ペーサー | 0.3〜0.4 % | 0.3〜0.5 % | 0.3〜0.4 % |
+| 合計 | 302〜303 % | 10.8〜12.1 % | 302〜303 % |
+| 実時間比 | 1.000 | 1.000 | 1.000 |
+| 楕円の 1 周 | 測っていない | 3 回とも成功（53.9〜54.4 秒） | 3 回とも成功（55.0〜55.8 秒） |
+
+（2026-12-13、Apple シリコンの Mac、各 3 回）
+
+**分かったこと**：
+
+- 直す前は、QEMU、ブリッジ、TurtleBot3 が、それぞれ CPU を 1 つずつ使い切っていました。
+  ペーサーは時間の 100 % を待っていたので、処理が重かったのではありません。
+  世界時刻を待つあいだ、休まずに聞き直し続けていただけです。
+- Core に入った待ちの休み（hakoniwa-core-pro #121）を使うと、どれも 4 % 前後に下がりました。
+  実時間比も、楕円の 1 周も変わりません。
+- 同じ新しい Core でも休みを 0 にすると、302 % に戻ります。下がった分は、休みの効果です。
+- 1 周の時間が 1 秒ほど違うのは、実時間で動かしているためです。実時間で動かすと、TurtleBot3 の軌跡は毎回少しずつ変わります。
+
+**使い分け**：休みは、実時間に合わせて動かすときだけ使います。全速で回す決定性テストでは使いません。
+設定しなければ、今までどおり休まずに聞き直します。
+
+### 3.2 プラントの決定性
+
+同じプラントのテストを 5 回動かし、5 本の記録を比べます。5 本は、共通の長さの範囲で 1 バイトも違わず、
+参照モデルの値とも一致しました（Mac と WSL2 で確認）。
+
+## 4. 限界
+
+- **シミュレーションだけです**。実機の RX につなぐ仕組みは含みません。
+- **RX62N のマシンの上で動かしています**。ゲストの CPU は選べます（RXv1〜RXv3e）。ただし、周辺の機能は QEMU が持っている分だけです。
+- **入出力は 1 つずつ、それぞれ 256 バイトまで**です。センサーやアクチュエータが増えると、PDU の割り当てを考え直す必要があります。
+- **1 回の実行につき、共有メモリの領域を 1 つ使います**。Recipe は、起動ごとに新しい領域を作ります。
+- **QEMU のスナップショットや移動（migration）は使えません**。
+- **遅い PC では、実時間に追いつかないことがあります**。実時間比が 1 を下回り、ペーサーの待ちが 0 % に近いときは、その PC の処理が足りていません。
+
+## 5. 使っている部品と版
+
+版の正本は Recipe です。
+
+| 部品 | 置き場所 | 役目 | ライセンス |
+| --- | --- | --- | --- |
+| CDEF-inc/qemu | `../cdef-qemu` | hakoniwa-asset デバイス入りの QEMU 11.1.2 | QEMU のライセンス（主に GPL-2.0） |
+| hakoniwa-qemu（hakoniwalab/hakoniwa-qemu、CDEF-inc/hakoniwa-qemu の fork） | `../hakoniwa-qemu` | ゲスト、プラント、ブリッジ、`tools/hako.py` | MIT |
+| CDEF-inc/rx-rust | `../rx-rust` | RX の Rust の実行時ライブラリ（`rx-rt`） | MIT または Apache-2.0 |
+| hakoniwa-core-pro | `../hakoniwa-core-pro` | 箱庭 Core | MIT |
+| hakoniwa-mujoco-robots | `../hakoniwa-mujoco-robots` | MuJoCo の TurtleBot3 | MIT |
+| hakoniwa-pdu-python | `../hakoniwa-pdu-python` | Launcher | MIT |
+| hakoniwa-urban-mobility | `../hakoniwa-urban-mobility` | 実時間のペーサー | MIT |
