@@ -76,8 +76,8 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-target-stm32.git
-      # TODO: Move this feat/quickstart-archives pin to v1.1.0 or its merge commit before merging the Recipe.
-      revision: 948ca7243c95b0c18d0a0fe21871af4fa3e0ff3a
+      # v1.1.0
+      revision: 425fde986f143d0882dc97616dcf1d7edcd324da
     required_artifacts:
       - {path: CMakeLists.txt, kind: file}
       - {path: examples/px4-hakoniwa/run.py, kind: file}
@@ -98,8 +98,8 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-device.git
-      # macOS and Linux follow versions.txt. Windows builds from PR #195 (feat/inproc-windows, 9bbebaf6e27f142f8ba5c9e1b10677bf2317810a).
-      revision: f54d74d4fc8e8f2d21637fab18a761c416075292
+      # versions.txt of athrill-target-stm32 v1.1.0 (includes PR #195, the Windows in-process device).
+      revision: ce3c5c8548ae5ca3be533c546f3f826232d6709d
     required_artifacts:
       - {path: board/common/CMakeLists.txt, kind: file}
       - {path: boards/pixhawk4/pixhawk4-hakoniwa.dtb, kind: file}
@@ -199,7 +199,7 @@ platform_notes:
     - Use native Linux x86_64 with libyaml-dev and pkg-config.
     - Stage the Core SDK shared libraries next to the Drone release libraries and in-process plugin under lnx/.
   windows:
-    - Native Windows x64 is not_tested. The build selects athrill-device PR 195 (feat/inproc-windows, 9bbebaf6e27f142f8ba5c9e1b10677bf2317810a).
+    - Native Windows x64 is not_tested. The build uses athrill-device ce3c5c8, which includes PR 195.
     - Requires Visual Studio 2022 C++, vcpkg and the republished Drone v5.2.0 win.zip with hako_service_c.lib.
 missing_pieces:
   - Record a clean build, launch, telemetry reception, takeoff, landing and shutdown independently on each host.
@@ -214,7 +214,7 @@ demo:
       expected: Materialize the source pins and prepare Foundation Python in the Workspace.
     - id: build
       command: python tools/recipe/athrill_px4_hawkeye.py build
-      expected: Verify the v1.0.0 release ELF and platform Drone v5.2.0 ZIP, then build athrill3, the Core PRO SDK and the in-process sensor plugin.
+      expected: Verify the v1.1.0 release ELF and platform Drone v5.2.0 ZIP, then build athrill3, the Core PRO SDK and the in-process sensor plugin.
     - id: install
       command: python tools/recipe/athrill_px4_hawkeye.py install
       expected: Stage the upstream run.py, native binaries, bindings and x500 configuration under the Recipe install directory.
@@ -254,17 +254,15 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/athrill-target-stm32
     path: examples/px4-hakoniwa
-    # TODO: Update together with the v1.1.0 source pin above.
-    revision: 948ca7243c95b0c18d0a0fe21871af4fa3e0ff3a
+    revision: 425fde986f143d0882dc97616dcf1d7edcd324da
     description: In-process runner, SDK revision, x500-gps airframe and first-boot configuration.
   - repository: hakoniwalab/athrill-target-stm32
     path: .github/workflows/quickstart.yml
-    # TODO: Update together with the v1.1.0 source pin above.
-    revision: 948ca7243c95b0c18d0a0fe21871af4fa3e0ff3a
+    revision: 425fde986f143d0882dc97616dcf1d7edcd324da
     description: Source build options, platform assets, and runtime staging.
   - repository: hakoniwalab/athrill-target-stm32
-    path: https://github.com/hakoniwalab/athrill-target-stm32/releases/download/v1.0.0/px4_fmu-v5_default.elf
-    revision: v1.0.0
+    path: https://github.com/hakoniwalab/athrill-target-stm32/releases/download/v1.1.0/px4_fmu-v5_default.elf
+    revision: v1.1.0
     description: The PX4 v1.17.0 Pixhawk 4 ELF published by Athrill STM32.
   - repository: toppers/hakoniwa-drone-core
     path: https://github.com/toppers/hakoniwa-drone-core/releases/tag/v5.2.0
@@ -272,5 +270,5 @@ source_artifacts:
     description: Platform-native Drone and MuJoCo libraries linked by the sensor device.
   - repository: hakoniwalab/athrill-device
     path: board/common/CMakeLists.txt
-    revision: 9bbebaf6e27f142f8ba5c9e1b10677bf2317810a
-    description: Windows in-process sensor build from PR 195. Native validation is pending.
+    revision: ce3c5c8548ae5ca3be533c546f3f826232d6709d
+    description: Windows in-process sensor build (PR 195, merged). Native validation is pending.

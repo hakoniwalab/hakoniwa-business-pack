@@ -84,7 +84,7 @@ python tools/recipe/athrill_px4_hawkeye.py launch --takeoff
 
 - macOS では、箱庭ドローン v5.2.0 の公開 `mac.zip` に含まれるライブラリを動かすために **macOS 27.2 以降**が必要です。
   <!-- TODO: 箱庭ドローンの公開 mac ライブラリがより古い macOS を対象に再ビルドされたら最低バージョンを見直す。 -->
-- Windows x64 は未検証です。ネイティブビルドには Visual Studio 2022 の C++ ワークロードと vcpkg（`VCPKG_ROOT`）、athrill-device の [PR #195](https://github.com/hakoniwalab/athrill-device/pull/195)（`feat/inproc-windows`、`9bbebaf6e27f142f8ba5c9e1b10677bf2317810a`）、および `hako_service_c.lib` を含む再公開版の箱庭ドローン v5.2.0 `win.zip` が必要です。
+- Windows x64 は未検証です。ネイティブビルドには Visual Studio 2022 の C++ ワークロードと vcpkg（`VCPKG_ROOT`）、Windows 版のセンサーデバイスを入れた athrill-device（[PR #195](https://github.com/hakoniwalab/athrill-device/pull/195) のマージ後、`ce3c5c8`）、および `hako_service_c.lib` を含む再公開版の箱庭ドローン v5.2.0 `win.zip` が必要です。
 - この手順で観察するのはソフトウェア上の飛行です。Recipe のビルドから着陸までの OS 別検証結果は、Recipe YAML の `validation` に記録します。
 
 ## 構成とライセンス
@@ -93,4 +93,4 @@ Athrill STM32 は JIT と tick skip を有効にしてビルドします。PX4 v
 
 - 箱庭ドローン v5.2.0 の公開バイナリは非商用ライセンスです。 [箱庭ドローンのバイナリ利用条件](https://github.com/toppers/hakoniwa-drone-core/blob/v5.2.0/LICENSE-ja.md)
 - PX4 は BSD 3-Clause です。 [PX4 のライセンス](https://github.com/PX4/PX4-Autopilot/blob/v1.17.0/LICENSE)
-- Athrill STM32 のターゲットとランチャーは MIT、Athrill コアは TOPPERS ライセンスです。 [Athrill STM32 のライセンス](https://github.com/hakoniwalab/athrill-target-stm32/blob/v1.0.0/LICENSE) · [TOPPERS ライセンス](https://www.toppers.jp/license.html)
+- Athrill STM32 のターゲットとランチャーは MIT、Athrill コアは TOPPERS ライセンスです。 [Athrill STM32 のライセンス](https://github.com/hakoniwalab/athrill-target-stm32/blob/v1.1.0/LICENSE) · [TOPPERS ライセンス](https://www.toppers.jp/license.html)

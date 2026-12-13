@@ -31,11 +31,11 @@ RECIPE_ID = "athrill-pixhawk-px4-hakoniwa-x500-hawkeye"
 RECIPE = ROOT / "recipes/examples" / f"{RECIPE_ID}.yaml"
 EXAMPLE = Path("examples/px4-hakoniwa")
 FIRMWARE = "px4_fmu-v5_default.elf"
-FIRMWARE_URL = f"https://github.com/hakoniwalab/athrill-target-stm32/releases/download/v1.0.0/{FIRMWARE}"
+FIRMWARE_URL = f"https://github.com/hakoniwalab/athrill-target-stm32/releases/download/v1.1.0/{FIRMWARE}"
 DRONE_URL = "https://github.com/toppers/hakoniwa-drone-core/releases/download/v5.2.0"
 ELF_SHA256 = PROFILES["px4-hakoniwa"]["firmware_sha256"]
 DRONE_SHA256 = PROFILES["px4-hakoniwa"]["drone_sha256"]
-WINDOWS_DEVICE_REVISION = "9bbebaf6e27f142f8ba5c9e1b10677bf2317810a"  # athrill-device PR #195
+WINDOWS_DEVICE_REVISION = "ce3c5c8548ae5ca3be533c546f3f826232d6709d"  # athrill-device with PR #195 (merged)
 LINUX_CORE_LIBS = ("libassets.so.1", "libconductor.so.1", "libshakoc.so.1")
 
 
