@@ -1,0 +1,276 @@
+id: athrill-pixhawk-px4-hakoniwa-x500-hawkeye
+title: Athrill Pixhawk 4 PX4 and In-process Hakoniwa x500 with Hawkeye
+recipe_version: 0.1
+goal:
+  user_request: Run a Pixhawk 4 PX4 firmware image locally and watch the simulated x500 take off, hover and land in Hawkeye.
+  description: >
+    Build athrill3 with JIT and tick skip and link the in-process Hakoniwa
+    sensor device against the public Hakoniwa Drone v5.2.0 SDK inputs.
+    Start the published PX4 v1.17.0 FMUv5 ELF with the x500-gps airframe
+    through the upstream run.py. Athrill and the physics run in one
+    simulation process that streams MAVLink to local desktop viewers.
+feasibility:
+  status: partially_feasible
+  confidence: medium
+  rationale:
+    - The pinned quickstart defines the software-only build, staging and launch contracts for macOS arm64 and Linux x86_64.
+    - Native Windows needs the athrill-device PR 195 source and the v5.2.0 win.zip with the C++ import library.
+validation:
+  status: not_tested
+  summary: The composed Recipe and flight have yet to be run on each host.
+  steps:
+    - {id: macos_arm64_build_and_flight, status: not_tested, evidence: []}
+    - {id: linux_x86_64_build_and_flight, status: not_tested, evidence: []}
+    - {id: windows_x64_build_and_flight, status: not_tested, evidence: []}
+constraints:
+  - simulation-only
+  - native-host-build
+  - px4-v1.17.0-published-fmuv5-elf
+  - public-hakoniwa-drone-v5.2.0-non-commercial-license
+  - one-simulation-process
+  - localhost-mavlink-udp
+target_environment:
+  required_for: executable-demo
+  status: specified
+  os: macOS | Linux | Windows
+  os_version: macOS 27.2 or newer | Ubuntu 24.04 | Windows 11
+  architecture: arm64 | x86_64 | x64
+  execution_mode: native
+  runtimes:
+    - {name: Python, required: true, version: "3.12 or later", path: work/foundation/install/python}
+    - {name: CMake and native C/C++ toolchain, required: true, path: host}
+    - {name: Hawkeye, required: true, version: "Desktop v0.5.0 or later", path: user-installed}
+execution_environment:
+  required_for: executable-demo
+  status: specified
+  workspace: {mode: managed}
+  os: macOS | Linux | Windows
+  architecture: arm64 | x86_64 | x64
+  execution_mode: native
+  gui: {required: true, status: local-hawkeye-viewer}
+  shared_memory: {required: false, access: in-process-simulation}
+  python:
+    environment: foundation-venv
+    path: work/foundation/install/python
+    version: "3.12 or later"
+    hakopy_available: not-required
+  hakoniwa:
+    install_prefix: work/foundation/install
+    hako_cmd_access: not-required
+  notes:
+    - Hawkeye is installed and opened by the user. QGroundControl is optional.
+    - The in-process Core PRO SDK is built under the Recipe workspace with the quickstart options.
+foundation_contract:
+  mode: required
+  reason: Foundation supplies Python. The Recipe builds its own pinned Core PRO CMake SDK and native flight kit.
+foundation_requirements: {}
+runtime_dependencies:
+  python:
+    interpreter: work/foundation/install/python
+    requirements: recipes/requirements/athrill-pixhawk-px4-hakoniwa-x500-hawkeye.txt
+    packages: []
+recipe_local_requirements_schema_version: 1
+recipe_local_requirements:
+  athrill-target-stm32:
+    root: {default_path: ../hawkeye-athrill-target-stm32, override_env: ATHRILL_TARGET_ROOT, relative_to: recipe_repository}
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-target-stm32.git
+      # TODO: Move this feat/quickstart-archives pin to v1.1.0 or its merge commit before merging the Recipe.
+      revision: 948ca7243c95b0c18d0a0fe21871af4fa3e0ff3a
+    required_artifacts:
+      - {path: CMakeLists.txt, kind: file}
+      - {path: examples/px4-hakoniwa/run.py, kind: file}
+      - {path: examples/px4-sih/sd_image.py, kind: file}
+      - {path: docs/px4/x500-hakoniwa-params.sh, kind: file}
+  athrill:
+    root: {default_path: ../hawkeye-athrill, override_env: ATHRILL_ROOT, relative_to: recipe_repository}
+    source: {type: git, url: https://github.com/toppers/athrill.git, revision: c5e1cd6a3a222f57c10794426134aeb604cf2f21}
+    required_artifacts:
+      - {path: cmake/AthrillCore.cmake, kind: file}
+  athrill-arm-common:
+    root: {default_path: ../hawkeye-athrill-arm-common, override_env: ATHRILL_ARM_COMMON_ROOT, relative_to: recipe_repository}
+    source: {type: git, url: https://github.com/hakoniwalab/athrill-arm-common.git, revision: fbfc3c9062afe6fcc51efa83b545dd11a6eb3e1d}
+    required_artifacts:
+      - {path: include/arm_common/arm_helpers.h, kind: file}
+  hakoniwalab-athrill-device:
+    root: {default_path: ../hawkeye-athrill-device, override_env: ATHRILL_DEVICE_ROOT, relative_to: recipe_repository}
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-device.git
+      # macOS and Linux follow versions.txt. Windows builds from PR #195 (feat/inproc-windows, 9bbebaf6e27f142f8ba5c9e1b10677bf2317810a).
+      revision: f54d74d4fc8e8f2d21637fab18a761c416075292
+    required_artifacts:
+      - {path: board/common/CMakeLists.txt, kind: file}
+      - {path: boards/pixhawk4/pixhawk4-hakoniwa.dtb, kind: file}
+      - {path: spec/bindings, kind: directory}
+  sljit:
+    root: {default_path: ../hawkeye-sljit, override_env: SLJIT_ROOT, relative_to: recipe_repository}
+    source: {type: git, url: https://github.com/zherczeg/sljit.git, revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371}
+    required_artifacts:
+      - {path: sljit_src/sljitLir.c, kind: file}
+  hakoniwa-core-pro:
+    root: {default_path: ../hawkeye-hakoniwa-core-pro, override_env: HAKO_CORE_PRO_ROOT, relative_to: recipe_repository}
+    source: {type: git, url: https://github.com/hakoniwalab/hakoniwa-core-pro.git, revision: ed2657148256e92fdd923400ea3a546c05c33474}
+    required_artifacts:
+      - {path: CMakeLists.txt, kind: file}
+      - {path: hakoniwa-pdu-registry/pdu/types, kind: directory}
+  hakoniwa-drone-core:
+    root: {default_path: ../hawkeye-hakoniwa-drone-core, override_env: HAKONIWA_DRONE_CORE_ROOT, relative_to: recipe_repository}
+    source: {type: git, url: https://github.com/toppers/hakoniwa-drone-core.git, revision: a126f15472a060cfd88f59d8d51f8d063057b0e5}
+    required_artifacts:
+      - {path: include/service/aircraft/iaircraft_service_container.hpp, kind: file}
+      - {path: thirdparty/glm/glm/glm.hpp, kind: file}
+      - {path: config, kind: directory}
+agency_boundary:
+  agent_actions:
+    - id: prepare_local_simulation
+      description: Resolve pinned sources, check release digests, and build and stage the local simulation.
+      autonomous: true
+      preconditions: [user_requested_execution, local-simulation-only, non-commercial-drone-license]
+  human_decisions:
+    - id: accept_drone_license
+      description: Determine whether the public Hakoniwa Drone non-commercial license covers the intended use.
+      required_before: [prepare_local_simulation]
+  human_actions:
+    - id: observe_flight
+      description: Install and open Hawkeye, request takeoff in the PX4 console and observe the simulation.
+      required_before: [visual_observation]
+      confirmation_required: false
+  required_permissions: [local-process-execution, downloads-of-public-build-inputs, local-network-port]
+components:
+  - {id: athrill, roles: [simulation_core]}
+  - {id: athrill-target-stm32, roles: [simulation_core, integration_boundary]}
+  - {id: hakoniwalab-athrill-device, roles: [data_model, integration_boundary]}
+  - {id: hakoniwa-drone-core, roles: [physics_runtime]}
+  - {id: hakoniwa-core-pro, roles: [simulation_core], purpose: Supply the pinned native SDK and Linux runtime dependencies.}
+  - {id: px4-hawkeye, roles: [visualizer], purpose: Display the flight from PX4 MAVLink telemetry in a user-installed application.}
+connections:
+  - from: athrill-target-stm32
+    to: hakoniwalab-athrill-device
+    interface: Devicetree and native plugin ABI
+    contract:
+      status: not_tested
+      requires: [32-bit Athrill address width, pixhawk4-hakoniwa.dtb, matching generated bindings and Athrill headers]
+  - from: hakoniwalab-athrill-device
+    to: hakoniwa-drone-core
+    interface: In-process aircraft service API
+    contract:
+      status: not_tested
+      requires: [x500-gps airframe, Hakoniwa Drone v5.2.0 libraries, platform-native plugin loader]
+  - from: hakoniwa-core-pro
+    to: hakoniwalab-athrill-device
+    interface: CMake SDK and PDU headers
+    contract:
+      status: not_tested
+      requires: [quickstart Core SDK commit, installed CMake package, matching PDU registry]
+  - from: athrill-target-stm32
+    to: px4-hawkeye
+    interface: PX4 TELEM1 MAVLink over UDP
+    contract:
+      status: not_tested
+      requires: [local Hawkeye UDP listener on 19410, bidirectional MAVLink link]
+data_flow:
+  - x500 physics -> in-process sensor plugin -> emulated Pixhawk 4 sensors -> PX4
+  - PX4 FMU motor output -> sensor plugin -> in-process x500 motors
+  - PX4 TELEM1 MAVLink -> 127.0.0.1 UDP 19410 for Hawkeye and UDP 14550 for optional QGroundControl
+time_model:
+  mode: athrill-in-process-real-time-paced
+  notes:
+    - Athrill owns emulated time and advances the aircraft through the sensor device. run.py enables JIT, tick skip and real-time pacing.
+    - The aircraft worker is a thread inside the simulator process. Viewer reception does not drive simulation time.
+artifact_sets: {}
+artifacts:
+  - id: core_sdk
+    kind: directory
+    path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500-hawkeye/build/hako-sdk
+  - id: installed_flight_kit
+    kind: directory
+    path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500-hawkeye/install/examples/px4-hakoniwa
+  - id: sd_image
+    kind: file
+    path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500-hawkeye/install/examples/px4-hakoniwa/sd.img
+platform_notes:
+  macos:
+    # TODO: Lower the runtime minimum after the published Drone libraries are rebuilt for an older macOS target.
+    - Use Apple silicon and macOS 27.2 or later for the published Drone v5.2.0 mac libraries.
+    - Install libyaml, pkg-config and GLFW on the host. The source build keeps the CI deployment target at 14.0.
+  linux:
+    - Use native Linux x86_64 with libyaml-dev and pkg-config.
+    - Stage the Core SDK shared libraries next to the Drone release libraries and in-process plugin under lnx/.
+  windows:
+    - Native Windows x64 is not_tested. The build selects athrill-device PR 195 (feat/inproc-windows, 9bbebaf6e27f142f8ba5c9e1b10677bf2317810a).
+    - Requires Visual Studio 2022 C++, vcpkg and the republished Drone v5.2.0 win.zip with hako_service_c.lib.
+missing_pieces:
+  - Record a clean build, launch, telemetry reception, takeoff, landing and shutdown independently on each host.
+  - Verify the republished Windows import library and resulting DLL load on a native x64 run.
+demo:
+  steps:
+    - id: plan
+      command: python tools/recipe.py plan --recipe recipes/examples/athrill-pixhawk-px4-hakoniwa-x500-hawkeye.yaml
+      expected: Show the pinned source checkouts and managed Python plan.
+    - id: configure
+      command: python tools/recipe.py configure --recipe recipes/examples/athrill-pixhawk-px4-hakoniwa-x500-hawkeye.yaml
+      expected: Materialize the source pins and prepare Foundation Python in the Workspace.
+    - id: build
+      command: python tools/recipe/athrill_px4_hawkeye.py build
+      expected: Verify the v1.0.0 release ELF and platform Drone v5.2.0 ZIP, then build athrill3, the Core PRO SDK and the in-process sensor plugin.
+    - id: install
+      command: python tools/recipe/athrill_px4_hawkeye.py install
+      expected: Stage the upstream run.py, native binaries, bindings and x500 configuration under the Recipe install directory.
+    - id: launch
+      command: python tools/recipe/athrill_px4_hawkeye.py launch
+      expected: Run the upstream launcher in the foreground. Add --takeoff to have run.py request simulated takeoff automatically.
+  observability:
+    success_signals:
+      - The foreground console reaches the PX4 nsh prompt.
+      - Hawkeye receives MAVLink on UDP 19410 and shows the x500 position, altitude and flight track.
+      - The console accepts commander takeoff and commander land, and the viewer shows the corresponding simulated motion.
+    failure_signals:
+      - Release checksum mismatch, a CMake failure or a missing shared-library dependency.
+      - PX4 fails its initial boot or Hawkeye receives no MAVLink telemetry.
+  cleanup:
+    owner: foreground-run.py
+    mode: foreground
+    normal:
+      interactive: Press Ctrl+C in the simulation terminal before exiting the Workspace.
+      signal: Ctrl+C
+    expected_behavior:
+      - The Athrill simulation exits and the virtual SD and F-RAM remain in the installed flight kit.
+    verification_checks:
+      - The shell prompt returns and Hawkeye stops receiving simulation telemetry.
+    cautions:
+      - Stop the running simulation before reinstalling into the same flight kit.
+expected_result: >
+  PX4 boots on the emulated Pixhawk 4 and flies the simulated x500 in the
+  Athrill process. Hawkeye shows the flight on the local UDP link.
+source_catalogs:
+  - {component_id: athrill}
+  - {component_id: athrill-target-stm32}
+  - {component_id: hakoniwalab-athrill-device}
+  - {component_id: hakoniwa-core-pro}
+  - {component_id: hakoniwa-drone-core}
+  - {component_id: px4-hawkeye}
+source_artifacts:
+  - repository: hakoniwalab/athrill-target-stm32
+    path: examples/px4-hakoniwa
+    # TODO: Update together with the v1.1.0 source pin above.
+    revision: 948ca7243c95b0c18d0a0fe21871af4fa3e0ff3a
+    description: In-process runner, SDK revision, x500-gps airframe and first-boot configuration.
+  - repository: hakoniwalab/athrill-target-stm32
+    path: .github/workflows/quickstart.yml
+    # TODO: Update together with the v1.1.0 source pin above.
+    revision: 948ca7243c95b0c18d0a0fe21871af4fa3e0ff3a
+    description: Source build options, platform assets, and runtime staging.
+  - repository: hakoniwalab/athrill-target-stm32
+    path: https://github.com/hakoniwalab/athrill-target-stm32/releases/download/v1.0.0/px4_fmu-v5_default.elf
+    revision: v1.0.0
+    description: The PX4 v1.17.0 Pixhawk 4 ELF published by Athrill STM32.
+  - repository: toppers/hakoniwa-drone-core
+    path: https://github.com/toppers/hakoniwa-drone-core/releases/tag/v5.2.0
+    revision: v5.2.0
+    description: Platform-native Drone and MuJoCo libraries linked by the sensor device.
+  - repository: hakoniwalab/athrill-device
+    path: board/common/CMakeLists.txt
+    revision: 9bbebaf6e27f142f8ba5c9e1b10677bf2317810a
+    description: Windows in-process sensor build from PR 195. Native validation is pending.
