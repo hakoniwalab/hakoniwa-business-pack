@@ -29,6 +29,17 @@ status:
     - Current main adds event-driven Twist and JointTrajectory readers, IMU body-frame regression coverage, and manifest-driven cross-platform build selection.
     - Current main also provides one manifest-driven Ackermann C++ asset for Golf Cart and Hunter V2, with PS5 operation and layered doctor/smoke/validate checks.
 capabilities:
+  - name: Recipe-installed TurtleBot3 with external pacing
+    description: >
+      The QEMU RX Recipe pin adds v2 configure, build and install for TB3 on
+      macOS and Linux. It consumes the Recipe's Core, builds the pinned
+      Endpoint against it and installs TB3 and its runtime data under the
+      shared prefix. HAKO_TB3_DISABLE_REALTIME_PACING lets an external asset
+      pace the simulation. The installed simulator registered on macOS.
+    evidence:
+      - repository: hakoniwalab/hakoniwa-mujoco-robots
+        path: tools/hako.py
+        revision: 728472f32f601f897a72e6adaf9e35c588920dfb
   - name: MuJoCo robot simulation
     description: Runs ROS/URDF-derived robot models such as TurtleBot3 Burger in MuJoCo.
     evidence:

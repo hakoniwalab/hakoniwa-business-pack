@@ -1,0 +1,67 @@
+{
+  "version": "0.1",
+  "defaults": {
+    "env": {
+      "prepend": {
+        "path": [
+          "${HAKO_PREFIX}/bin"
+        ],
+        "lib_path": [
+          "${HAKO_PREFIX}/lib"
+        ]
+      }
+    },
+    "delay_sec": 0,
+    "start_grace_sec": 0.5,
+    "stdout": "${QEMU_RUN}/${asset}.log",
+    "stderr": "${QEMU_RUN}/${asset}.err"
+  },
+  "assets": [
+    {
+      "name": "plant",
+      "activation_timing": "before_start",
+      "command": "${HAKO_PREFIX}/bin/plant",
+      "args": [
+        "custom.json"
+      ],
+      "cwd": "${QEMU_SOURCE}/pdu",
+      "readiness": {
+        "type": "hako_asset",
+        "asset_name": "Plant",
+        "timeout_sec": 15
+      }
+    },
+    {
+      "name": "qemu",
+      "activation_timing": "before_start",
+      "command": "${HAKO_PREFIX}/bin/qemu-system-rx",
+      "args": [
+        "-M",
+        "gdbsim-r5f562n8",
+        "-display",
+        "none",
+        "-serial",
+        "none",
+        "-monitor",
+        "none",
+        "-bios",
+        "${QEMU_RUN}/bios.bin",
+        "-icount",
+        "shift=4,sleep=off",
+        "-device",
+        "loader,file=${HAKO_PREFIX}/share/hakoniwa-qemu/rx-baremetal.elf,cpu-num=0",
+        "-device",
+        "hakoniwa-asset,asset=RxEcu,config=custom.json,robot=RX,addr=0xe00000,delta-us=1000,in-channel=0,out-channel=1"
+      ],
+      "cwd": "${QEMU_SOURCE}/pdu",
+      "depends_on": [
+        "plant"
+      ],
+      "readiness": {
+        "type": "hako_asset",
+        "asset_name": "RxEcu",
+        "timeout_sec": 15
+      }
+    }
+  ]
+}

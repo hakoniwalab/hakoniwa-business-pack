@@ -10,6 +10,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import webbrowser
 from pathlib import Path
 
@@ -37,17 +38,17 @@ LOCAL_REQUIREMENTS_SCHEMA_VERSION = 1
 # Version 2 adds, per dependency, a build through the component's tools/hako.py
 # and artifacts checked after that install (docs/recipe-local-component-build-ja.md).
 LOCAL_REQUIREMENTS_SCHEMA_VERSIONS = {1, 2}
-LOCAL_REQUIREMENT_OPTIONAL_FIELDS_V2 = {"build"}
+LOCAL_REQUIREMENT_OPTIONAL_FIELDS_V2 = {"build", "enabled_if_env"}
 LOCAL_ARTIFACT_OPTIONAL_FIELDS_V2 = {"phase"}
 LOCAL_ARTIFACT_PHASES = {"source", "installed"}
 LOCAL_BUILD_REQUIRED_FIELDS = {"contract"}
-LOCAL_BUILD_OPTIONAL_FIELDS = {"config", "operations"}
+LOCAL_BUILD_OPTIONAL_FIELDS = {"config", "recipe_config", "operations", "requires_installed"}
 LOCAL_BUILD_CONTRACTS = {"hako_cli"}
 LOCAL_BUILD_OPERATIONS = ("configure", "build", "install")
 RECIPE_RECEIPT_DIR = Path("share/hakoniwa/recipe-receipts")
 LOCAL_REQUIREMENT_FIELDS = {"root", "source", "required_artifacts"}
 LOCAL_ROOT_FIELDS = {"default_path", "override_env", "relative_to"}
-LOCAL_SOURCE_FIELDS = {"type", "url", "revision"}
+LOCAL_SOURCE_FIELDS = {"type", "url", "revision", "submodules"}
 LOCAL_ARTIFACT_FIELDS = {"path", "kind"}
 LOCAL_ARTIFACT_KINDS = {"file", "directory", "executable"}
 RECIPE_RUNTIME_SCHEMA_VERSION = 1
@@ -215,6 +216,8 @@ def validate_local_requirements(data: dict) -> dict[str, dict]:
             )
         else:
             requirement = _exact_fields(raw, LOCAL_REQUIREMENT_FIELDS, dependency_path)
+        if "enabled_if_env" in requirement:
+            _env_name(requirement["enabled_if_env"], f"{dependency_path}.enabled_if_env")
         root_spec = _exact_fields(
             requirement["root"], LOCAL_ROOT_FIELDS, f"{dependency_path}.root"
         )
@@ -256,6 +259,17 @@ def validate_local_requirements(data: dict) -> dict[str, dict]:
             )
         if "revision" in source:
             _required_string(source["revision"], f"{dependency_path}.source.revision")
+        if "submodules" in source:
+            submodules = source["submodules"]
+            if not isinstance(submodules, list) or any(
+                not isinstance(item, str) or not item or item.startswith("-")
+                or Path(item).is_absolute() or ".." in Path(item).parts
+                or item in {".", "./"}
+                for item in submodules
+            ):
+                raise RecipeGuideError(
+                    f"{dependency_path}.source.submodules must list dependency-relative paths"
+                )
 
         artifacts = requirement["required_artifacts"]
         if not isinstance(artifacts, list) or not artifacts:
@@ -295,7 +309,17 @@ def validate_local_requirements(data: dict) -> dict[str, dict]:
                     f"{artifact_path}.kind must be file, directory, or executable"
                 )
         if "build" in requirement:
-            _validate_local_build(requirement["build"], f"{dependency_path}.build")
+            build = requirement["build"]
+            _validate_local_build(build, f"{dependency_path}.build")
+            for prerequisite in build.get("requires_installed", []):
+                previous = result.get(prerequisite, {})
+                if "build" not in previous or (
+                    "enabled_if_env" in previous
+                    and previous["enabled_if_env"] != requirement.get("enabled_if_env")
+                ):
+                    raise RecipeGuideError(
+                        f"{dependency_path}.build.requires_installed needs an earlier enabled build: {prerequisite}"
+                    )
         result[dependency_id] = requirement
     return result
 
@@ -313,6 +337,19 @@ def _fields(value: object, required: set[str], optional: set[str], path: str) ->
     return value
 
 
+def _env_name(value: object, label: str) -> str:
+    name = _required_string(value, label)
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", name):
+        raise RecipeGuideError(f"{label} must be an environment variable name")
+    return name
+
+
+def _disabled_dependency(requirement: dict, environ=None) -> str | None:
+    name = requirement.get("enabled_if_env")
+    environ = os.environ if environ is None else environ
+    return name if name and not environ.get(name, "").strip() else None
+
+
 def _validate_local_build(raw: object, path: str) -> None:
     build = _fields(raw, LOCAL_BUILD_REQUIRED_FIELDS, LOCAL_BUILD_OPTIONAL_FIELDS, path)
     if build["contract"] not in LOCAL_BUILD_CONTRACTS:
@@ -321,6 +358,12 @@ def _validate_local_build(raw: object, path: str) -> None:
         config = Path(_required_string(build["config"], f"{path}.config"))
         if config.is_absolute() or ".." in config.parts:
             raise RecipeGuideError(f"{path}.config must stay under the dependency root")
+    if "recipe_config" in build:
+        config = Path(_required_string(build["recipe_config"], f"{path}.recipe_config"))
+        if config.is_absolute() or ".." in config.parts:
+            raise RecipeGuideError(f"{path}.recipe_config must stay under the Recipe repository")
+        if "config" in build:
+            raise RecipeGuideError(f"{path} must choose either config or recipe_config")
     operations = build.get("operations", list(LOCAL_BUILD_OPERATIONS))
     if (
         not isinstance(operations, list)
@@ -334,6 +377,18 @@ def _validate_local_build(raw: object, path: str) -> None:
             f"{path}.operations must list build and install, and may add "
             "configure (each once)"
         )
+    if "requires_installed" in build:
+        prerequisites = build["requires_installed"]
+        if (
+            "configure" not in operations
+            or not isinstance(prerequisites, list)
+            or not prerequisites
+            or any(not isinstance(item, str) or not item for item in prerequisites)
+            or len(prerequisites) != len(set(prerequisites))
+        ):
+            raise RecipeGuideError(
+                f"{path}.requires_installed must list earlier build dependencies and needs configure"
+            )
 
 
 def local_build_operations(requirement: dict) -> list[str]:
@@ -401,25 +456,35 @@ def validate_recipe_runtime(data: dict) -> dict:
         raise RecipeGuideError(
             "recipe_runtime_schema_version must be 1 when recipe_runtime is declared"
         )
-    runtime = _exact_fields(runtime, RECIPE_RUNTIME_FIELDS, "recipe_runtime")
-    environment = runtime["environment"]
-    if not isinstance(environment, dict) or not environment:
-        raise RecipeGuideError("recipe_runtime.environment must be a non-empty mapping")
-    for name, value in environment.items():
-        _required_string(name, "recipe_runtime.environment variable name")
-        if not name.replace("_", "A").isalnum() or not name[0].isalpha():
-            raise RecipeGuideError(
-                f"recipe_runtime.environment has invalid variable name: {name}"
-            )
-        if any(marker in name.upper() for marker in SECRET_ENV_MARKERS):
-            raise RecipeGuideError(
-                f"recipe_runtime.environment must not persist secret-like variable: {name}"
-            )
-        _required_string(value, f"recipe_runtime.environment.{name}")
-
-    launcher = _exact_fields(
-        runtime["launcher"], RECIPE_LAUNCHER_FIELDS, "recipe_runtime.launcher"
+    runtime = _fields(runtime, RECIPE_RUNTIME_FIELDS, {"workflow"}, "recipe_runtime")
+    _validate_runtime_environment(runtime["environment"], "recipe_runtime.environment")
+    workflow = _fields(
+        runtime.get("workflow", {}), set(),
+        {"prepare_launch", "session_environment"},
+        "recipe_runtime.workflow",
     )
+    if "prepare_launch" in workflow:
+        argv = workflow["prepare_launch"]
+        if not isinstance(argv, list) or not argv:
+            raise RecipeGuideError("recipe_runtime.workflow.prepare_launch must be a non-empty argv list")
+        for value in argv:
+            _required_string(value, "recipe_runtime.workflow.prepare_launch argument")
+    if "session_environment" in workflow:
+        if "prepare_launch" not in workflow:
+            raise RecipeGuideError("recipe_runtime.workflow.session_environment needs prepare_launch")
+        _validate_runtime_environment(
+            workflow["session_environment"], "recipe_runtime.workflow.session_environment"
+        )
+
+    launcher = _fields(
+        runtime["launcher"], RECIPE_LAUNCHER_FIELDS,
+        {"enabled_if_env", "prepend_path", "prepend_lib_path"}, "recipe_runtime.launcher",
+    )
+    if "enabled_if_env" in launcher:
+        _env_name(launcher["enabled_if_env"], "recipe_runtime.launcher.enabled_if_env")
+    for field in ("prepend_path", "prepend_lib_path"):
+        if field in launcher:
+            _required_string(launcher[field], f"recipe_runtime.launcher.{field}")
     for field in ("template", "output"):
         value = Path(_required_string(launcher[field], f"recipe_runtime.launcher.{field}"))
         if value.is_absolute() or ".." in value.parts:
@@ -431,6 +496,18 @@ def validate_recipe_runtime(data: dict) -> dict:
             "recipe_runtime.launcher.mode must be immediate, activate-only, or serve"
         )
     return runtime
+
+
+def _validate_runtime_environment(environment: object, label: str) -> None:
+    if not isinstance(environment, dict) or not environment:
+        raise RecipeGuideError(f"{label} must be a non-empty mapping")
+    for name, value in environment.items():
+        _required_string(name, f"{label} variable name")
+        if not name.replace("_", "A").isalnum() or not name[0].isalpha():
+            raise RecipeGuideError(f"{label} has invalid variable name: {name}")
+        if any(marker in name.upper() for marker in SECRET_ENV_MARKERS):
+            raise RecipeGuideError(f"{label} must not persist secret-like variable: {name}")
+        _required_string(value, f"{label}.{name}")
 
 
 def _runtime_context(recipe_path: Path, data: dict) -> tuple[dict[str, str], object]:
@@ -483,6 +560,30 @@ def resolve_recipe_environment(recipe_path: Path, data: dict) -> tuple[dict[str,
         for name, value in runtime["environment"].items()
     }
     return resolved, paths
+
+
+def _session_environment(runtime: dict, directory: Path) -> dict[str, str]:
+    variables = runtime.get("workflow", {}).get("session_environment", {})
+    context = {"RECIPE_SESSION": str(directory)}
+    return {
+        name: _expand_runtime_value(value, context, f"Recipe session environment {name}")
+        for name, value in variables.items()
+    }
+
+
+def _prepare_launch(recipe_path: Path, data: dict, workflow: dict, session: Path, env: dict) -> None:
+    context, _ = _runtime_context(recipe_path, data)
+    context["RECIPE_SESSION"] = str(session)
+    command = [
+        _expand_runtime_value(value, context, "Recipe launch preparation")
+        for value in workflow["prepare_launch"]
+    ]
+    print(">", subprocess.list2cmdline(command), flush=True)
+    completed = subprocess.run(
+        command, cwd=recipe_repository_root(recipe_path), env=env, check=False
+    )
+    if completed.returncode:
+        raise RecipeGuideError(f"Recipe launch preparation failed: exit={completed.returncode}")
 
 
 def _atomic_write_text(path: Path, content: str, *, executable: bool = False) -> None:
@@ -644,13 +745,23 @@ def inspect_local_requirements(
     platform_context = native_platform_context()
     results: list[dict] = []
     install_prefix: Path | None = None
-    if any(local_build_operations(item) for item in requirements.values()):
+    if any(
+        local_build_operations(item) and not _disabled_dependency(item, environ)
+        for item in requirements.values()
+    ):
         paths = load_foundation_module().resolve_workspace(root(), data["id"])
         install_prefix = recipe_install_prefix(paths)
     for dependency_id, requirement in requirements.items():
         dependency_root, overridden = resolve_local_requirement_root(
             recipe_path, requirement, environ
         )
+        if name := _disabled_dependency(requirement, environ):
+            results.append({
+                "dependency": dependency_id, "status": "UNAVAILABLE",
+                "root": str(dependency_root), "missing": [],
+                "notes": [f"set {name} to enable this dependency"],
+            })
+            continue
         missing: list[str] = []
         warning: str | None = None
         notes: list[str] = []
@@ -739,7 +850,7 @@ def print_local_inspection(results: list[dict]) -> None:
             print(f"  - WARNING: {result['warning']}")
         for note in result.get("notes", []):
             print(f"  - {note}")
-        if result["status"] != "SATISFIED":
+        if result["status"] == "MISSING":
             print(f"  - override with {result['override_env']}")
 
 
@@ -767,7 +878,10 @@ def recipe_python_requirements(recipe_path: Path, data: dict) -> Path | None:
     return resolved
 
 
-def _clone_repository(url: str, target: Path, *, revision: str | None = None) -> None:
+def _clone_repository(
+    url: str, target: Path, *,
+    revision: str | None = None, submodules: list[str] | None = None,
+) -> None:
     if target.exists():
         raise RecipeGuideError(f"refusing to overwrite clone target: {target}")
 
@@ -789,28 +903,29 @@ def _clone_repository(url: str, target: Path, *, revision: str | None = None) ->
             ["git", "-C", str(target), "checkout", "--detach", revision],
             "checkout",
         )
-        run_git(
-            [
-                "git",
-                "-C",
-                str(target),
-                "submodule",
-                "update",
-                "--init",
-                "--recursive",
-            ],
-            "submodule update",
-        )
+        if submodules != []:
+            run_git(_git_submodule_command(target, submodules), "submodule update")
         return
 
     # Recipe dependencies are runtime source trees, not shallow file bundles.
     # Their declared artifacts may live in nested submodules, so every managed
     # clone materializes the complete pinned repository graph by default.
-    command = ["git", "clone", "--recurse-submodules"]
+    command = ["git", "clone"]
+    if submodules is None:
+        command.append("--recurse-submodules")
     if revision:
         command.extend(["--branch", revision, "--single-branch"])
     command.extend([url, str(target)])
     run_git(command, "clone")
+    if submodules:
+        run_git(_git_submodule_command(target, submodules), "submodule update")
+
+
+def _git_submodule_command(target: Path, submodules: list[str] | None) -> list[str]:
+    command = ["git", "-C", str(target), "submodule", "update", "--init", "--recursive"]
+    if submodules:
+        command.extend(["--", *submodules])
+    return command
 
 
 def _checkout_revision(target: Path) -> str | None:
@@ -888,7 +1003,9 @@ def _git_revision_available(target: Path, revision: str) -> bool:
     return completed.returncode == 0
 
 
-def _checkout_existing_pinned_revision(target: Path, revision: str) -> None:
+def _checkout_existing_pinned_revision(
+    target: Path, revision: str, *, submodules: list[str] | None = None
+) -> None:
     current = _checkout_revision(target)
     if current is None:
         raise RecipeGuideError(f"existing source is not a git checkout: {target}")
@@ -925,18 +1042,8 @@ def _checkout_existing_pinned_revision(target: Path, revision: str) -> None:
         ["git", "-C", str(target), "checkout", "--detach", revision],
         "checkout",
     )
-    run_git(
-        [
-            "git",
-            "-C",
-            str(target),
-            "submodule",
-            "update",
-            "--init",
-            "--recursive",
-        ],
-        "submodule update",
-    )
+    if submodules != []:
+        run_git(_git_submodule_command(target, submodules), "submodule update")
     resolved = _checkout_revision(target)
     if resolved is None or resolved.lower() != revision.lower():
         raise RecipeGuideError(
@@ -1100,11 +1207,13 @@ def materialize_sources(sources: list[dict]) -> None:
         )
 
     for source in sources:
+        submodule_options = {"submodules": source["submodules"]} if "submodules" in source else {}
         if source["action"] == "clone":
             _clone_repository(
                 source["repository"],
                 Path(source["target"]),
                 revision=source.get("revision"),
+                **submodule_options,
             )
         elif source["action"] == "checkout":
             revision = source.get("revision")
@@ -1113,7 +1222,7 @@ def materialize_sources(sources: list[dict]) -> None:
                     f"checkout action requires a full commit SHA: {source['id']}"
                 )
             _checkout_existing_pinned_revision(
-                Path(source["target"]), revision
+                Path(source["target"]), revision, **submodule_options
             )
 
     for source in sources:
@@ -1203,7 +1312,11 @@ def create_recipe_plan(
     requirements = validate_local_requirements(data)
     platform_context = native_platform_context() if requirements else {}
     builds: list[dict] = []
+    unavailable = []
     for dependency_id, requirement in requirements.items():
+        if name := _disabled_dependency(requirement):
+            unavailable.append(f"{dependency_id}: set {name} to enable this dependency")
+            continue
         target, overridden = resolve_local_requirement_root(recipe_path, requirement)
         source = requirement["source"]
         source_artifacts = local_artifacts(requirement, "source")
@@ -1218,8 +1331,16 @@ def create_recipe_plan(
                     "id": dependency_id,
                     "root": str(target),
                     "contract": requirement["build"]["contract"],
-                    "config": requirement["build"].get("config"),
+                    "config": (
+                        str(_recipe_config_source(recipe_path, requirement["build"]))
+                        if "recipe_config" in requirement["build"]
+                        else requirement["build"].get("config")
+                    ),
                     "operations": operations,
+                    **(
+                        {"requires_installed": requirement["build"]["requires_installed"]}
+                        if "requires_installed" in requirement["build"] else {}
+                    ),
                     "build_dir": str(recipe_dependency_build_dir(paths, dependency_id)),
                     "install_prefix": str(recipe_install_prefix(paths)),
                 }
@@ -1249,6 +1370,8 @@ def create_recipe_plan(
                 override_env=requirement["root"]["override_env"],
             )
         )
+        if "submodules" in source:
+            sources[-1]["submodules"] = source["submodules"]
 
     python_requirements = recipe_python_requirements(recipe_path, data)
     runtime = validate_recipe_runtime(data)
@@ -1259,12 +1382,15 @@ def create_recipe_plan(
         ),
         "sources": sources,
         "builds": builds,
+        **({"unavailable": unavailable} if unavailable else {}),
         "python_requirements": str(python_requirements) if python_requirements else None,
         "runtime": (
             {
                 "action": "materialize",
                 "environment": f"work/recipes/{data['id']}/environment.json",
                 "launcher": f"work/recipes/{data['id']}/{runtime['launcher']['output']}",
+                **({"workflow": runtime["workflow"]} if "workflow" in runtime else {}),
+                **({"unavailable": message} if (message := _launcher_unavailable(runtime["launcher"])) else {}),
             }
             if runtime
             else None
@@ -1274,6 +1400,8 @@ def create_recipe_plan(
 
 def print_recipe_plan(plan: dict) -> None:
     print("Recipe plan:")
+    for item in plan.get("unavailable", []):
+        print(f"  - Recipe dependency unavailable: {item}")
     for source in plan["sources"]:
         label = (
             f"Foundation {source['id']}"
@@ -1307,6 +1435,9 @@ def print_recipe_plan(plan: dict) -> None:
                 f"  - {source['action']} for {label}: {source['target']} "
                 f"(override={source['override_env']})"
             )
+        if "submodules" in source and source["action"] in {"clone", "checkout"}:
+            selection = ", ".join(source["submodules"]) or "none"
+            print(f"    submodules: {selection}")
     foundation_plan = plan["foundation"]
     if foundation_plan is not None:
         print(f"  - Foundation status: {foundation_plan['status']}")
@@ -1325,10 +1456,19 @@ def print_recipe_plan(plan: dict) -> None:
             "  - materialize Recipe environment and Launcher: "
             f"{plan['runtime']['environment']}, {plan['runtime']['launcher']}"
         )
+        workflow = plan["runtime"].get("workflow", {})
+        if plan["runtime"].get("unavailable"):
+            print(f"  - {plan['runtime']['unavailable']}")
+        elif "prepare_launch" in workflow:
+            print(f"  - prepare launch: {subprocess.list2cmdline(workflow['prepare_launch'])}")
     for build in plan.get("builds", []):
         config = f" --config {build['config']}" if build["config"] else ""
+        prerequisites = build.get("requires_installed", [])
         steps = ", ".join(
-            f"{operation} at recipe.py {operation}" for operation in build["operations"]
+            f"configure at recipe.py build after installing {', '.join(prerequisites)}"
+            if operation == "configure" and prerequisites
+            else f"{operation} at recipe.py {operation}"
+            for operation in build["operations"]
         )
         print(
             f"  - build Recipe dependency {build['id']} with tools/hako.py{config} "
@@ -1407,18 +1547,70 @@ def read_dependency_receipt(install_prefix: Path, dependency_id: str) -> dict | 
         return None
 
 
-def run_dependency_operation(recipe_path: Path, data: dict, operation: str) -> int:
-    """Run one hako.py operation of every version 2 build, in declaration order.
+def _recipe_config_source(recipe_path: Path, build: dict) -> Path:
+    repository = recipe_repository_root(recipe_path)
+    source = (repository / build["recipe_config"]).resolve()
+    if not source.is_relative_to(repository) or not source.is_file():
+        raise RecipeGuideError(f"Recipe build manifest must be a file inside the Recipe repository: {source}")
+    return source
 
-    A later dependency may use what an earlier one installed: every operation
-    gets the same Recipe install prefix (HAKONIWA_RECIPE_INSTALL).
-    """
+
+def _expand_manifest_value(value, context: dict[str, str], label: str):
+    if isinstance(value, dict):
+        return {key: _expand_manifest_value(item, context, label) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_expand_manifest_value(item, context, label) for item in value]
+    if not isinstance(value, str):
+        return value
+
+    match = re.fullmatch(r"\$\{ENV:([^}:]+):-(.*)\}", value)
+    if match:
+        name = _env_name(match[1], label)
+        if any(marker in name.upper() for marker in SECRET_ENV_MARKERS):
+            raise RecipeGuideError(f"{label} must not persist secret-like variable: {name}")
+        return os.environ.get(name, "").strip() or match[2] or None
+    return _expand_runtime_value(value, context, label)
+
+
+def _dependency_config(
+    recipe_path: Path, data: dict, build: dict, dependency_root: Path,
+    build_dir: Path, operation: str,
+) -> Path | None:
+    if "config" in build:
+        return dependency_root / build["config"]
+    if "recipe_config" not in build:
+        return None
+
+    source = _recipe_config_source(recipe_path, build)
+    if source.suffix != ".json":
+        return source
+
+    context, _ = _runtime_context(recipe_path, data)
+    try:
+        manifest = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise RecipeGuideError(f"Could not read Recipe build manifest {source}: {exc}") from exc
+    resolved = json.dumps(_expand_manifest_value(manifest, context, str(source)), indent=2) + "\n"
+    destination = build_dir / source.name
+    if operation == "configure":
+        _atomic_write_text(destination, resolved)
+    elif not destination.is_file() or destination.read_text(encoding="utf-8") != resolved:
+        raise RecipeGuideError(
+            f"Recipe build manifest is missing or changed: {destination}; run recipe.py configure again"
+        )
+    return destination
+
+
+def run_dependency_operation(recipe_path: Path, data: dict, operation: str) -> int:
+    """Run each selected hako.py in declaration order with a shared install prefix."""
     requirements = validate_local_requirements(data)
-    selected = [
-        (dependency_id, requirement)
+    selected = {
+        dependency_id: requirement["build"]
         for dependency_id, requirement in requirements.items()
         if operation in local_build_operations(requirement)
-    ]
+        and not _disabled_dependency(requirement)
+        and not (operation == "configure" and requirement["build"].get("requires_installed"))
+    }
     if not selected:
         return 0
     foundation = load_foundation_module()
@@ -1429,15 +1621,16 @@ def run_dependency_operation(recipe_path: Path, data: dict, operation: str) -> i
             f"Foundation Python not found: {python}; run recipe.py configure first"
         )
     install_prefix = recipe_install_prefix(paths)
-    env = dict(os.environ)
-    env.update(
-        {
-            "HAKONIWA_RECIPE_ID": data["id"],
-            "HAKONIWA_RECIPE_INSTALL": str(install_prefix),
-            "HAKONIWA_FOUNDATION_INSTALL": str(paths.install_prefix),
-        }
-    )
-    for dependency_id, requirement in selected:
+    env = {
+        **os.environ,
+        "HAKONIWA_RECIPE_ID": data["id"],
+        "HAKONIWA_RECIPE_INSTALL": str(install_prefix),
+        "HAKONIWA_FOUNDATION_INSTALL": str(paths.install_prefix),
+    }
+
+    def run(dependency_id: str, step: str) -> None:
+        requirement = requirements[dependency_id]
+        build = requirement["build"]
         dependency_root, _ = resolve_local_requirement_root(recipe_path, requirement)
         hako = dependency_root / "tools" / "hako.py"
         if not hako.is_file():
@@ -1445,18 +1638,18 @@ def run_dependency_operation(recipe_path: Path, data: dict, operation: str) -> i
         build_dir = recipe_dependency_build_dir(paths, dependency_id)
         build_dir.mkdir(parents=True, exist_ok=True)
         install_prefix.mkdir(parents=True, exist_ok=True)
-        command = [str(python), str(hako), operation]
-        config = requirement["build"].get("config")
+        config = _dependency_config(recipe_path, data, build, dependency_root, build_dir, step)
+        command = [str(python), str(hako), step]
         if config:
-            command += ["--config", str(dependency_root / config)]
+            command += ["--config", str(config)]
         command += ["--build-dir", str(build_dir), "--install-dir", str(install_prefix)]
         print(f"> {subprocess.list2cmdline(command)}", flush=True)
         completed = subprocess.run(command, cwd=dependency_root, env=env, check=False)
         if completed.returncode:
             raise RecipeGuideError(
-                f"{dependency_id}: hako.py {operation} failed: exit={completed.returncode}"
+                f"{dependency_id}: hako.py {step} failed: exit={completed.returncode}"
             )
-        if operation == "install":
+        if step == "install":
             receipt = {
                 "dependency": dependency_id,
                 "recipe": data["id"],
@@ -1467,14 +1660,24 @@ def run_dependency_operation(recipe_path: Path, data: dict, operation: str) -> i
                     if (dependency_root / ".git").exists()
                     else None
                 ),
-                "contract": requirement["build"]["contract"],
-                "config": config,
+                "contract": build["contract"],
+                "config": build.get("recipe_config", build.get("config")),
                 "operations": local_build_operations(requirement),
             }
             _atomic_write_text(
                 install_prefix / RECIPE_RECEIPT_DIR / f"{dependency_id}.json",
                 json.dumps(receipt, indent=2) + "\n",
             )
+
+    installed = set()
+    for dependency_id, build in selected.items():
+        if operation == "build" and "requires_installed" in build:
+            for prerequisite in build["requires_installed"]:
+                if prerequisite not in installed:
+                    run(prerequisite, "install")
+                    installed.add(prerequisite)
+            run(dependency_id, "configure")
+        run(dependency_id, operation)
     return 0
 
 
@@ -1483,6 +1686,15 @@ def _foundation_python(foundation, paths) -> Path:
 
 
 def build_recipe(recipe_path: Path, data: dict) -> int:
+    if any(
+        item.get("build", {}).get("requires_installed")
+        and not _disabled_dependency(item)
+        for item in validate_local_requirements(data).values()
+    ):
+        inputs = inspect_local_requirements(recipe_path, data, check_installed=False)
+        if any(item["status"] == "MISSING" for item in inputs):
+            print_local_inspection(inputs)
+            raise RecipeGuideError("Recipe build inputs are not ready; run configure first")
     return run_dependency_operation(recipe_path, data, "build")
 
 
@@ -1499,6 +1711,14 @@ def _launcher_environment(recipe_path: Path, data: dict, variables: dict[str, st
     workspace = load_workspace_module()
     env = workspace.build_environment(workspace.resolve_workspace(root()))
     env.update(variables)
+    launcher = data["recipe_runtime"]["launcher"]
+    if "prepend_path" in launcher or "prepend_lib_path" in launcher:
+        context, _ = _runtime_context(recipe_path, data)
+        lib_var = "DYLD_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"
+        for field, name in (("prepend_path", "PATH"), ("prepend_lib_path", lib_var)):
+            if field in launcher:
+                path = _expand_runtime_value(launcher[field], context, f"Recipe Launcher {field}")
+                env[name] = os.pathsep.join(filter(None, (path, env.get(name))))
     env["HAKONIWA_RECIPE_ACTIVE"] = data["id"]
     env["HAKONIWA_RECIPE_ID"] = data["id"]
     return env
@@ -1521,11 +1741,27 @@ def _substitute_launcher_environment(content: str, env: dict[str, str]) -> str:
     return pattern.sub(replace, content)
 
 
-def inspect_recipe_runtime(recipe_path: Path, data: dict) -> dict:
+def _launcher_unavailable(launcher: dict) -> str | None:
+    name = launcher.get("enabled_if_env")
+    if name and not os.environ.get(name, "").strip():
+        demo = Path(launcher["template"]).stem
+        return f"Recipe Launcher {demo} unavailable: set {name} to enable this demo"
+    return None
+
+
+def inspect_recipe_runtime(
+    recipe_path: Path, data: dict, *,
+    check_executables: bool = True, session: Path | None = None,
+) -> dict:
     runtime = validate_recipe_runtime(data)
     if not runtime:
         return {"status": "NOT_DECLARED", "reasons": []}
+    unavailable = _launcher_unavailable(runtime["launcher"])
+    if unavailable:
+        return {"status": "UNAVAILABLE", "reasons": [unavailable]}
     variables, paths = resolve_recipe_environment(recipe_path, data)
+    workflow = runtime.get("workflow", {})
+    preview = paths.recipe_root / "runs" / ".unprepared-session"
     environment_path = paths.recipe_root / "environment.json"
     launcher_path = paths.recipe_root / runtime["launcher"]["output"]
     reasons: list[str] = []
@@ -1551,6 +1787,7 @@ def inspect_recipe_runtime(recipe_path: Path, data: dict) -> dict:
         reasons.append(f"Recipe Launcher is missing: {launcher_path}")
     else:
         env = _launcher_environment(recipe_path, data, variables)
+        env.update(_session_environment(runtime, session or preview))
         try:
             substituted = _substitute_launcher_environment(
                 launcher_path.read_text(encoding="utf-8"), env
@@ -1570,6 +1807,8 @@ def inspect_recipe_runtime(recipe_path: Path, data: dict) -> dict:
                     "Recipe Launcher has unresolved environment variables: "
                     + ", ".join(unresolved)
                 )
+            if not check_executables:
+                return _runtime_inspection(reasons, environment_path, launcher_path)
             defaults = launcher.get("defaults", {})
             default_env = defaults.get("env", {}) if isinstance(defaults, dict) else {}
             prepend = default_env.get("prepend", {}) if isinstance(default_env, dict) else {}
@@ -1586,7 +1825,10 @@ def inspect_recipe_runtime(recipe_path: Path, data: dict) -> dict:
                 cwd = Path(str(asset.get("cwd", defaults.get("cwd", "."))))
                 if not cwd.is_absolute():
                     cwd = (launcher_path.parent / cwd).resolve()
-                if not cwd.is_dir():
+                generated_at_launch = (
+                    "prepare_launch" in workflow and session is None and cwd.is_relative_to(preview)
+                )
+                if not cwd.is_dir() and not generated_at_launch:
                     reasons.append(f"Launcher asset {name} cwd is missing: {cwd}")
                 command = str(asset.get("command", ""))
                 if not command:
@@ -1601,25 +1843,45 @@ def inspect_recipe_runtime(recipe_path: Path, data: dict) -> dict:
                     reasons.append(
                         f"Launcher asset {name} command is not on PATH: {command}"
                     )
+    return _runtime_inspection(reasons, environment_path, launcher_path)
+
+
+def _runtime_inspection(reasons: list[str], environment: Path, launcher: Path) -> dict:
     return {
         "status": "SATISFIED" if not reasons else "MISSING",
         "reasons": reasons,
-        "environment": str(environment_path),
-        "launcher": str(launcher_path),
+        "environment": str(environment),
+        "launcher": str(launcher),
     }
 
 
-def launch_recipe(recipe_path: Path, data: dict) -> int:
-    inspection = inspect_recipe_runtime(recipe_path, data)
+def _check_launch_ready(inspection: dict) -> None:
     if inspection["status"] != "SATISFIED":
         for reason in inspection["reasons"]:
             print(f"[NG] {reason}", file=sys.stderr)
-        raise RecipeGuideError("Recipe runtime is not ready; run configure first")
-    variables, paths = resolve_recipe_environment(recipe_path, data)
+        raise RecipeGuideError("Recipe runtime is not ready; run configure and any declared build")
+
+
+def launch_recipe(recipe_path: Path, data: dict, *, replace_process: bool = False) -> int:
     runtime = validate_recipe_runtime(data)
+    workflow = runtime.get("workflow", {})
+    inspection = inspect_recipe_runtime(recipe_path, data)
+    if inspection["status"] == "UNAVAILABLE":
+        print(inspection["reasons"][0])
+        return 0
+    _check_launch_ready(inspection)
+    variables, paths = resolve_recipe_environment(recipe_path, data)
+    if "prepare_launch" in workflow:
+        runs = paths.recipe_root / "runs"
+        runs.mkdir(parents=True, exist_ok=True)
+        session = Path(tempfile.mkdtemp(prefix="run-", dir=runs))
+        variables = {**variables, **_session_environment(runtime, session)}
+        env = _launcher_environment(recipe_path, data, variables)
+        _prepare_launch(recipe_path, data, workflow, session, env)
+        _check_launch_ready(inspect_recipe_runtime(recipe_path, data, session=session))
+        print(f"Run directory: {session}", flush=True)
     launcher_path = paths.recipe_root / runtime["launcher"]["output"]
-    foundation = load_foundation_module()
-    python = foundation.foundation_python_executable(paths.foundation_python)
+    python = _foundation_python(load_foundation_module(), paths)
     command = [
         str(python),
         "-m",
@@ -1629,11 +1891,18 @@ def launch_recipe(recipe_path: Path, data: dict) -> int:
         str(launcher_path),
     ]
     print(">", subprocess.list2cmdline(command), flush=True)
-    process = subprocess.Popen(
-        command,
-        cwd=recipe_repository_root(recipe_path),
-        env=_launcher_environment(recipe_path, data, variables),
-    )
+    cwd = recipe_repository_root(recipe_path)
+    env = _launcher_environment(recipe_path, data, variables)
+    if replace_process:
+        # In the POSIX CLI, the Launcher keeps the foreground PID and receives
+        # both terminal Ctrl+C and interrupts addressed to that PID.
+        previous = Path.cwd()
+        try:
+            os.chdir(cwd)
+            os.execvpe(command[0], command, env)
+        finally:
+            os.chdir(previous)
+    process = subprocess.Popen(command, cwd=cwd, env=env)
     try:
         return process.wait()
     except KeyboardInterrupt:
@@ -1672,16 +1941,23 @@ def doctor_recipe(
         recipe_path, data, check_installed=check_installed
     )
     print_local_inspection(local_results)
-    local_satisfied = all(item["status"] == "SATISFIED" for item in local_results)
-    runtime_result = inspect_recipe_runtime(recipe_path, data)
-    if runtime_result["status"] != "NOT_DECLARED":
+    local_satisfied = all(item["status"] in {"SATISFIED", "UNAVAILABLE"} for item in local_results)
+    runtime = validate_recipe_runtime(data)
+    runtime_result = (
+        inspect_recipe_runtime(recipe_path, data, check_executables=False)
+        if not check_installed and runtime.get("workflow")
+        else inspect_recipe_runtime(recipe_path, data)
+    )
+    if runtime_result["status"] == "UNAVAILABLE":
+        print(runtime_result["reasons"][0])
+    elif runtime_result["status"] != "NOT_DECLARED":
         print(
             f"[{runtime_result['status']}] Recipe runtime: "
             f"{runtime_result['launcher']}"
         )
         for reason in runtime_result["reasons"]:
             print(f"  - {reason}")
-    runtime_satisfied = runtime_result["status"] in {"SATISFIED", "NOT_DECLARED"}
+    runtime_satisfied = runtime_result["status"] in {"SATISFIED", "NOT_DECLARED", "UNAVAILABLE"}
     return 0 if foundation_status == "SATISFIED" and local_satisfied and runtime_satisfied else 1
 
 
@@ -2057,7 +2333,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "install":
             return install_recipe(recipe_path, data, requirements_path)
         if args.command == "launch":
-            return launch_recipe(recipe_path, data)
+            return launch_recipe(recipe_path, data, replace_process=os.name == "posix")
         output = write_guide(recipe_path, data, requirements_path)
         print(f"Recipe guide: {output}")
         if args.open and not webbrowser.open(output.as_uri()):

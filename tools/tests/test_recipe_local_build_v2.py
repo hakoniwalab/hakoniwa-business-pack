@@ -258,6 +258,54 @@ class BuildFlowTest(unittest.TestCase):
         recipe.run_dependency_operation(self.recipe_path, data, "configure")
         self.assertEqual(self.calls(), [])
 
+    def test_consumer_configures_after_the_producer_installs_into_the_shared_prefix(self) -> None:
+        requirements = self.data["recipe_local_requirements"]
+        producer = requirements["fake-component"]
+        del producer["build"]["config"]
+        producer["build"]["recipe_config"] = "recipes/manifest.json"
+        (self.recipe_path.parent / "manifest.json").write_text(json.dumps({
+            "source": "${DEPENDENCY:fake-component}",
+            "toolchain": "${ENV:TEST_OPTIONAL_TOOLCHAIN:-}",
+        }))
+        requirements["consumer"] = {
+            **producer,
+            "enabled_if_env": "TEST_OPTIONAL_TOOLCHAIN",
+            "build": {
+                "contract": "hako_cli",
+                "requires_installed": ["fake-component"],
+            },
+        }
+        with mock.patch.dict(os.environ, {"TEST_OPTIONAL_TOOLCHAIN": ""}):
+            plan = recipe.create_recipe_plan(self.recipe_path, self.data)
+            self.assertEqual([build["id"] for build in plan["builds"]], ["fake-component"])
+            recipe.run_dependency_operation(self.recipe_path, self.data, "configure")
+            manifest = Path(self.calls()[0]["config"])
+            self.assertEqual(json.loads(manifest.read_text()), {
+                "source": str(self.component.resolve()),
+                "toolchain": None,
+            })
+            recipe.build_recipe(self.recipe_path, self.data)
+            self.assertEqual([call["operation"] for call in self.calls()], ["configure", "build"])
+
+        with mock.patch.dict(os.environ, {"TEST_OPTIONAL_TOOLCHAIN": '/tool "path"'}):
+            recipe.run_dependency_operation(self.recipe_path, self.data, "configure")
+            recipe.build_recipe(self.recipe_path, self.data)
+            recipe.install_recipe(self.recipe_path, self.data)
+            self.assertEqual(json.loads(manifest.read_text())["toolchain"], '/tool "path"')
+            self.assertEqual(
+                [(Path(call["build_dir"]).name, call["operation"]) for call in self.calls()[2:]],
+                [
+                    ("fake-component", "configure"),
+                    ("fake-component", "build"),
+                    ("fake-component", "install"),
+                    ("consumer", "configure"),
+                    ("consumer", "build"),
+                    ("fake-component", "install"),
+                    ("consumer", "install"),
+                ],
+            )
+            self.assertTrue(all(Path(call["install_dir"]) == self.install.resolve() for call in self.calls()))
+
     def test_recipe_install_placeholder(self) -> None:
         context, _ = recipe._runtime_context(self.recipe_path, self.data)
         self.assertEqual(Path(context["RECIPE_INSTALL"]), self.install.resolve())

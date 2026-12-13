@@ -1,0 +1,117 @@
+id: hakoniwa-qemu
+name: Hakoniwa QEMU Co-simulation Examples
+repository:
+  owner: hakoniwalab
+  name: hakoniwa-qemu
+  url: https://github.com/hakoniwalab/hakoniwa-qemu
+  visibility: public
+distribution:
+  channel: oss
+  notes:
+    - This MIT-licensed fork of CDEF-inc/hakoniwa-qemu supplies the Recipe CLI. QEMU and the toolchains have their own licenses.
+verification:
+  verified_at: 2026-12-13
+  source_revision: 1123a648b239a66e6ee9782b5087cff001cc1335
+  source_ref: feat/hako-cli
+summary: Component CLI and RX guests for QEMU plant determinism and optional MuJoCo TurtleBot3 line trace.
+category:
+  primary: tool
+  secondary: [integration, time-sync]
+status:
+  maturity: experimental
+  catalog_confidence: high
+platforms:
+  supported: [macOS, Linux]
+  notes:
+    - The Recipe CLI targets native Apple silicon macOS and x86-64 Linux.
+    - Component configure, build, install and smoke determinism passed on macOS.
+hako_cli:
+  path: tools/hako.py
+  contract_version: "1.1"
+  common_options: [--config, --build-dir, --install-dir]
+  commands:
+    doctor: {supported: true, description: Check host packages, source checkouts and supplied RX toolchains.}
+    configure: {supported: true, description: Configure from the manifest and stage the requested sources.}
+    build: {supported: true, description: Build and install Core into the shared prefix and build the declared demos.}
+    install: {supported: true, description: Install the emulator, plant, guest images and selected fixture data.}
+    test: {supported: true, description: Run the plant determinism test.}
+    smoke: {supported: true, modes: [determinism], description: Run smoke determinism to compare five plant runs and their reference model.}
+  extensions: [toolchain]
+capabilities:
+  - name: Reference-model determinism test
+    description: Runs an RX bare-metal proportional controller and C plant, then compares the common prefixes of the traces with each other and with a one-step-delay reference model.
+    evidence:
+      - repository: CDEF-inc/hakoniwa-qemu
+        path: test/determinism.sh
+        revision: 618dbfbd9461596a28681c4219cfd84dd192f391
+  - name: TurtleBot3 line-trace composition
+    description: Supplies an rx-rt Rust guest, oval course and C bridge that derives a line sensor from TurtleBot3 pose and converts RX commands to the existing gamepad PDU.
+    evidence:
+      - repository: CDEF-inc/hakoniwa-qemu
+        path: docs/linetrace.md
+        revision: 618dbfbd9461596a28681c4219cfd84dd192f391
+limitations:
+  - The MuJoCo simulator advances in 1 ms steps outside the two-phase protocol, so the full line-trace demo has no byte-identical guarantee.
+  - The line sensor is computed from pose and course geometry. It does not use camera images.
+  - The Recipe CLI installs the line-trace world and PDUs under the prefix. The upstream script also supports a source-tree workflow.
+  - The bare-metal guest uses an RX C compiler. The line-trace guest needs the CDEF-inc RX Rust compiler and a matching build and runtime CPU selection.
+interfaces:
+  inputs:
+    - name: RX and Core toolchains
+      kind: config
+      description: Recipe-selected QEMU and pinned Core PRO sources, mandatory RX GCC and optional RX Rust with rx-rt sources.
+  outputs:
+    - name: Firmware and PDU configuration
+      kind: file
+      description: Bare-metal RX ELF, line-trace ROM, robot and channel definitions and course geometry.
+    - name: Validation traces
+      kind: log
+      description: Plant steps and reference-model diff, and the line-trace bridge log with pose, interrupts and guest step counts.
+dependencies:
+  required:
+    - name: qemu-hakoniwa-asset
+      type: repository
+      description: Provides the device and the RX system emulator.
+    - name: hakoniwa-core-pro
+      type: library
+      description: Provides the lifecycle, local Conductor and shared-memory API.
+  optional:
+    - name: hakoniwa-mujoco-robots
+      type: repository
+      description: Supplies tb3_sim for the line-trace demo.
+connects_to:
+  - component_id: qemu-hakoniwa-asset
+    direction: uses
+    interface: RX ELF or ROM and hakoniwa-asset device properties
+  - component_id: hakoniwa-core-pro
+    direction: uses
+    interface: Asset and Conductor APIs and shared-memory PDU configuration
+  - component_id: hakoniwa-mujoco-robots
+    direction: uses
+    interface: TB3/base_link_pos and TB3/hako_cmd_game PDUs
+recipe_roles:
+  - role: integration_boundary
+    description: Supplies the plant or robot bridge and the PDU configuration for the selected demo.
+  - role: measurement
+    description: Collects traces, compares the controller and plant against the reference model, and logs the line-trace trajectory.
+typical_usecases:
+  - Verify firmware timing before running on an RX board.
+  - Evaluate an RX Rust controller against a MuJoCo robot.
+demo_candidates:
+  - name: RX determinism and TurtleBot3 line trace
+    description: Verify determinism with the reference plant and exercise the Rust controller with MuJoCo.
+    required_components: [hakoniwa-qemu, qemu-hakoniwa-asset, hakoniwa-core-pro, hakoniwa-mujoco-robots]
+source_refs:
+  - repository: hakoniwalab/hakoniwa-qemu
+    path: tools/hako.py
+    revision: 1123a648b239a66e6ee9782b5087cff001cc1335
+    description: Component-owned Recipe build, shared Core install and determinism smoke.
+  - repository: CDEF-inc/hakoniwa-qemu
+    path: docs/protocol.md
+    revision: 618dbfbd9461596a28681c4219cfd84dd192f391
+    description: Timing and MMIO contract, including the two-phase PDU transfer.
+  - repository: CDEF-inc/hakoniwa-qemu
+    path: docs/linetrace.md
+    revision: 618dbfbd9461596a28681c4219cfd84dd192f391
+    description: Rust and MuJoCo composition, dependencies, runtime inputs and limitations.
+tags: [qemu, rx, rust, pdu, deterministic-test, turtlebot3, mujoco, co-simulation]
