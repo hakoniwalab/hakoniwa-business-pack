@@ -1397,6 +1397,149 @@ class RecipeGuideTest(unittest.TestCase):
             self.assertEqual(guide.launch_recipe(Path("demo.yaml"), data), 0)
         process.wait.assert_has_calls([mock.call(), mock.call(timeout=10)])
 
+    def test_launch_workflow_prepares_a_distinct_session_for_stock_launcher(self) -> None:
+        workflow = {
+            "prepare_launch": ["fixture-preparer", "${RECIPE_SESSION}"],
+            "session_environment": {
+                "RUN_DIRECTORY": "${RECIPE_SESSION}",
+                "HAKO_CONFIG_PATH": "${RECIPE_SESSION}/core.json",
+            },
+        }
+        data = {
+            "id": "demo",
+            "recipe_runtime_schema_version": 1,
+            "recipe_runtime": {
+                "environment": {"DEMO_ROOT": "${RECIPE_REPOSITORY}"},
+                "workflow": workflow,
+                "launcher": {
+                    "template": "recipes/launcher/demo.json",
+                    "output": "config/launcher.json",
+                    "mode": "immediate",
+                },
+            },
+        }
+        recipe = Path("demo.yaml")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = SimpleNamespace(recipe_root=root)
+            python = root / "python/bin/python"
+            process = mock.Mock()
+            process.wait.return_value = 0
+            with mock.patch.object(
+                guide, "inspect_recipe_runtime", return_value={"status": "SATISFIED"}
+            ) as inspect, mock.patch.object(
+                guide, "resolve_recipe_environment", return_value=({"DEMO_ROOT": "/demo"}, paths)
+            ), mock.patch.object(
+                guide, "_foundation_python", return_value=python
+            ), mock.patch.object(
+                guide, "_prepare_launch"
+            ) as prepare, mock.patch.object(
+                guide, "_launcher_environment", side_effect=lambda _path, _data, variables: variables
+            ), mock.patch.object(
+                guide, "recipe_repository_root", return_value=root
+            ), mock.patch.object(guide.subprocess, "Popen", return_value=process) as popen:
+                self.assertEqual(guide.launch_recipe(recipe, data), 0)
+                self.assertEqual(guide.launch_recipe(recipe, data), 0)
+
+            first, second = (call.args[3] for call in prepare.call_args_list)
+            self.assertNotEqual(first, second)
+            self.assertEqual(first.parent, root / "runs")
+            for call, session in zip(popen.call_args_list, (first, second)):
+                self.assertEqual(call.args[0][:3], [
+                    str(python), "-m", "hakoniwa_pdu.apps.launcher.hako_launcher",
+                ])
+                self.assertEqual(call.kwargs["env"]["RUN_DIRECTORY"], str(session))
+                self.assertEqual(call.kwargs["env"]["HAKO_CONFIG_PATH"], str(session / "core.json"))
+                inspect.assert_any_call(recipe, data, session=session)
+
+    def test_qemu_launcher_is_unavailable_without_rx_rust(self) -> None:
+        path = self.recipe_dir / "qemu-rx-hakoniwa.yaml"
+        data = guide.load_recipe(path)
+        with mock.patch.dict(guide.os.environ, {"RX_TOOLCHAIN": ""}), mock.patch.object(
+            guide, "_prepare_launch"
+        ) as prepare, mock.patch.object(guide.subprocess, "Popen") as popen:
+            self.assertEqual(guide.launch_recipe(path, data), 0)
+        prepare.assert_not_called()
+        popen.assert_not_called()
+
+    def test_qemu_launcher_uses_recipe_path_and_library_on_both_platforms(self) -> None:
+        path = self.recipe_dir / "qemu-rx-hakoniwa.yaml"
+        data = guide.load_recipe(path)
+        for platform, library_path in (("darwin", "DYLD_LIBRARY_PATH"), ("linux", "LD_LIBRARY_PATH")):
+            env = {"PATH": "/foundation/bin", library_path: "/foundation/lib"}
+            workspace = SimpleNamespace(
+                resolve_workspace=lambda root: None,
+                build_environment=lambda paths: dict(env),
+            )
+            with self.subTest(platform=platform), mock.patch.object(
+                guide.sys, "platform", platform
+            ), mock.patch.object(
+                guide, "load_workspace_module", return_value=workspace
+            ), mock.patch.object(
+                guide, "_runtime_context", return_value=({"RECIPE_INSTALL": "/recipe/install"}, None)
+            ):
+                result = guide._launcher_environment(path, data, {})
+            self.assertEqual(result["PATH"], "/recipe/install/bin:/foundation/bin")
+            self.assertEqual(result[library_path], "/recipe/install/lib:/foundation/lib")
+
+    def test_posix_cli_runs_launcher_in_its_foreground_process(self) -> None:
+        data = {
+            "id": "demo",
+            "recipe_runtime_schema_version": 1,
+            "recipe_runtime": {
+                "environment": {"DEMO_ROOT": "${RECIPE_REPOSITORY}"},
+                "launcher": {
+                    "template": "recipes/launcher/demo.json",
+                    "output": "config/launcher.json",
+                    "mode": "immediate",
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = SimpleNamespace(recipe_root=root)
+            python = Path("/foundation/bin/python")
+            previous = Path.cwd()
+            with mock.patch.object(
+                guide, "inspect_recipe_runtime", return_value={"status": "SATISFIED"}
+            ), mock.patch.object(
+                guide, "resolve_recipe_environment", return_value=({}, paths)
+            ), mock.patch.object(
+                guide, "_foundation_python", return_value=python
+            ), mock.patch.object(
+                guide, "_launcher_environment", return_value={"DEMO_ROOT": "/demo"}
+            ), mock.patch.object(
+                guide, "recipe_repository_root", return_value=root
+            ), mock.patch.object(
+                guide.os, "execvpe", side_effect=OSError("exec failed")
+            ) as execvpe, mock.patch.object(guide.subprocess, "Popen") as popen:
+                with self.assertRaisesRegex(OSError, "exec failed"):
+                    guide.launch_recipe(Path("demo.yaml"), data, replace_process=True)
+            popen.assert_not_called()
+            self.assertEqual(execvpe.call_args.args[0], str(python))
+            self.assertEqual(execvpe.call_args.args[2], {"DEMO_ROOT": "/demo"})
+            self.assertEqual(Path.cwd(), previous)
+
+    def test_git_clone_can_limit_or_skip_submodules(self) -> None:
+        completed = SimpleNamespace(returncode=0)
+        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(
+            guide.subprocess, "run", return_value=completed
+        ) as run:
+            target = Path(temporary) / "dependency"
+            guide._clone_repository("https://example.invalid/demo.git", target, submodules=[])
+            self.assertEqual(run.call_count, 1)
+            self.assertNotIn("--recurse-submodules", run.call_args.args[0])
+            run.reset_mock()
+            guide._clone_repository(
+                "https://example.invalid/demo.git", target,
+                revision="a" * 40, submodules=["thirdparty/needed"],
+            )
+            self.assertEqual(
+                run.call_args.args[0],
+                ["git", "-C", str(target), "submodule", "update", "--init", "--recursive",
+                 "--", "thirdparty/needed"],
+            )
+
     def test_dynamic_experiment_guide_uses_declared_foundation_order(self) -> None:
         recipe_path = self.recipe_dir / "drone-fleet-single-host.yaml"
         data = guide.load_recipe(recipe_path)

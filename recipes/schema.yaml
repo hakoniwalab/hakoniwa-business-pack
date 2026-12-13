@@ -36,6 +36,11 @@ native_runtime_requirements:
     - Declare required and optional binary roles without selecting an OS-specific dependency inspector.
     - Delegate dependency discovery and resolution to the shared validator platform adapter.
 
+runtime_dependencies:
+  host: Informational host prerequisites keyed by platform.
+  python:
+    requirements: Repository-relative requirements file installed into Foundation Python.
+
 recipe_local_requirements:
   schema_version_field: recipe_local_requirements_schema_version
   supported_schema_versions:
@@ -50,17 +55,30 @@ recipe_local_requirements:
       - required_artifacts
     version_2_optional_fields:
       - build
+      - enabled_if_env
+    enabled_if_env: An environment variable that must be nonempty to include this dependency in source resolution, build and doctor.
     build:
       required_fields:
         - contract
       optional_fields:
         - config
+        - recipe_config
         - operations
+        - requires_installed
       contract:
         allowed:
           - hako_cli
       config:
         type: dependency_root_relative_path
+      recipe_config:
+        type: recipe_repository_relative_path
+        rule: Use in place of config. JSON manifests are rendered under the dependency build directory.
+        placeholders:
+          - Recipe runtime context
+          - "${ENV:NAME:-default} in a whole JSON string, with an empty default producing null"
+      requires_installed:
+        type: list_of_earlier_build_dependency_ids
+        rule: Requires configure. During recipe.py build, install the listed components before configuring and building this component.
       operations:
         type: non_empty_list
         allowed:
@@ -69,8 +87,8 @@ recipe_local_requirements:
           - install
         rule: must contain build and install; run in the order configure, build, install
       semantics:
-        - recipe.py configure, build and install each run the same hako.py operation of every dependency with a build, in declaration order.
-        - "Command: <Foundation Python> tools/hako.py <operation> [--config <dependency root>/<config>] --build-dir work/recipes/<id>/build/<dependency> --install-dir work/recipes/<id>/install, run in the dependency root."
+        - recipe.py configure, build and install each run the same hako.py operation of every dependency with a build, in declaration order, with configure deferred for requires_installed.
+        - "Command: <Foundation Python> tools/hako.py <operation> [--config <manifest>] --build-dir work/recipes/<id>/build/<dependency> --install-dir work/recipes/<id>/install, run in the dependency root."
         - The environment adds HAKONIWA_RECIPE_ID, HAKONIWA_RECIPE_INSTALL and HAKONIWA_FOUNDATION_INSTALL.
         - recipe.py install writes work/recipes/<id>/install/share/hakoniwa/recipe-receipts/<dependency>.json with the checkout revision.
     root:
@@ -97,6 +115,11 @@ recipe_local_requirements:
       optional_fields:
         - url
         - revision
+        - submodules
+      submodules:
+        type: list_of_dependency_relative_paths
+        default: initialize_all_recursively
+        empty: skip_submodule_initialization
       configure_semantics:
         local: Never materialized; an absent root is reported as missing.
         git: Clone only through an explicit recipe.py configure operation.
@@ -134,6 +157,8 @@ recipe_runtime:
   required_fields:
     - environment
     - launcher
+  optional_fields:
+    - workflow
   environment:
     type: non_empty_mapping
     values: strings expanded from RECIPE_REPOSITORY, RECIPE_WORKSPACE, RECIPE_INSTALL, FOUNDATION_ROOT, FOUNDATION_INSTALL, FOUNDATION_PYTHON, NATIVE_BIN_PREFIX, NATIVE_EXECUTABLE_SUFFIX, NATIVE_SHARED_LIBRARY_SUFFIX, or DEPENDENCY:<id>
@@ -143,11 +168,24 @@ recipe_runtime:
       - template
       - output
       - mode
+    optional_fields:
+      - enabled_if_env
+      - prepend_path
+      - prepend_lib_path
+    enabled_if_env: Reports the Launcher as unavailable when the named environment variable is empty.
+    prepend_path: Runtime path or placeholder prepended to the Launcher process PATH.
+    prepend_lib_path: Runtime path or placeholder prepended to the platform library path on macOS or Linux.
     mode:
       allowed:
         - immediate
         - activate-only
         - serve
+  workflow:
+    optional_fields:
+      - prepare_launch
+      - session_environment
+    prepare_launch: Nonempty argv list run without a shell. Receives RECIPE_SESSION for a new directory under the Recipe workspace runs directory.
+    session_environment: Environment passed only to prepare_launch and its foreground Launcher
 
 doctor_contract:
   mutation: none
