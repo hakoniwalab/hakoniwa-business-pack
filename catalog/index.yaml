@@ -881,8 +881,8 @@ components:
   - time-sync
   maturity: experimental
   distribution: oss
-  summary: Component CLI and RX guests for QEMU plant determinism and optional
-    MuJoCo TurtleBot3 line trace.
+  summary: Component CLI and RX guests for QEMU plant determinism and optional MuJoCo
+    TurtleBot3 line trace.
   recipe_roles:
   - integration_boundary
   - measurement
