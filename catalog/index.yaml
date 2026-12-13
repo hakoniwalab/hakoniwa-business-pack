@@ -873,6 +873,33 @@ components:
   - tcp-mux
   - control-plane
   catalog_path: components/hakoniwa-pdu-rpc.yaml
+- id: hakoniwa-qemu
+  name: Hakoniwa QEMU Co-simulation Examples
+  category: tool
+  secondary_categories:
+  - integration
+  - time-sync
+  maturity: experimental
+  distribution: oss
+  summary: Component CLI and RX guests for QEMU plant determinism and optional
+    MuJoCo TurtleBot3 line trace.
+  recipe_roles:
+  - integration_boundary
+  - measurement
+  connects_to:
+  - qemu-hakoniwa-asset
+  - hakoniwa-core-pro
+  - hakoniwa-mujoco-robots
+  tags:
+  - qemu
+  - rx
+  - rust
+  - pdu
+  - deterministic-test
+  - turtlebot3
+  - mujoco
+  - co-simulation
+  catalog_path: components/hakoniwa-qemu.yaml
 - id: hakoniwa-robot-arm-pack
   name: Hakoniwa Robot Arm Pack (construction machine)
   category: physics-environment
@@ -1166,6 +1193,32 @@ components:
   - athrill
   tags: []
   catalog_path: components/hakoniwalab-athrill-device.yaml
+- id: qemu-hakoniwa-asset
+  name: QEMU Hakoniwa Asset Device
+  category: simulation-core
+  secondary_categories:
+  - simulator
+  - integration
+  - time-sync
+  - binary-contract
+  maturity: experimental
+  distribution: oss
+  summary: QEMU fork with a guest MMIO device that registers a Hakoniwa asset and
+    exchanges shared-memory PDUs in two virtual-time phases.
+  recipe_roles:
+  - simulation_core
+  - integration_boundary
+  connects_to:
+  - hakoniwa-core-pro
+  tags:
+  - qemu
+  - rx
+  - rx62n
+  - mmio
+  - pdu
+  - virtual-time
+  - co-simulation
+  catalog_path: components/qemu-hakoniwa-asset.yaml
 - id: tobas
   name: Tobas
   category: tool

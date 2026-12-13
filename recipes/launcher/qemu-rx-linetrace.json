@@ -1,0 +1,137 @@
+{
+  "version": "0.1",
+  "defaults": {
+    "env": {
+      "prepend": {
+        "path": [
+          "${HAKO_PREFIX}/bin"
+        ],
+        "lib_path": [
+          "${HAKO_PREFIX}/lib"
+        ]
+      }
+    },
+    "delay_sec": 0,
+    "start_grace_sec": 0.5,
+    "stdout": "${QEMU_RUN}/${asset}.log",
+    "stderr": "${QEMU_RUN}/${asset}.err"
+  },
+  "assets": [
+    {
+      "name": "linetrace-bridge",
+      "activation_timing": "before_start",
+      "command": "${HAKO_PREFIX}/bin/linetrace-bridge",
+      "args": [
+        "linetrace-asset-pdudef.json",
+        "10000"
+      ],
+      "cwd": "${QEMU_RUN}/pdu",
+      "stdout": "${QEMU_RUN}/bridge.log",
+      "stderr": "${QEMU_RUN}/bridge.err",
+      "env": {
+        "set": {
+          "HAKO_CONDUCTOR_IDLE_SLEEP_USEC": "100",
+          "HAKO_ASSET_IDLE_SLEEP_USEC": "200"
+        }
+      },
+      "readiness": {
+        "type": "hako_asset",
+        "asset_name": "LineTraceBridge",
+        "timeout_sec": 15
+      }
+    },
+    {
+      "name": "pacer",
+      "activation_timing": "before_start",
+      "command": "${HAKO_FOUNDATION_PYTHON}",
+      "args": [
+        "${QEMU_RUNTIME}",
+        "pace",
+        "${HAKO_ASSETS_LIBRARY}",
+        "${QEMU_URBAN}/apps/realtime/realtime_pacer.py",
+        "${QEMU_URBAN}/config/realtime/pacer-asset.json",
+        "--asset-name",
+        "RxRealtimePacer",
+        "--delta-msec",
+        "5",
+        "--max-delay-msec",
+        "10"
+      ],
+      "cwd": "${QEMU_RUN}",
+      "depends_on": [
+        "linetrace-bridge"
+      ],
+      "readiness": {
+        "type": "hako_asset",
+        "asset_name": "RxRealtimePacer",
+        "timeout_sec": 15
+      }
+    },
+    {
+      "name": "tb3",
+      "activation_timing": "before_start",
+      "command": "${HAKO_PREFIX}/bin/tb3_sim",
+      "args": [],
+      "cwd": "${QEMU_RUN}",
+      "depends_on": [
+        "pacer"
+      ],
+      "env": {
+        "set": {
+          "HAKO_TB3_DISABLE_CONDUCTOR_START": "1",
+          "HAKO_TB3_MANIFEST_PATH": "${QEMU_RUN}/tb3-linetrace-asset.json",
+          "HAKO_TB3_COMMAND_DEADZONE": "0",
+          "HAKO_TB3_MAX_YAW_RATE": "2.5",
+          "HAKO_TB3_MAX_YAW_ACCELERATION": "20",
+          "HAKO_TB3_MAX_LINEAR_ACCELERATION": "1",
+          "HAKO_TB3_ENABLE_VIEWER": "1",
+          "HAKO_TB3_DISABLE_VIEWER": "${HAKO_TB3_DISABLE_VIEWER:0}",
+          "HAKO_TB3_DISABLE_REALTIME_PACING": "1",
+          "HAKO_ASSET_IDLE_SLEEP_USEC": "200"
+        }
+      },
+      "readiness": {
+        "type": "hako_asset",
+        "asset_name": "tb3_sim",
+        "timeout_sec": 15
+      }
+    },
+    {
+      "name": "qemu",
+      "activation_timing": "before_start",
+      "command": "${HAKO_PREFIX}/bin/qemu-system-rx",
+      "args": [
+        "-M",
+        "gdbsim-r5f562n8",
+        "-display",
+        "none",
+        "-serial",
+        "none",
+        "-monitor",
+        "none",
+        "-cpu",
+        "rxv3e",
+        "-bios",
+        "${HAKO_PREFIX}/share/hakoniwa-qemu/rx-linetrace.rom",
+        "-icount",
+        "shift=7,sleep=off",
+        "-device",
+        "hakoniwa-asset,asset=RxLineTrace,config=rx.json,robot=RX,addr=0xe00000,delta-us=10000,in-channel=0,out-channel=1,in-size=16,out-size=16"
+      ],
+      "cwd": "${QEMU_RUN}/pdu",
+      "depends_on": [
+        "tb3"
+      ],
+      "readiness": {
+        "type": "hako_asset",
+        "asset_name": "RxLineTrace",
+        "timeout_sec": 15
+      },
+      "env": {
+        "set": {
+          "HAKO_ASSET_IDLE_SLEEP_USEC": "200"
+        }
+      }
+    }
+  ]
+}

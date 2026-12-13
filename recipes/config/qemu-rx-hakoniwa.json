@@ -1,0 +1,14 @@
+{
+  "paths": {
+    "hakoniwa_core_pro_root": "${DEPENDENCY:hakoniwa-core-pro}",
+    "qemu_root": "${DEPENDENCY:qemu-hakoniwa-asset}",
+    "rx_rust_root": "${DEPENDENCY:rx-rust}"
+  },
+  "toolchains": {
+    "rx_gcc": "${ENV:RX_GCC:-rx-elf-gcc}",
+    "rx_rust": "${ENV:RX_TOOLCHAIN:-}"
+  },
+  "build": {
+    "rx_cpu": "rxv3e"
+  }
+}

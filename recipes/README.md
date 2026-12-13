@@ -193,6 +193,10 @@ variable. Direct `foundation.py` commands remain available for component and CI
 maintenance, but Recipe users need only `recipe.py`. The contract is defined in
 [`recipes/schema.yaml`](schema.yaml).
 
+Git dependencies may declare `source.submodules` to restrict initialization
+to named paths. An empty list skips submodule initialization for that dependency.
+Omitting it uses recursive initialization.
+
 ### Building A Recipe Dependency (version 2)
 
 A Recipe-specific native component (not a Foundation component) is built and
@@ -233,6 +237,19 @@ python tools/recipe.py install --recipe path/to/<recipe-id>.yaml    # hako.py in
 | `configure` ends with a doctor that skips installed artifacts | They come after `build` and `install` |
 | `${RECIPE_INSTALL}` is available in `recipe_runtime.environment` | A launcher can find installed files |
 
+Use `build.recipe_config` for a manifest in the Recipe repository in place of
+`build.config`. Recipe JSON manifests expand runtime placeholders such as
+`${DEPENDENCY:hakoniwa-core-pro}` and are written under the dependency build
+directory. A whole JSON string `${ENV:NAME:-default}` reads a user input.
+An empty default yields JSON `null`. Keep those inputs consistent through
+configure, build and install.
+
+A dependency with `build.requires_installed` names earlier v2 builds it needs
+in the shared prefix before configure. `recipe.py build` installs those
+prerequisites after building them, then configures and builds the dependent
+component. A dependency with `enabled_if_env` is included when the variable
+has a value.
+
 A source delivery without git information marks its root with an empty
 `.hakoniwa-repository-root` file; `recipe.py` takes the directory holding it as
 the Recipe repository. A delivery tool that filters files by extension must
@@ -262,6 +279,14 @@ client terminals first run `workspace.py enter`, then source the generated
 Recipe activation when they require the same resolved runtime paths. Secrets,
 tokens, passwords, credentials, and API keys must not be persisted in this
 runtime contract.
+
+`recipe_runtime.workflow.prepare_launch` receives a new `${RECIPE_SESSION}`
+directory for run-specific inputs. `session_environment` adds values for
+preparation and the Launcher. Use `launcher.prepend_path` and
+`launcher.prepend_lib_path` when the Launcher process itself needs a
+Recipe-installed command or library. On POSIX the foreground CLI becomes the
+Launcher and receives terminal interrupts and signals at the same PID.
+An unset `launcher.enabled_if_env` variable reports the demo as unavailable.
 
 Cross-platform native Recipes may use `${NATIVE_BIN_PREFIX}`,
 `${NATIVE_EXECUTABLE_SUFFIX}` and `${NATIVE_SHARED_LIBRARY_SUFFIX}` in declared
@@ -334,6 +359,58 @@ accepts that artifact from CPython 3.12 or any later 3.x Foundation interpreter.
 An explicit `soabi` Receipt still requires an exact SOABI match. A system
 Python, an undeclared compatibility copy, or an import from another venv is not
 compatible evidence.
+
+## QEMU RX Plant And TurtleBot3
+
+The [QEMU RX Recipe](examples/qemu-rx-hakoniwa.yaml) targets Apple silicon
+macOS and x86-64 Linux, including Ubuntu 24.04 on WSL2. Its platform-specific
+host packages are listed in the Recipe. The QEMU fork builds and installs the
+only Core used at runtime. MuJoCo Robots configures after that Core is
+available and builds its pinned Endpoint against it. MuJoCo configure may
+download the pinned SDK. QEMU configure may download pinned QEMU subprojects
+and Core dependencies.
+
+Prepare RX GCC explicitly and export `RX_GCC` as the absolute path to
+`rx-elf-gcc`, or put that command on PATH. With `RX_TOOLCHAIN` unset the
+plant remains available and line trace is reported as unavailable.
+
+The QEMU fork documents its [explicit toolchain setup and locked Cargo fetch](https://github.com/hakoniwalab/hakoniwa-qemu/blob/1123a648b239a66e6ee9782b5087cff001cc1335/README.md#building-with-toolshakopy).
+From its checkout, Linux users run `python3.12 tools/hako.py toolchain fetch
+--build-dir "$PWD/build/toolchains"` for RX Rust. Supply RX GCC separately.
+To build GNU RX GCC, run `python3.12 tools/hako.py toolchain build --build-dir
+"$PWD/build/toolchains" --rx-rust-root ../rx-rust`. On macOS that command also
+builds RX Rust from source and can take hours. Prepare the Rust submodules and
+host packages listed in the QEMU fork's README first. For line trace, export
+`RX_TOOLCHAIN` as the absolute toolchain directory before Recipe configure.
+After configure, run the component's locked Cargo fetch with `BUILD_DIR` set
+to the absolute Recipe `build/hakoniwa-qemu` directory. Then build and install.
+
+```bash
+recipe=recipes/examples/qemu-rx-hakoniwa.yaml
+python3.12 tools/recipe.py plan --recipe "$recipe"
+python3.12 tools/recipe.py configure --recipe "$recipe"
+# With RX_TOOLCHAIN set, do the QEMU component's locked Cargo fetch here.
+python3.12 tools/recipe.py build --recipe "$recipe"
+python3.12 tools/recipe.py install --recipe "$recipe"
+
+work_root="${HAKONIWA_WORK_DIR:-work}"
+recipe_work="$work_root/recipes/qemu-rx-hakoniwa"
+"$work_root/foundation/install/python/bin/python" "${HAKO_QEMU_EXAMPLE_SOURCE:-../hakoniwa-qemu}/tools/hako.py" smoke determinism \
+  --config "$recipe_work/build/hakoniwa-qemu/qemu-rx-hakoniwa.json" \
+  --build-dir "$recipe_work/build/hakoniwa-qemu" --install-dir "$recipe_work/install"
+
+# With RX_TOOLCHAIN set, stop the headless run with Ctrl+C after a lap.
+HAKO_TB3_DISABLE_VIEWER=1 python3.12 tools/recipe.py launch --recipe "$recipe"
+python3.12 recipes/config/qemu-rx-runtime.py verify --latest
+```
+
+The optional plant Launcher template also uses installed binaries. To use it
+directly with the stock Launcher, activate the Recipe environment, prepend
+`$HAKO_PREFIX/bin` to PATH, choose an absolute `QEMU_RUN` directory and set
+`HAKO_CONFIG_PATH="$QEMU_RUN/cpp_core_config.json"`. Run `python3.12
+recipes/config/qemu-rx-runtime.py prepare-determinism "$QEMU_RUN"` before
+passing `recipes/launcher/qemu-rx-determinism.json` to the Launcher. The
+component's `smoke determinism` is the five-run reference check.
 
 ## Target Environment Requirement
 

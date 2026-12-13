@@ -1,0 +1,3 @@
+version: 1
+build:
+  dir: auto

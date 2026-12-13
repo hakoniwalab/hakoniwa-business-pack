@@ -1,0 +1,94 @@
+id: qemu-hakoniwa-asset
+name: QEMU Hakoniwa Asset Device
+repository:
+  owner: CDEF-inc
+  name: qemu
+  url: https://github.com/CDEF-inc/qemu
+  visibility: public
+distribution:
+  channel: oss
+  notes:
+    - The Hakoniwa device source declares GPL-2.0-or-later.
+    - The device is provided by the CDEF-inc fork on hakoniwa/v11.1.
+verification:
+  verified_at: 2026-12-13
+  source_revision: 759935a595f7e252e8889fb4c6a8ab9caed82b23
+  source_ref: hakoniwa/v11.1
+summary: QEMU fork with a guest MMIO device that registers a Hakoniwa asset and exchanges shared-memory PDUs in two virtual-time phases.
+category:
+  primary: simulation-core
+  secondary: [simulator, integration, time-sync, binary-contract]
+status:
+  maturity: experimental
+  catalog_confidence: high
+  notes:
+    - The reference machine is gdbsim-r5f562n8 (RX62N board).
+    - The pinned fork supports RXv1, RXv2, RXv3 and RXv3e CPU selection on that board.
+    - The QEMU RX Recipe consumes this checkout as source. The hakoniwa-qemu component CLI builds the emulator against the Recipe Core.
+capabilities:
+  - name: QEMU guest as a Hakoniwa asset
+    description: A host asset thread registers with Core PRO and exposes time, step count and PDU data to the guest through MMIO.
+    evidence:
+      - repository: CDEF-inc/qemu
+        path: hw/misc/hakoniwa.c
+        revision: 759935a595f7e252e8889fb4c6a8ab9caed82b23
+  - name: Two-phase virtual-time synchronization
+    description: A QEMU virtual-clock timer hands off to the asset thread, which writes the output PDU, waits half a step, reads the input PDU, waits the other half and resumes the guest.
+    evidence:
+      - repository: CDEF-inc/qemu
+        path: hw/misc/hakoniwa.c
+        revision: 759935a595f7e252e8889fb4c6a8ab9caed82b23
+limitations:
+  - One input and one output PDU channel, each up to 256 bytes.
+  - Two-phase determinism requires the participating assets to obey the same write and read phases.
+  - The device has no interrupt output. The reference Rust guest uses the RX CMT0 interrupt to observe step completion.
+  - QEMU migration and VM snapshots are disabled while the device is present.
+  - The reusable device code does not establish verification on a board or CPU family outside the RX reference.
+interfaces:
+  inputs:
+    - name: Guest firmware and MMIO output
+      kind: file
+      description: RX ELF or ROM for the selected CPU. The guest writes the outgoing PDU into its MMIO window.
+    - name: Core asset configuration
+      kind: config
+      description: Asset name, PDU definition, robot name, MMIO address, even step duration and channel IDs and sizes.
+  outputs:
+    - name: Guest MMIO input and time registers
+      kind: pdu
+      description: Received PDU bytes, box-world time in microseconds and a completed step counter.
+  protocols:
+    - name: Hakoniwa shared memory
+      role: local
+      notes: Core PRO asset API, with a two-phase PDU exchange above the transport.
+dependencies:
+  required:
+    - name: hakoniwa-core-pro
+      type: library
+      description: Provides the installed hako_asset.h and assets library detected by Meson.
+connects_to:
+  - component_id: hakoniwa-core-pro
+    direction: uses
+    interface: C asset API, shared-memory PDU and simulation time
+    notes: Use the same Core build and mmap configuration for all host participants in a run.
+recipe_roles:
+  - role: simulation_core
+    description: Executes the firmware on the selected QEMU board and CPU.
+  - role: integration_boundary
+    description: Maps guest MMIO to Hakoniwa channels and participates in virtual-time synchronization.
+typical_usecases:
+  - Exercise RX firmware against a software plant with repeatable simulation-time inputs.
+  - Use an emulated MCU to run the controller for a simulated robot.
+demo_candidates:
+  - name: QEMU RX controller in the loop
+    description: Run the same bare-metal controller and plant five times and compare against a reference model.
+    required_components: [qemu-hakoniwa-asset, hakoniwa-qemu, hakoniwa-core-pro]
+source_refs:
+  - repository: CDEF-inc/qemu
+    path: hw/misc/hakoniwa.c
+    revision: 759935a595f7e252e8889fb4c6a8ab9caed82b23
+    description: Device registers, timer, asset callback, synchronization and snapshot restrictions.
+  - repository: CDEF-inc/qemu
+    path: meson.build
+    revision: 759935a595f7e252e8889fb4c6a8ab9caed82b23
+    description: Discovery of the Core PRO library and header.
+tags: [qemu, rx, rx62n, mmio, pdu, virtual-time, co-simulation]

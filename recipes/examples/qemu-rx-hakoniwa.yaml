@@ -1,0 +1,504 @@
+id: qemu-rx-hakoniwa
+title: QEMU RX lockstep and MuJoCo TurtleBot3 line trace
+recipe_version: 0.3
+
+goal:
+  user_request: QEMU の RX ファームウェアを箱庭アセットにして、決定性テストと Rust による TurtleBot3 の楕円周回を Apple silicon macOS と x86-64 Linux で再現したい。
+  description: >
+    Reproduce the plant determinism test in CDEF-inc/hakoniwa-qemu
+    test/determinism.sh and the RXv3e Rust line trace in docs/linetrace.md.
+    Check the plant trace against the reference model and verify one oval lap
+    with TurtleBot3 in MuJoCo.
+
+feasibility:
+  status: feasible
+  confidence: high
+  rationale:
+    - The pinned public QEMU fork provides the RX machine and the Hakoniwa asset device.
+    - The integration repository supplies the plant, reference model, Rust guest, course and bridge.
+    - The QEMU component builds the plant and composes with the MuJoCo component through one Recipe-installed Core.
+    - The Rust toolchain is an explicit prerequisite for the optional line trace. The plant requires only RX GCC.
+
+validation:
+  status: partially_verified
+  verified_at: 2026-12-13
+  summary: >
+    In the upstream-script reproduction on macOS 27.2.1 arm64, five native plant runs had 291 byte-identical
+    common trace lines and matched the reference model. In the headless native
+    MuJoCo run, the pinned RXv3e Rust guest drove TurtleBot3 around the oval
+    in 53.60 simulated seconds. On macOS the QEMU v2 CLI passed determinism
+    and the MuJoCo v2 CLI installed a TB3 that registered with the QEMU-built
+    Core. The assembled v2 Recipe and Linux runtime have yet to be exercised.
+  steps:
+    - id: macos_qemu_hako_cli
+      status: verified
+      evidence:
+        - repository: hakoniwalab/hakoniwa-qemu
+          path: tools/hako.py
+          revision: 1123a648b239a66e6ee9782b5087cff001cc1335
+      notes:
+        - Component doctor, configure, build, install and smoke determinism passed on Apple silicon.
+    - id: macos_tb3_hako_cli
+      status: verified
+      evidence:
+        - repository: hakoniwalab/hakoniwa-mujoco-robots
+          path: tools/hako.py
+          revision: 728472f32f601f897a72e6adaf9e35c588920dfb
+      notes:
+        - TB3 installed into the QEMU prefix and registered with that Core from the installed files.
+    - id: upstream_two_phase_determinism
+      status: verified
+      evidence:
+        - repository: CDEF-inc/hakoniwa-qemu
+          path: test/determinism.sh
+          revision: 618dbfbd9461596a28681c4219cfd84dd192f391
+      notes:
+        - The test compares the common prefixes of five runs with the one-step-delay reference in test/model.py.
+    - id: upstream_linetrace
+      status: verified
+      evidence:
+        - repository: CDEF-inc/hakoniwa-qemu
+          path: docs/linetrace.md
+          revision: 618dbfbd9461596a28681c4219cfd84dd192f391
+      notes:
+        - The upstream line-trace documentation records an oval lap with RXv3e in about 53 simulated seconds.
+    - id: macos_native_core_and_qemu
+      status: verified
+      evidence:
+        - repository: CDEF-inc/hakoniwa-qemu
+          path: scripts/build-qemu.sh
+          revision: 618dbfbd9461596a28681c4219cfd84dd192f391
+      notes:
+        - Built matching Mach-O arm64 Core and QEMU 11.1.2 binaries on macOS 27.2.1 on 2026-12-13.
+        - QEMU reported the hakoniwa-asset device and the RXv3e CPU for the reference machine.
+    - id: macos_native_mujoco_build
+      status: verified
+      evidence:
+        - repository: hakoniwalab/hakoniwa-mujoco-robots
+          path: build.bash
+          revision: 4fa33d8740a65b7b45468ab5e12b07bdb0515ac4
+      notes:
+        - Built arm64 tb3_sim and the C line-trace bridge against the pinned Core on macOS 27.2.1 on 2026-12-13.
+        - tb3_sim links MuJoCo 3.16.0 from the official macOS wheel. Its runtime behavior is tracked by the separate line-trace step.
+    - id: macos_native_determinism
+      status: verified
+      evidence:
+        - repository: CDEF-inc/hakoniwa-qemu
+          path: test/determinism.sh
+          revision: 618dbfbd9461596a28681c4219cfd84dd192f391
+      notes:
+        - On 2026-12-13 macOS 27.2.1 arm64 ran the unmodified upstream bare-metal guest built with RX GCC 14.2.0 and Binutils 2.43.
+        - The upstream script returned PASS. All five traces matched byte-for-byte over the 291 lines common to the 20-second runs, and the plant values matched the model.
+    - id: macos_native_rx_rust
+      status: verified
+      evidence:
+        - repository: CDEF-inc/rx-rust
+          path: scripts/bootstrap.toml.in
+          revision: 41e6f7dec29c7b04dba1f0f6cf16ad2c1458db72
+      notes:
+        - Built Mach-O arm64 LLVM 23.1.5 with AArch64 and RX targets and Rust 1.100.0 with the rx-none-elf sysroot.
+        - The original guest built with RX_CPU=rxv3e and its pinned Cargo.lock. The resulting ROM was 524288 bytes.
+    - id: macos_native_linetrace
+      status: verified
+      evidence:
+        - repository: CDEF-inc/hakoniwa-qemu
+          path: scripts/run-linetrace.sh
+          revision: 618dbfbd9461596a28681c4219cfd84dd192f391
+      notes:
+        - The native RXv3e Rust guest and headless MuJoCo completed the loop in 53.60 simulated seconds on macOS 27.2.1 arm64.
+        - The track reached all three course regions and returned near the start after a full revolution around the course center.
+        - The bridge reported 5370 guest steps at the lap and a modal CMT0 interrupt count of 10.
+        - Use the pose and guest-step verification for the lap. Host-dependent wall-clock throughput is recorded separately.
+    - id: macos_launcher_paced_ctrl_c
+      status: verified
+      notes:
+        - The stock Launcher loaded qemu-rx-linetrace.json in a macOS PTY with the viewer disabled. All four assets registered, simulated time advanced, and the Pacer reported RTF 0.693 with 0% idle at 18 wall-clock seconds.
+        - Ctrl+C reached the Launcher's SIGINT handler and TERMINATED state. A process-table check confirmed that QEMU, tb3_sim, the bridge and the Pacer had all exited.
+    - id: macos_stock_launcher_determinism
+      status: verified
+      notes:
+        - Five macOS arm64 sessions loaded the checked-in plant JSON through the stock Launcher. All five stopped and matched the reference model across 470 common trace lines.
+    - id: macos_stock_launcher_paced_lap
+      status: verified
+      notes:
+        - The Recipe launch command ran with the freshly installed pinned Python packages and previously built native binaries. The headless trace completed a lap in 58.90 simulated seconds with a modal CMT0 count of 10.
+        - At 110.2 wall-clock seconds the Pacer reported 75.8 simulated seconds, RTF 0.688 and 0% idle. Ctrl+C terminated all four asset processes.
+    - id: macos_fresh_workspace_configure
+      status: verified
+      notes:
+        - A separate macOS arm64 workspace fetched the fixed Git revisions, installed the Recipe-owned Python and Launcher environment, and validated both GNU RX archives, all three Rust bootstrap archives and the MuJoCo wheel by SHA-256.
+    - id: macos_fresh_workspace_determinism
+      status: verified
+      notes:
+        - Built the pinned Core, RX QEMU, GNU RX toolchain, plant and bare-metal guest in the fresh workspace. The Recipe's verify-determinism command matched five runs and the reference model across 311 common trace lines.
+    - id: macos_fresh_workspace_linetrace
+      status: verified
+      notes:
+        - Built LLVM, RX Rust, MuJoCo TB3, the bridge and the RXv3e ROM in the same fresh workspace. The SHA-256 of each guest image matched the earlier build. The Rust ROM hash was f6593ed2a79b016eb37b2914cfd08a9ee6f186c3ba69936b2699eacc60fa09be.
+        - The Recipe launch and verify-linetrace commands passed with the viewer disabled. One lap took 58.90 simulated seconds with a modal CMT0 count of 10. The Pacer reported RTF 0.716 and 0% idle at 102.2 wall-clock seconds.
+        - Ctrl+C reached stock Launcher TERMINATED. The process table confirmed QEMU, tb3_sim, LineTraceBridge and RxRealtimePacer all exited.
+    - id: macos_recipe_cli_launch
+      status: verified
+      notes:
+        - recipe.py configure materialized the Launcher JSON. recipe.py launch staged its own run directory and started the stock Launcher using that JSON.
+        - A single terminal Ctrl+C reached Launcher TERMINATED. The process table confirmed all four headless assets had exited.
+    - id: macos_launcher_viewer_ctrl_c
+      status: blocked
+      notes:
+        - In the automated macOS environment, the viewer failed to connect to the GUI session before registration. The stock Launcher reached TERMINATED, and a process-table check confirmed that all three started processes had exited.
+        - Run from the macOS graphical login session and press Ctrl+C after seeing motion in the MuJoCo viewer.
+
+constraints:
+  - simulation-only
+  - macos-arm64-or-linux-x86_64
+  - one-shared-memory-domain-per-run
+  - one-local-conductor
+  - two-phase-write-then-read
+  - one-input-and-one-output-pdu-up-to-256-bytes-each
+  - no-vm-migration-or-snapshots
+  - separate-observability-for-plant-and-linetrace
+
+target_environment:
+  required_for: qemu-rx-cosimulation
+  status: specified
+  os: macOS or Linux
+  os_version: macOS on Apple silicon or Ubuntu 24.04 on native Linux or WSL2
+  architecture: arm64 (macOS) or x86_64 (Linux)
+  platforms: [darwin, linux]
+  runtimes:
+    - {name: QEMU, version: 11.1.2, required: true}
+    - {name: MuJoCo, version: 3.16.0, required: false}
+  notes:
+    - MuJoCo, GLFW and the RX Rust ROM are required for the line-trace demo.
+    - A host graphical session or WSLg is needed for the viewer. Set HAKO_TB3_DISABLE_VIEWER=1 for headless line trace.
+
+execution_environment:
+  required_for: local-simulation
+  status: specified
+  os: macOS or Linux
+  architecture: arm64 (macOS) or x86_64 (Linux)
+  platforms: [darwin, linux]
+  workspace:
+    mode: managed
+  gui:
+    required: false
+    status: optional-viewer
+  shared_memory:
+    mode: recipe-local-mmap
+    config: Recipe launch creates cpp_core_config.json and an mmap directory in its session folder.
+  hakoniwa:
+    install_prefix: work/foundation/install
+    recipe_install_prefix: work/recipes/qemu-rx-hakoniwa/install
+    hako_cmd_access: recipe-local-binary
+  long_running_processes:
+    - {name: plant, owner: Hakoniwa Launcher, cleanup: Launcher terminates its process group}
+    - {name: linetrace-bridge, owner: Hakoniwa Launcher, cleanup: Launcher terminates its process group}
+    - {name: tb3_sim, owner: Hakoniwa Launcher, cleanup: Launcher terminates the viewer and simulator}
+    - {name: RxRealtimePacer, owner: Hakoniwa Launcher, cleanup: Launcher terminates its process group}
+    - {name: qemu-system-rx, owner: Hakoniwa Launcher, cleanup: Launcher terminates its process group}
+
+foundation_contract:
+  mode: required
+  reason: >
+    Foundation provides the shared Python interpreter. The QEMU component
+    installs Core into the Recipe prefix used by QEMU, the plant, the bridge,
+    TB3, the Launcher and the Pacer. Both demos use Recipe-local mmap files.
+
+foundation_requirements: {}
+
+runtime_dependencies:
+  host:
+    darwin:
+      install_first: [Xcode Command Line Tools, Homebrew, Ruby]
+      homebrew: [cmake, ninja, pkgconf, glib, pixman, python@3.12]
+      homebrew_line_trace: [boost, glfw]
+    linux:
+      apt: [build-essential, git, cmake, ninja-build, pkg-config, libglib2.0-dev, libpixman-1-dev, zlib1g-dev, python3.12, python3.12-venv, ruby]
+      apt_line_trace: [libboost-dev, libglfw3-dev, libgl1-mesa-dev]
+  python:
+    interpreter: work/foundation/install/python
+    requirements: recipes/requirements/qemu-rx-hakoniwa.txt
+
+recipe_local_requirements_schema_version: 2
+recipe_local_requirements:
+  hakoniwa-core-pro:
+    root: {default_path: ../hakoniwa-core-pro, override_env: HAKO_QEMU_CORE_SOURCE, relative_to: recipe_repository}
+    source: {type: git, url: 'https://github.com/hakoniwalab/hakoniwa-core-pro.git', revision: 2cedb9e68aef323f65f392c777fee824d13e1122}
+    required_artifacts:
+      - {path: cmake/hako_build_defaults.conf, kind: file}
+      - {path: hakoniwa-core-cpp/src/CMakeLists.txt, kind: file}
+      - {path: hakoniwa-pdu-registry/pdu/types, kind: directory}
+      - {path: hakoniwa-pdu-registry/pdu/offset, kind: directory}
+  qemu-hakoniwa-asset:
+    root: {default_path: ../cdef-qemu, override_env: HAKO_QEMU_FORK_SOURCE, relative_to: recipe_repository}
+    source: {type: git, url: 'https://github.com/CDEF-inc/qemu.git', revision: 759935a595f7e252e8889fb4c6a8ab9caed82b23, submodules: []}
+    required_artifacts:
+      - {path: configure, kind: executable}
+      - {path: hw/misc/hakoniwa.c, kind: file}
+  rx-rust:
+    root: {default_path: ../rx-rust, override_env: HAKO_QEMU_RX_RUST_SOURCE, relative_to: recipe_repository}
+    source: {type: git, url: 'https://github.com/CDEF-inc/rx-rust.git', revision: 41e6f7dec29c7b04dba1f0f6cf16ad2c1458db72, submodules: []}
+    required_artifacts:
+      - {path: crates/rx-rt/Cargo.toml, kind: file}
+  hakoniwa-qemu:
+    root: {default_path: ../hakoniwa-qemu, override_env: HAKO_QEMU_EXAMPLE_SOURCE, relative_to: recipe_repository}
+    source: {type: git, url: 'https://github.com/hakoniwalab/hakoniwa-qemu.git', revision: 1123a648b239a66e6ee9782b5087cff001cc1335}
+    build:
+      contract: hako_cli
+      recipe_config: recipes/config/qemu-rx-hakoniwa.json
+    required_artifacts:
+      - {path: test/determinism.sh, kind: executable}
+      - {path: bin/hako-cmd, kind: executable, phase: installed}
+      - {path: 'lib/libassets${NATIVE_SHARED_LIBRARY_SUFFIX}', kind: file, phase: installed}
+      - {path: etc/cpp_core_config.json, kind: file, phase: installed}
+      - {path: bin/qemu-system-rx, kind: executable, phase: installed}
+      - {path: bin/plant, kind: executable, phase: installed}
+      - {path: share/hakoniwa-qemu/rx-baremetal.elf, kind: file, phase: installed}
+  hakoniwa-mujoco-robots:
+    root: {default_path: ../hakoniwa-mujoco-robots, override_env: HAKO_QEMU_MUJOCO_SOURCE, relative_to: recipe_repository}
+    # TODO: repin after feat/tb3-external-pacing merges.
+    enabled_if_env: RX_TOOLCHAIN
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-mujoco-robots.git
+      revision: 728472f32f601f897a72e6adaf9e35c588920dfb
+      submodules: [thirdparty/nolman, thirdparty/hakoniwa-pdu-endpoint]
+    build:
+      contract: hako_cli
+      recipe_config: recipes/config/qemu-rx-mujoco-robots.yaml
+      requires_installed: [hakoniwa-qemu]
+    required_artifacts:
+      - {path: thirdparty/nolman/single_include/nlohmann/json.hpp, kind: file}
+      - {path: thirdparty/hakoniwa-pdu-endpoint/CMakeLists.txt, kind: file}
+      - {path: bin/tb3_sim, kind: executable, phase: installed}
+      - {path: share/hakoniwa-mujoco-robots/installed.json, kind: file, phase: installed}
+      - {path: share/hakoniwa-mujoco-robots/config/assets/tb3-hakoniwa-asset.json, kind: file, phase: installed}
+      - {path: share/hakoniwa-mujoco-robots/config/tb3-pdutypes.json, kind: file, phase: installed}
+  hakoniwa-pdu-python:
+    root: {default_path: ../hakoniwa-pdu-python, override_env: HAKO_QEMU_PDU_PYTHON_SOURCE, relative_to: recipe_repository}
+    source: {type: git, url: 'https://github.com/hakoniwalab/hakoniwa-pdu-python.git', revision: 7f160cd274a659986591ccf917afb31778aff334}
+    required_artifacts:
+      - {path: src/hakoniwa_pdu/apps/launcher/hako_launcher.py, kind: file}
+  hakoniwa-urban-mobility:
+    root: {default_path: ../hakoniwa-urban-mobility, override_env: HAKO_QEMU_URBAN_SOURCE, relative_to: recipe_repository}
+    source: {type: git, url: 'https://github.com/hakoniwalab/hakoniwa-urban-mobility.git', revision: 8cbbc7b66182dce558dd88e859f445f205bc6deb}
+    required_artifacts:
+      - {path: apps/realtime/realtime_pacer.py, kind: file}
+      - {path: config/realtime/pacer-asset.json, kind: file}
+
+recipe_runtime_schema_version: 1
+recipe_runtime:
+  environment:
+    HAKO_FOUNDATION_PYTHON: ${FOUNDATION_PYTHON}
+    HAKO_PREFIX: ${RECIPE_INSTALL}
+    HAKO_ASSETS_LIBRARY: ${RECIPE_INSTALL}/lib/libassets${NATIVE_SHARED_LIBRARY_SUFFIX}
+    PYTHONPATH: ${DEPENDENCY:hakoniwa-pdu-python}/src
+    PYTHONDONTWRITEBYTECODE: '1'
+    QEMU_SOURCE: ${DEPENDENCY:hakoniwa-qemu}
+    QEMU_RUNTIME: ${RECIPE_REPOSITORY}/recipes/config/qemu-rx-runtime.py
+    QEMU_URBAN: ${DEPENDENCY:hakoniwa-urban-mobility}
+  workflow:
+    prepare_launch:
+      - ${FOUNDATION_PYTHON}
+      - ${RECIPE_REPOSITORY}/recipes/config/qemu-rx-runtime.py
+      - prepare
+      - ${RECIPE_SESSION}
+    session_environment:
+      QEMU_RUN: ${RECIPE_SESSION}
+      HAKO_CONFIG_PATH: ${RECIPE_SESSION}/cpp_core_config.json
+  launcher:
+    template: recipes/launcher/qemu-rx-linetrace.json
+    output: config/launcher.json
+    mode: immediate
+    enabled_if_env: RX_TOOLCHAIN
+    prepend_path: ${RECIPE_INSTALL}/bin
+    prepend_lib_path: ${RECIPE_INSTALL}/lib
+
+agency_boundary:
+  agent_actions:
+    - id: build_and_validate
+      description: Build the pinned sources and run and stop the software-only plant and MuJoCo demos.
+      autonomous: true
+      preconditions: [user_requested_execution]
+  human_decisions: []
+  human_actions:
+    - id: setup_host_and_toolchains
+      description: Install host packages and supply RX GCC. Supply RX Rust and fetch the pinned guest crates to enable line trace.
+      required_before: [build_and_validate]
+  required_permissions: [local-process-execution, network-download]
+
+components:
+  - {id: qemu-hakoniwa-asset, roles: [simulation_core, integration_boundary]}
+  - {id: hakoniwa-qemu, roles: [integration_boundary, measurement]}
+  - {id: hakoniwa-core-pro, roles: [simulation_core, time_sync]}
+  - {id: hakoniwa-pdu-endpoint, roles: [communication_infrastructure]}
+  - {id: hakoniwa-mujoco-robots, roles: [physics_runtime]}
+  - {id: hakoniwa-pdu-python, roles: [control_plane]}
+  - {id: hakoniwa-urban-mobility, roles: [time_sync]}
+
+connections:
+  - from: qemu-hakoniwa-asset
+    to: hakoniwa-core-pro
+    interface: Shared-memory C asset API
+    data: [RX/sensor, RX/actuator, world time]
+    contract:
+      status: verified
+      requires:
+        - The pinned Core build and a common mmap config for all runtime participants.
+        - Guest step and PDU sizes match the selected fixture.
+      validation_notes: The plant contract passed the upstream test and the macOS arm64 reproduction.
+  - from: hakoniwa-qemu
+    to: qemu-hakoniwa-asset
+    interface: RX firmware and PDU-backed MMIO
+    data: [RX ELF or ROM, STEP register, sensor PDU, actuator PDU]
+    contract:
+      status: verified
+      requires:
+        - The line-trace ROM and emulator use the same RX CPU.
+        - The plant and line-trace configurations have their own channel layouts and step sizes.
+      validation_notes: Both pinned guests ran on the RX62N machine in native macOS QEMU.
+  - from: hakoniwa-qemu
+    to: hakoniwa-mujoco-robots
+    interface: TurtleBot3 shared-memory PDU through the C bridge and the Core-enabled Endpoint
+    data: [TB3/base_link_pos, TB3/hako_cmd_game]
+    contract:
+      status: verified
+      requires:
+        - The bridge owns the only Conductor.
+        - The bridge derives reflectance from the reported pose and writes the game's existing command PDU.
+        - QEMU, the bridge and tb3_sim use a compatible Core build.
+      validation_notes: Native macOS completed the line trace through CDEF-inc's linetrace-bridge asset. That asset models the tape sensor, translates driving commands, and runs the Conductor. All participants exchange PDUs through the same mmap domain.
+
+data_flow:
+  - Plant state -> sensor PDU -> QEMU MMIO IN -> bare-metal P controller -> MMIO OUT -> actuator PDU -> C plant.
+  - MuJoCo pose -> C bridge computes reflectance -> RX Rust PD controller -> C bridge emits gamepad command PDU -> MuJoCo.
+
+time_model:
+  mode: instruction-count-qemu-and-hakoniwa-world-time
+  notes:
+    - The plant guest runs at 1000 microseconds per step and the assets and Conductor use 500 microsecond half-steps.
+    - In each guest step both sides write before the first barrier and read before the second. The reference model includes one step of feedback delay.
+    - The line-trace guest runs at 10000 microseconds per step and its bridge uses two 5000 microsecond phases. tb3_sim advances at 1000 microseconds and its trace can vary across runs.
+    - For line trace, the bridge owns the Conductor with a 1 ms tick and 10 ms max_delay. The Pacer uses 5 ms Hakoniwa steps aligned to monotonic elapsed wall time.
+    - The Recipe disables the TB3 local wall-clock wait. QEMU keeps its instruction-count clock with sleep=off, and the Pacer is the only asset that waits to align the run to wall time.
+    - RTF is simulated time divided by elapsed wall time. If RTF stays below 1 and Pacer idle stays near zero, the system is throughput-limited on that host.
+    - The plant fixture exercises the deterministic two-phase exchange at full speed.
+
+artifact_sets:
+  pdu_artifacts:
+    status: verified
+    notes: The plant smoke uses the QEMU source PDUs. Line trace stages the installed PDU files and names bridge.json linetrace-asset-pdudef.json for LineTraceBridge registration.
+  runtime_artifacts:
+    status: partially_verified
+    notes: Component installs on macOS produced QEMU and TB3 artifacts in one prefix. The Recipe-level line-trace launch and Linux results are pending.
+
+artifacts:
+  - {id: qemu_system_rx, kind: executable, path: work/recipes/qemu-rx-hakoniwa/install/bin/qemu-system-rx}
+  - {id: rx_plant_firmware, kind: file, path: work/recipes/qemu-rx-hakoniwa/install/share/hakoniwa-qemu/rx-baremetal.elf}
+  - {id: determinism_traces, kind: directory, path: work/recipes/qemu-rx-hakoniwa/build/hakoniwa-qemu/determinism, notes: Five plant traces and model.diff.}
+  - {id: linetrace_rom, kind: file, path: work/recipes/qemu-rx-hakoniwa/install/share/hakoniwa-qemu/rx-linetrace.rom}
+  - {id: tb3_sim, kind: executable, path: work/recipes/qemu-rx-hakoniwa/install/bin/tb3_sim}
+  - {id: linetrace_launcher, kind: file, path: recipes/launcher/qemu-rx-linetrace.json}
+  - {id: determinism_launcher, kind: file, path: recipes/launcher/qemu-rx-determinism.json}
+  - {id: qemu_manifest, kind: file, path: recipes/config/qemu-rx-hakoniwa.json}
+  - {id: mujoco_robots_manifest, kind: file, path: recipes/config/qemu-rx-mujoco-robots.yaml}
+  - {id: linetrace_fixture, kind: file, path: recipes/config/qemu-rx-runtime.py}
+  - {id: python_requirements, kind: file, path: recipes/requirements/qemu-rx-hakoniwa.txt}
+
+missing_pieces: []
+
+demo:
+  foundation_workflow: declared
+  prerequisites:
+    - id: install_macos_host_tools
+      command: brew install cmake ninja pkgconf glib pixman python@3.12
+      expected: Install the native plant prerequisites after Xcode Command Line Tools and Homebrew. The Recipe CLI also needs Ruby. Add boost and glfw for line trace.
+    - id: install_linux_host_tools
+      command: sudo apt install build-essential git cmake ninja-build pkg-config libglib2.0-dev libpixman-1-dev zlib1g-dev python3.12 python3.12-venv ruby
+      expected: Install the plant prerequisites on Ubuntu 24.04 or WSL2. Add libboost-dev, libglfw3-dev and libgl1-mesa-dev for line trace.
+    - id: configure
+      command: python3.12 tools/recipe.py configure --recipe recipes/examples/qemu-rx-hakoniwa.yaml
+      expected: With RX GCC on PATH or RX_GCC pointing to it, prepare Foundation Python and pinned sources and configure QEMU. Set RX_TOOLCHAIN to an absolute RX Rust toolchain directory to enable line trace. See recipes/README.md for explicit toolchain setup and the locked Cargo fetch after configure.
+  steps:
+    - id: build
+      command: python3.12 tools/recipe.py build --recipe recipes/examples/qemu-rx-hakoniwa.yaml
+      expected: QEMU builds the shared Core and the selected RX guests. With RX_TOOLCHAIN set, QEMU is installed first so MuJoCo Robots can configure and build against the same Core.
+    - id: install
+      command: python3.12 tools/recipe.py install --recipe recipes/examples/qemu-rx-hakoniwa.yaml
+      expected: Install native binaries, data files and receipts under the Recipe prefix.
+    - id: run_determinism
+      command: |
+        work_root="${HAKONIWA_WORK_DIR:-work}"
+        recipe_work="$work_root/recipes/qemu-rx-hakoniwa"
+        "$work_root/foundation/install/python/bin/python" "${HAKO_QEMU_EXAMPLE_SOURCE:-../hakoniwa-qemu}/tools/hako.py" smoke determinism \
+          --config "$recipe_work/build/hakoniwa-qemu/qemu-rx-hakoniwa.json" \
+          --build-dir "$recipe_work/build/hakoniwa-qemu" --install-dir "$recipe_work/install"
+      expected: The QEMU component checks five independent plant traces against each other and the reference model.
+    - id: run_linetrace
+      command: python3.12 tools/recipe.py launch --recipe recipes/examples/qemu-rx-hakoniwa.yaml
+      expected: With RX_TOOLCHAIN set, the stock Launcher stages a fresh session. Let TurtleBot3 complete a lap, then press Ctrl+C. Set HAKO_TB3_DISABLE_VIEWER=1 for a headless run. With RX_TOOLCHAIN unset the line trace is reported as unavailable.
+    - id: verify_linetrace
+      command: python3.12 recipes/config/qemu-rx-runtime.py verify --latest
+      expected: PASS confirms advancing guest steps and simulation time, an oval lap and a modal CMT0 interrupt count of 10.
+  observability:
+    - Each session preserves stdout and stderr for each asset. Inspect asset registrations and PIDs with HAKO_CONFIG_PATH set to the session config and the pinned hako-cmd jmeta command.
+    - Confirm a full circuit from bridge.log and assess real-time performance from the RTF and idle percentage in pacer.log.
+    - Record the firmware hashes printed at build time. Compare the common trace prefix and lap behavior across hosts.
+  cleanup:
+    expected_behavior:
+      - Ctrl+C reaches the stock Launcher's interrupt handler, which terminates all managed process groups and exits the foreground session.
+      - Every session has its own mmap domain and stages its world and manifest inside that session directory.
+    verification_checks:
+      - Check Launcher TERMINATED and verify that the QEMU, plant or bridge, MuJoCo and Pacer PIDs from the running session have exited.
+    cautions:
+      - Any manual recovery must use the session's cpp_core_config.json and follow the Launcher process checks.
+
+expected_result: >
+  On Apple silicon macOS or x86-64 Linux, the plant smoke test produces five matching trace prefixes and matches
+  the reference model. With the RX Rust toolchain supplied, the MuJoCo path demonstrates a
+  complete oval lap with advancing RX steps and CMT0 interrupts in the pose log.
+
+source_catalogs:
+  - {component_id: qemu-hakoniwa-asset}
+  - {component_id: hakoniwa-qemu}
+  - {component_id: hakoniwa-core-pro}
+  - {component_id: hakoniwa-pdu-endpoint}
+  - {component_id: hakoniwa-mujoco-robots}
+  - {component_id: hakoniwa-pdu-python}
+  - {component_id: hakoniwa-urban-mobility}
+source_artifacts:
+  - repository: CDEF-inc/qemu
+    path: hw/misc/hakoniwa.c
+    revision: 759935a595f7e252e8889fb4c6a8ab9caed82b23
+  - repository: hakoniwalab/hakoniwa-qemu
+    path: tools/hako.py
+    revision: 1123a648b239a66e6ee9782b5087cff001cc1335
+  - repository: CDEF-inc/hakoniwa-qemu
+    path: test/model.py
+    revision: 618dbfbd9461596a28681c4219cfd84dd192f391
+  - repository: hakoniwalab/hakoniwa-core-pro
+    path: CMakeLists.txt
+    revision: 2cedb9e68aef323f65f392c777fee824d13e1122
+  - repository: hakoniwalab/hakoniwa-mujoco-robots
+    path: tools/hako.py
+    revision: 728472f32f601f897a72e6adaf9e35c588920dfb
+  - repository: hakoniwalab/hakoniwa-pdu-endpoint
+    path: tools/hako.py
+    revision: 12230c9540bc865210e5133873a0b7aeac799ad5
+  - repository: hakoniwalab/hakoniwa-pdu-python
+    path: src/hakoniwa_pdu/apps/launcher/hako_launcher.py
+    revision: 7f160cd274a659986591ccf917afb31778aff334
+  - repository: hakoniwalab/hakoniwa-urban-mobility
+    path: apps/realtime/realtime_pacer.py
+    revision: 8cbbc7b66182dce558dd88e859f445f205bc6deb
+  - repository: CDEF-inc/rx-rust
+    path: crates/rx-rt/Cargo.toml
+    revision: 41e6f7dec29c7b04dba1f0f6cf16ad2c1458db72
+  - repository: CDEF-inc/rust
+    path: src/stage0
+    revision: c8a52603902725289aef4abaf7352b5b9b56a82e
+    description: RX Rust compiler used by the reference toolchain-2026-11-18 release.
+  - repository: CDEF-inc/llvm-project
+    path: llvm/lib/Target/RX
+    revision: b0c502fc1054e07fe2dd86e3bf608065867a26eb
+    description: RX LLVM backend used by the same toolchain release.
