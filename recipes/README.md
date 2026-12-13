@@ -86,6 +86,8 @@ Use the existing Recipe to recover:
 Prefer adapting an existing Recipe over rediscovering execution steps from source
 repositories.
 
+- [Athrill Pixhawk 4 PX4 with in-process Hakoniwa x500 and Hawkeye](examples/athrill-pixhawk-px4-hakoniwa-x500-hawkeye.yaml) builds the native simulator and streams local MAVLink telemetry to a user-installed Hawkeye viewer. [日本語ガイド](../docs/athrill-px4-hawkeye-guide-ja.md)
+
 ## Generate The Human-Facing Recipe Guide
 
 ### Public Robot Arm reference

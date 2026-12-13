@@ -1193,6 +1193,26 @@ components:
   - athrill
   tags: []
   catalog_path: components/hakoniwalab-athrill-device.yaml
+- id: px4-hawkeye
+  name: PX4 Hawkeye
+  category: visualization
+  secondary_categories:
+  - visualization
+  maturity: active
+  distribution: oss
+  summary: Desktop viewer for live PX4 flight telemetry over MAVLink and for ULog
+    replay.
+  recipe_roles:
+  - visualizer
+  connects_to:
+  - athrill-target-stm32
+  tags:
+  - hawkeye
+  - mavlink
+  - px4
+  - telemetry
+  - visualization
+  catalog_path: components/px4-hawkeye.yaml
 - id: qemu-hakoniwa-asset
   name: QEMU Hakoniwa Asset Device
   category: simulation-core

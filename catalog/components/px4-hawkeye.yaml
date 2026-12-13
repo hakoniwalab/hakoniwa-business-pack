@@ -1,0 +1,62 @@
+id: px4-hawkeye
+name: PX4 Hawkeye
+repository:
+  owner: PX4
+  name: Hawkeye
+  url: https://github.com/PX4/Hawkeye
+  visibility: public
+distribution:
+  channel: oss
+  notes:
+    - BSD-3-Clause. Install separately using the upstream desktop distributions.
+verification:
+  verified_at: 2026-12-13
+  source_revision: desktop-v0.5.0
+  source_ref: desktop-v0.5.0
+summary: Desktop viewer for live PX4 flight telemetry over MAVLink and for ULog replay.
+category:
+  primary: visualization
+  secondary: [visualization]
+status:
+  maturity: active
+  catalog_confidence: high
+  notes:
+    - Desktop v0.5.0 requests attitude, global position and home messages for live non-SIH connections.
+capabilities:
+  - name: Observe a simulated flight over MAVLink
+    description: Shows the estimated position, altitude, attitude and flight track in a 3D view.
+    evidence:
+      - {repository: PX4/Hawkeye, path: README.md, revision: desktop-v0.5.0}
+limitations:
+  - Hawkeye visualizes the flight state supplied by PX4. The Recipe runs physics in Athrill.
+interfaces:
+  inputs:
+    - {name: PX4 live telemetry, kind: protocol, description: MAVLink over UDP with the default listener on port 19410.}
+  outputs:
+    - {name: 3D flight view, kind: api, description: The desktop window displays the vehicle and flight track.}
+  protocols:
+    - {name: MAVLink UDP, role: server, notes: Live viewer listens on UDP 19410 by default and requests telemetry from PX4.}
+dependencies: {}
+platforms:
+  supported: [macOS, Linux, Windows]
+connects_to:
+  - component_id: athrill-target-stm32
+    direction: uses
+    interface: PX4 TELEM1 MAVLink UDP
+    notes: In the quickstart, the emulated UART sends MAVLink directly to the viewer on the local host.
+recipe_roles:
+  - {role: visualizer, description: User-installed viewer for PX4 flight telemetry.}
+typical_usecases:
+  - Observe takeoff, hover and landing of a PX4 software-only flight.
+demo_candidates:
+  - name: Athrill Pixhawk 4 PX4 with in-process Hakoniwa x500 and Hawkeye
+    description: Follow the x500 in a local Hawkeye session while PX4 runs on the emulated Pixhawk 4.
+    required_components: [athrill-target-stm32, hakoniwalab-athrill-device, hakoniwa-drone-core, px4-hawkeye]
+    source_examples: [../../recipes/examples/athrill-pixhawk-px4-hakoniwa-x500-hawkeye.yaml]
+source_refs:
+  - {repository: PX4/Hawkeye, path: README.md, revision: desktop-v0.5.0, description: Live telemetry and supported desktop installation paths.}
+  - repository: PX4/Hawkeye
+    path: https://github.com/PX4/Hawkeye/releases/tag/desktop-v0.5.0
+    revision: desktop-v0.5.0
+    description: Desktop release with non-SIH live viewport support.
+tags: [hawkeye, mavlink, px4, telemetry, visualization]

@@ -303,6 +303,11 @@ City World Web UIの起動方法と操作手順を説明します。
 City Worldの用途ごとに正しいRecipeを選ぶときは、まず
 [`docs/city-world-recipes-ja.md`](docs/city-world-recipes-ja.md)を参照してください。
 
+### Athrill PX4 / Hawkeye Guide
+
+[`docs/athrill-px4-hawkeye-guide-ja.md`](docs/athrill-px4-hawkeye-guide-ja.md) は、
+Athrill 上の PX4 で箱庭ドローン x500 を飛ばし、Hawkeye で観察する手順を説明します。
+
 ### City World Windows Portable Workspace
 
 [`docs/windows-portable-city-world-workspace-ja.md`](docs/windows-portable-city-world-workspace-ja.md) は、
