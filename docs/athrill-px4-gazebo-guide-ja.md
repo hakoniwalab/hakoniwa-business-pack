@@ -1,5 +1,7 @@
 # Athrill 上の PX4 で Gazebo の x500 を飛ばし、ブラウザで見る
 
+> 機体の物理演算は二通りから選べます。このページは **Gazebo**（gz-sim 10、PX4 の x500）です。箱庭ドローン（Hakoniwa Drone v5.2.0、MuJoCo の x500）で飛ばす手順は [箱庭ドローン版のガイド](athrill-px4-hakoniwa-guide-ja.md) にあります。PX4 の ELF、Athrill、QGroundControl とブラウザでの見方はどちらも同じです。
+
 この [Recipe](../recipes/examples/athrill-pixhawk-px4-gazebo-x500-viewer.yaml) で、Pixhawk 4 用の PX4（v1.17.0 の公開 `px4_fmu-v5_default.elf`、無改造）を Athrill の模擬 Pixhawk 4 で動かし、PX4 の Gazebo x500 を QGroundControl（QGC）から飛ばして、ブラウザの 3D ビューで見られます。
 
 PX4 SITL ではありません。SITL では PC 向けにビルドした PX4 が、別プロセスの `gz sim` と gz-transport で通信します。この Recipe では、実機用の ELF を Athrill の模擬 STM32 が実行し、Gazebo（gz-sim 10）は Athrill のプロセスの中にライブラリとして入っています。PX4、模擬センサーチップ、物理演算が一つのプロセス・一つのスレッド・一つの仮想時計で進み、センサーのサンプル 1 回が Gazebo の物理ステップ 1 回（500 µs）です。
