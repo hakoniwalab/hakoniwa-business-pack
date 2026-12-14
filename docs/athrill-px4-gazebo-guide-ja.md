@@ -19,14 +19,20 @@ Athrill は箱庭アセット兼コンダクターです。センサーデバイ
 
 ## 準備
 
-- Apple silicon Mac（macOS 14 以降）で、Git、curl、Python 3.12 以上、CMake、C/C++ コンパイラ（Xcode Command Line Tools）を用意します。初回はソースとリリースファイルを取得するためネット接続が必要です。空き容量は約 3.2 GB 使います。 [Business Pack の入門手順](getting-started-ja.md)
+- Apple silicon Mac（macOS 14 以降）、または Windows 11 の WSL2（Ubuntu 24.04、x86_64）で、Git、curl、Python 3.12 以上、CMake、C/C++ コンパイラを用意します。初回はソースとリリースファイルを取得するためネット接続が必要です。空き容量は macOS で約 3.2 GB、WSL2 で約 3.8 GB 使います。`python3 --version` でバージョンを確認してください。 [Business Pack の入門手順](getting-started-ja.md)
 - Gazebo のインストールは不要です。gz-sim 10 とその依存ライブラリは [pixi](https://pixi.sh) が Workspace の中に入れます（約 2 GB）。sudo、GPU、Docker、ROS も不要です。
 - 飛ばすには [QGroundControl](https://qgroundcontrol.com) を同じ PC に入れます。QGC を使わず、スクリプトで離陸とホバリングを確認することもできます（後述）。
 
-macOS では次を実行します。
+macOS では Xcode Command Line Tools を用意し、次を実行します。
 
 ```bash
 brew install cmake libyaml pkg-config
+```
+
+WSL2 の Ubuntu では、Ubuntu のターミナルで次を実行します。以降のコマンドもすべて Ubuntu のターミナルで実行します。
+
+```bash
+sudo apt-get install build-essential cmake libyaml-dev pkg-config git curl
 ```
 
 pixi がまだ無ければ入れます。`~/.pixi/bin` に入るので、使うターミナルの `PATH` に追加します。Recipe のツールは `pixi` コマンドを `PATH` から探します。
@@ -37,7 +43,7 @@ export PATH="$HOME/.pixi/bin:$PATH"
 pixi --version
 ```
 
-インストーラーはシェルの起動ファイルにも `~/.pixi/bin` を追加するので、新しく開いたターミナルではこの `export` は不要です。
+インストーラーはシェルの起動ファイル（`~/.zshrc` や `~/.bashrc`）にも `~/.pixi/bin` を追加するので、新しく開いた対話ターミナルではこの `export` は不要です。スクリプトや `bash -lc` のような非対話シェルから実行するときは、その中で `export` してください。
 
 ## Recipe の実行
 
@@ -52,12 +58,14 @@ python3 tools/recipe/athrill_pixhawk.py build px4-gazebo
 python3 tools/recipe/athrill_pixhawk.py prepare px4-gazebo
 ```
 
-| コマンド | 内容 | 所要時間の目安（Apple M2 Pro、空の状態から） |
-| --- | --- | --- |
-| `configure` | Business Pack Foundation（箱庭コア）をビルドし、部品のソースを取得します | 約 6 分（ほとんどが初回の Foundation ビルド） |
-| `fetch` | athrill-target-stm32 v0.5.0 の PX4 ELF を取得し、SHA-256 を確認します | 数秒 |
-| `build` | pixi で gz-sim 10 の環境を作り、`athrill3`（箱庭・JIT・tick skip 付き）と Gazebo 用センサーデバイスをビルドします | 約 30 秒 |
-| `prepare` | PX4 を一度起動して x500 のパラメーターを模擬 F-RAM に保存します | 約 1 分 |
+| コマンド | 内容 | macOS（Apple M2 Pro） | WSL2（Ubuntu 24.04） |
+| --- | --- | --- | --- |
+| `configure` | Business Pack Foundation（箱庭コア）をビルドし、部品のソースを取得します | 約 6 分 | 約 8 分 |
+| `fetch` | athrill-target-stm32 v0.5.0 の PX4 ELF を取得し、SHA-256 を確認します | 数秒 | 数秒 |
+| `build` | pixi で gz-sim 10 の環境を作り、`athrill3`（箱庭・JIT・tick skip 付き）と Gazebo 用センサーデバイスをビルドします | 約 30 秒 | 約 1.5 分 |
+| `prepare` | PX4 を一度起動して x500 のパラメーターを模擬 F-RAM に保存します | 約 1 分 | 約 30 秒 |
+
+時間は空の状態からの一例です。`configure` のほとんどは初回の Foundation ビルドで、PC によって変わります。
 
 `python3 tools/recipe/athrill_pixhawk.py doctor px4-gazebo` で、Foundation と各部品が揃っているかを確認できます。
 
@@ -91,24 +99,33 @@ pixi run python3 ../../../athrill-target-stm32/examples/px4-hakoniwa/fly.py
 ## 見えるもの
 
 - PX4 のコンソールと機体の状態は `work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer/logs/athrill.out` に出ます。`GZ` で始まる行が、シミュレーション時間 0.1 秒ごとの時刻、位置（x 北、y 西、z 上、m）、速度、姿勢、ローター回転数です。`tail -f` で追えます。
-- 速度は `logs/pacer.out` に 2 秒ごとに出ます。`rtf` はシミュレーション時間と実時間の比で、`1.000` が実時間です。`idle` が 100% 近ければ、シミュレーションはもっと速く走れるのをペーサーが実時間に抑えています。
+- 速度は `logs/pacer.out` に 2 秒ごとに出ます。`rtf` はシミュレーション時間と実時間の比で、`1.000` が実時間です。`idle` が 100% 近ければ、シミュレーションはもっと速く走れるのをペーサーが実時間に抑えています。`idle` が 0% 近くで `rtf` が 1 を下回るなら、その PC ではシミュレーションが実時間に追いつけていません（後述の WSL2 の結果を参照）。
 - Gazebo 自身のワールドログが `gz-log/` に残り、Gazebo で再生できます。
 - `logs/web_bridge.err` の `[monitor][error] runtime init failed: mux open error=8` は、この Recipe で使わない WebBridge のモニター機能のもので、3D ビューには影響しません。
-- PX4 のログに出る `ERROR [bsondump] open '/fs/mtd_caldata' failed` は、模擬ボードに校正データ領域が無いためで、飛行には影響しません。
+- 次のログは模擬ボードの構成によるもので、飛行には影響しません。
+  - PX4: `ERROR [bsondump] open '/fs/mtd_caldata' failed`（校正データ領域が無い）、px4io の `Failed to communicate with IO, abort` などの一連のエラー（IO コプロセッサを模擬していない）、`icm20689` と `ist8310` の `no instance started`（軽量版ボードで外しているチップ）。`fly.py` の出力にも `PX4: Failed to communicate with IO, abort.` が出ます。
+  - 起動直後の `Arming denied: Resolve system health failures first`。推定器が安定するまでの数秒間に出ます。`fly.py` はその後アームします。QGC から飛ばすときは、数秒待ってからアームし直します。
+  - `logs/athrill.err` の Gazebo の `Warning [Utils.cc:132] ... gz_frame_id` と `Log message truncated to fit 256 byte limit`（PX4 の x500 モデルの SDF によるもの）。
+- PX4 の飛行ログ（ULog）は仮想 SD カードの `/fs/microsd/log/` の下に、仮想時計の日付のディレクトリで作られます。
 
 ## 確認結果
 
-2026-12-15、Apple M2 Pro（macOS arm64）で、空のディレクトリからこのページの手順どおりに実行しました。Business Pack は `925c887` です。
+2026-12-15 に、空のディレクトリからこのページの手順どおりに実行しました（Business Pack は `925c887`、このページの WSL2 の記述を足す前の版）。
 
-- `configure` 364 秒、`fetch` 6 秒、`build` 27 秒、`prepare` 73 秒、ディスク 3.2 GB。
-- `start` 後、ビューアのアドレスが HTTP 200 を返し、ペーサーは `rtf=1.001 idle=100%`。
-- `fly.py` で `PASS`（最後の 10 秒 2.48〜2.50 m、RTF 1.04）。`stop` で全プロセスが終了。
+| | macOS arm64（Apple M2 Pro） | WSL2 Ubuntu 24.04（x86_64） |
+| --- | --- | --- |
+| `configure` / `fetch` / `build` / `prepare` | 364 / 6 / 27 / 73 秒 | 492 / 5 / 98 / 34 秒 |
+| ディスク | 3.2 GB | 3.8 GB |
+| `start` 後のビューア | HTTP 200 | HTTP 200 |
+| ペーサー | `rtf=1.001 idle=100%` | `rtf=0.565〜0.567 idle=0〜1%` |
+| `fly.py` | `PASS`（最後の 10 秒 2.48〜2.50 m、RTF 1.04） | `PASS`（最後の 10 秒 2.48〜2.50 m、RTF 0.61、40 秒のホバリングに実時間 88 秒） |
+| `stop` | 全プロセス終了 | 全プロセス終了、ポート 8000 / 5760 の残りなし |
 
-QGC からの飛行とブラウザの 3D 表示は、2026-11-29 の検証（Recipe YAML の `validation`）で確認済みです。今回は確認していません。
+WSL2 では、Linux 向けのセンサーデバイス（`libhako_sensor_device_gz.so`）が回避策なしでビルド・使用されました。QGC からの飛行とブラウザの 3D 表示は、2026-11-29 の macOS での検証（Recipe YAML の `validation`）で確認済みです。今回はどちらの OS でも確認していません。
 
 ## 制限
 
-- Linux（WSL2 の Ubuntu 24.04、x86_64）は検証途中です。2026-11-30 の検証では、その PC ではペーサーなしでも実時間を下回りました（RTF 0.61〜0.65）。Windows ネイティブは対象外です。
+- WSL2 では、検証した PC で実時間に届きませんでした（RTF 約 0.6。2026-11-30 の検証でも 0.61〜0.65）。シミュレーション自体が遅く、ペーサーは待っていません。飛行の結果は同じですが、QGC の操作や表示は実時間より遅く進みます。Windows 側の QGC とブラウザから、WSL2 の `127.0.0.1:5760` と `127.0.0.1:8000` に届くかは未確認です。Windows ネイティブは対象外です。
 - 模擬ボードは軽量版の Pixhawk 4 です。ICM-20689 は外しているので、IMU は BMI055 だけです。
 - この手順で観察するのはソフトウェア上の飛行です。実機の性能を保証するものではありません。
 - QGC 以外に二つ目の MAVLink クライアントを同時につなぐ設定（`MAVLINK_TCP_PORT2`）は、まだ動きません。
