@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import platform
 import queue
+import shlex
 import shutil
 import subprocess
 import sys
@@ -46,6 +47,27 @@ PROFILES = {
         "extra": ROOT / "recipes/config/athrill-pixhawk/px4-gazebo-viewer.txt",
         # flown by a person from QGroundControl: no scripted scenario
         "gazebo": True,
+        "viewer": "threejs",
+    },
+    "px4-hakoniwa-viewer": {
+        # the Gazebo profile's counterpart: the same ELF, athrill3 and viewer, with
+        # Hakoniwa Drone's x500 (MuJoCo) inside the Athrill process
+        "recipe_id": "athrill-pixhawk-px4-hakoniwa-x500-viewer",
+        "recipe": ROOT / "recipes/examples/athrill-pixhawk-px4-hakoniwa-x500-viewer.yaml",
+        "run": "examples/px4-hakoniwa/run.sh",
+        "firmware": "PX4_ELF",
+        "firmware_url": "https://github.com/hakoniwalab/athrill-target-stm32/releases/download/v0.5.0/px4_fmu-v5_default.elf",
+        "firmware_sha256": "f8a78a13f3a545305cce45eeef677e4d436325ee6a6065b1753c387283f3d05e",
+        "extra": ROOT / "recipes/config/athrill-pixhawk/px4-hakoniwa-viewer.txt",
+        "drone_release": "v5.2.0",
+        "drone_sha256": {
+            "mac.zip": "de7f4f340ffe2151e5d41aa1814a6a154bed067de7f17cc3b596e886e8b1b64b",
+            "lnx.zip": "2c41dab2072592d47c38dcfd8a8b374da9af4bfa7e483a5193539b21674fc9e7",
+        },
+        "airframe": "config/drone/x500-athrill-px4",
+        # flown by a person from QGroundControl: no scripted scenario
+        "inproc": True,
+        "viewer": "threejs",
     },
     "px4-hakoniwa": {
         "recipe_id": "athrill-pixhawk-px4-hakoniwa-x500",
@@ -316,15 +338,55 @@ def _fetch_drone(profile: dict) -> Path:
     return service
 
 
+def drone_root(profile: dict) -> Path:
+    """The unpacked Drone release, as the in-process sensor device and run.sh see it."""
+    return workspace(profile) / "drone-core-bin"
+
+
+def airframe_path(profile: dict) -> Path:
+    return drone_root(profile) / profile["airframe"]
+
+
+def stage_inproc_drone(root: Path, checkout: Path) -> None:
+    """Complete the unpacked release (mac/ or lnx/) into a Drone root for the in-process build:
+    the checkout's public headers and third-party headers, and a copy of its configuration (the
+    in-process aircraft writes its log next to the airframe, so the checkout stays clean)."""
+    for name in ("include", "thirdparty"):
+        link = root / name
+        if link.is_symlink() or link.exists():
+            if link.is_dir() and not link.is_symlink():
+                shutil.rmtree(link)
+            else:
+                link.unlink()
+        link.symlink_to(checkout / name, target_is_directory=True)
+    config = root / "config"
+    if config.exists():
+        shutil.rmtree(config)
+    shutil.copytree(checkout / "config", config)
+
+
+def require_inproc_host(system: str | None = None, machine: str | None = None) -> None:
+    """The in-process profile runs on macOS arm64 and Linux x86_64 (WSL2 included)."""
+    contract = host_release(system, machine)
+    if contract["archive"] not in ("mac.zip", "lnx.zip"):
+        raise RecipeError("the in-process Hakoniwa Drone profile runs on macOS arm64 or Linux x86_64")
+
+
 def fetch(profile: dict) -> int:
     url = profile.get("firmware_url")
     if not url:
         raise RecipeError(
             "This profile requires separately supplied firmware; set its firmware root before configure"
         )
+    if profile.get("inproc"):
+        require_inproc_host()
+        checkout = Path(load_variables(profile)["HAKO_DRONE_CHECKOUT"])
     _fetch_firmware(profile)
     if profile.get("drone_release"):
         _fetch_drone(profile)
+    if profile.get("inproc"):
+        stage_inproc_drone(drone_root(profile), checkout)
+        print(f"[OK] Hakoniwa Drone root for the in-process aircraft: {drone_root(profile)}")
     return 0
 
 
@@ -464,6 +526,91 @@ def runtime_env(variables: dict[str, str]) -> dict[str, str]:
     return env
 
 
+def workspace_athrill3(profile: dict) -> Path:
+    """athrill3 built in the Recipe workspace (Hakoniwa, JIT, tick skip)."""
+    return workspace(profile) / "build-athrill3" / "athrill3"
+
+
+def inproc_device_path(profile: dict) -> Path:
+    suffix = host_release()["library"]
+    return workspace(profile) / "build-inproc" / f"libhako_sensor_device_inproc_motor{suffix}"
+
+
+def athrill3_launcher_path(profile: dict) -> Path:
+    return workspace(profile) / "bin" / "athrill3-hakoniwa"
+
+
+def write_athrill3_launcher(profile: dict) -> Path:
+    """athrill3 with ATHRILL_OPTIONS before the other arguments, as the Gazebo run kit and the
+    ArduPilot and DShot run.sh of athrill-target-stm32 give them: its examples/px4-hakoniwa/run.sh
+    execs the athrill3 it is given without ATHRILL_OPTIONS."""
+    launcher = athrill3_launcher_path(profile)
+    launcher.parent.mkdir(parents=True, exist_ok=True)
+    athrill3 = workspace_athrill3(profile)
+    launcher.write_text(
+        "#!/bin/sh\n"
+        "# Written by tools/recipe/athrill_pixhawk.py: athrill3 with ATHRILL_OPTIONS\n"
+        "# (e.g. --hakoniwa athrill --pdudef ...) before run.sh's arguments.\n"
+        f"exec {shlex.quote(str(athrill3))} ${{ATHRILL_OPTIONS:-}} \"$@\"\n",
+        encoding="utf-8",
+    )
+    launcher.chmod(0o755)
+    return launcher
+
+
+def build_athrill3(profile: dict, variables: dict[str, str], env: dict[str, str]) -> Path:
+    """athrill3 with Hakoniwa, the JIT and tick skip, against the Foundation's Hakoniwa Core."""
+    target = Path(variables["ATHRILL_TARGET_ROOT"])
+    athrill_build = workspace(profile) / "build-athrill3"
+    must(run([
+        "cmake", "-S", str(target), "-B", str(athrill_build), "-DCMAKE_BUILD_TYPE=Release",
+        "-DATHRILL_ENABLE_HAKONIWA=ON", "-DATHRILL_ENABLE_JIT=ON", "-DATHRILL_DEVICE_ENABLE_TICK_SKIP=ON",
+        f"-DCMAKE_PREFIX_PATH={variables['HAKO_FOUNDATION_INSTALL']}",
+        f"-DATHRILL_SOURCE_DIR={variables['ATHRILL_ROOT']}",
+        f"-DATHRILL_ARM_COMMON_DIR={variables['ATHRILL_ARM_COMMON_ROOT']}",
+        f"-DATHRILL_SLJIT_DIR={variables['SLJIT_ROOT']}",
+        f"-DATHRILL_DEVICE_DIR={variables['ATHRILL_DEVICE_ROOT']}",
+    ], env=env), "athrill3 configure")
+    must(run(["cmake", "--build", str(athrill_build), "--target", "athrill3", "--parallel"], env=env),
+         "athrill3 build")
+    return athrill_build / "athrill3"
+
+
+def build_inproc(profile: dict) -> int:
+    """athrill3 as for Gazebo, and the in-process sensor device that also publishes the pose
+    (libhako_sensor_device_inproc_motor), against the Foundation's Hakoniwa Core and the
+    Hakoniwa Drone release fetched into the Recipe workspace."""
+    require_inproc_host()
+    variables = load_variables(profile)
+    root = drone_root(profile)
+    if not (root / "include").exists() or not airframe_path(profile).is_dir():
+        raise RecipeError(f"Hakoniwa Drone root is missing or incomplete: {root}; run fetch")
+    env = {key: value for key, value in os.environ.items() if key != "DYLD_LIBRARY_PATH"}
+    build_athrill3(profile, variables, env)
+    checkout = Path(variables["HAKO_DRONE_CHECKOUT"])
+    must(run(["git", "-C", checkout, "submodule", "update", "--init", "thirdparty/glm"], env=env),
+         "Hakoniwa Drone glm submodule")
+    device_build = workspace(profile) / "build-inproc"
+    must(run([
+        "cmake", "-S", Path(variables["ATHRILL_DEVICE_ROOT"]) / "board/common", "-B", device_build,
+        "-DCMAKE_BUILD_TYPE=Release", "-DATHRILL_ADDRESS_WIDTH=32",
+        f"-DCMAKE_PREFIX_PATH={variables['HAKO_FOUNDATION_INSTALL']}",
+        f"-DATHRILL_SOURCE_DIR={variables['ATHRILL_ROOT']}",
+        f"-DHAKO_PDU_REGISTRY_DIR={variables['HAKONIWA_PDU_REGISTRY_ROOT']}",
+        "-DHAKO_SENSOR_DEVICE_BUILD_INPROC=ON", "-DHAKO_SENSOR_DEVICE_BUILD_INPROC_MOTOR=ON",
+        f"-DHAKO_DRONE_ROOT={root}",
+    ], env=env), "in-process sensor device configure")
+    must(run([
+        "cmake", "--build", device_build, "--target", "hako_sensor_device_inproc_motor", "--parallel",
+    ], env=env), "in-process sensor device build")
+    for built in (workspace_athrill3(profile), inproc_device_path(profile)):
+        if not built.is_file():
+            raise RecipeError(f"build did not produce {built}")
+        print(f"[OK] {built}")
+    print(f"[OK] {write_athrill3_launcher(profile)}")
+    return 0
+
+
 def build(profile: dict) -> int:
     """athrill3 with Hakoniwa (JIT, tick skip) and the Gazebo sensor device, both against the
     Foundation's Hakoniwa Core, in the Recipe workspace (only the profiles that need them)."""
@@ -515,27 +662,18 @@ def build(profile: dict) -> int:
             raise RecipeError(f"build did not produce {library}")
         print(f"[OK] {library}")
         return 0
+    if profile.get("inproc"):
+        return build_inproc(profile)
     if not profile.get("gazebo"):
         raise RecipeError("This profile uses prebuilt artifacts; it has no build step")
     variables = load_variables(profile)
     foundation = variables["HAKO_FOUNDATION_INSTALL"]
-    target = Path(variables["ATHRILL_TARGET_ROOT"])
     device = Path(variables["ATHRILL_DEVICE_ROOT"])
     recipe_work = workspace(profile)
     athrill_build = recipe_work / "build-athrill3"
     device_build = recipe_work / "build-gz"
     env = {key: value for key, value in os.environ.items() if key != "DYLD_LIBRARY_PATH"}
-    must(run([
-        "cmake", "-S", str(target), "-B", str(athrill_build), "-DCMAKE_BUILD_TYPE=Release",
-        "-DATHRILL_ENABLE_HAKONIWA=ON", "-DATHRILL_ENABLE_JIT=ON", "-DATHRILL_DEVICE_ENABLE_TICK_SKIP=ON",
-        f"-DCMAKE_PREFIX_PATH={foundation}",
-        f"-DATHRILL_SOURCE_DIR={variables['ATHRILL_ROOT']}",
-        f"-DATHRILL_ARM_COMMON_DIR={variables['ATHRILL_ARM_COMMON_ROOT']}",
-        f"-DATHRILL_SLJIT_DIR={variables['SLJIT_ROOT']}",
-        f"-DATHRILL_DEVICE_DIR={device}",
-    ], env=env), "athrill3 configure")
-    must(run(["cmake", "--build", str(athrill_build), "--target", "athrill3", "--parallel"], env=env),
-         "athrill3 build")
+    build_athrill3(profile, variables, env)
     manifest = str(device / "board/gazebo/pixi.toml")
     pixi_env = device / "board/gazebo/.pixi/envs/default"
     must(run(["pixi", "install", "--manifest-path", manifest], env=env), "pixi install")
@@ -661,6 +799,18 @@ def run_until_line(
                 process.wait()
 
 
+def runtime_athrill3(profile: dict, variables: dict[str, str]) -> Path:
+    if profile.get("inproc"):
+        return workspace_athrill3(profile)
+    return athrill3_path(variables)
+
+
+def runtime_sensor_device(profile: dict, variables: dict[str, str]) -> Path:
+    if profile.get("inproc"):
+        return inproc_device_path(profile)
+    return sensor_device_path(profile, variables)
+
+
 def prepare_hakoniwa_link(profile: dict, variables: dict[str, str]) -> int:
     target = Path(variables["ATHRILL_TARGET_ROOT"])
     device = Path(variables["ATHRILL_DEVICE_ROOT"])
@@ -669,7 +819,7 @@ def prepare_hakoniwa_link(profile: dict, variables: dict[str, str]) -> int:
     (workspace(profile) / "logs").mkdir(parents=True, exist_ok=True)
     firmware = Path(variables[profile["firmware"]])
     verify_sha256(firmware, profile["firmware_sha256"], "PX4 ELF")
-    needs = [athrill3_path(variables), sensor_device_path(profile, variables)]
+    needs = [runtime_athrill3(profile, variables), runtime_sensor_device(profile, variables)]
     missing = [str(path) for path in needs if not path.is_file()]
     if missing:
         raise RecipeError("build artifacts are missing: " + ", ".join(missing))
@@ -694,8 +844,8 @@ def prepare_hakoniwa_link(profile: dict, variables: dict[str, str]) -> int:
         run_dir / "run.sh",
         [
             firmware,
-            athrill3_path(variables),
-            sensor_device_path(profile, variables),
+            runtime_athrill3(profile, variables),
+            runtime_sensor_device(profile, variables),
             profile["extra"],
         ],
     )
@@ -721,7 +871,8 @@ def prepare_hakoniwa_link(profile: dict, variables: dict[str, str]) -> int:
 
 def prepare(profile: dict) -> int:
     variables = load_variables(profile)
-    if profile.get("hakoniwa_link"):
+    if profile.get("hakoniwa_link") or profile.get("inproc"):
+        # PX4's first boot on the test vehicle, without Hakoniwa and without the aircraft
         return prepare_hakoniwa_link(profile, variables)
     target = Path(variables["ATHRILL_TARGET_ROOT"])
     device = Path(variables["ATHRILL_DEVICE_ROOT"])
@@ -839,14 +990,24 @@ def exec_asset(profile: dict, asset: str) -> int:
                 "PYTHON": foundation_python(variables),
             }
         )
-        for name in ("HAKO_DRONE_ROOT", "HAKO_AIRCRAFT_CONFIG_PATH", "ATHRILL_OPTIONS"):
-            env.pop(name, None)
+        if profile.get("inproc"):
+            # the x500 in process (run.sh runs Athrill in the Drone root); athrill3 joins
+            # Hakoniwa with the Launcher's ATHRILL_OPTIONS, through its launcher script
+            env["HAKO_DRONE_ROOT"] = str(drone_root(profile))
+            env["HAKO_AIRCRAFT_CONFIG_PATH"] = str(airframe_path(profile))
+            athrill3 = athrill3_launcher_path(profile)
+            if not athrill3.is_file():
+                athrill3 = write_athrill3_launcher(profile)
+        else:
+            for name in ("HAKO_DRONE_ROOT", "HAKO_AIRCRAFT_CONFIG_PATH", "ATHRILL_OPTIONS"):
+                env.pop(name, None)
+            athrill3 = athrill3_path(variables)
         command = shell_command(
             run_dir / "run.sh",
             [
                 variables[profile["firmware"]],
-                athrill3_path(variables),
-                sensor_device_path(profile, variables),
+                athrill3,
+                runtime_sensor_device(profile, variables),
                 extra,
             ],
         )
@@ -858,6 +1019,14 @@ def exec_asset(profile: dict, asset: str) -> int:
     print(">", subprocess.list2cmdline(command), flush=True)
     os.execvpe(command[0], command, env)
     return 1
+
+
+def print_viewer(profile: dict) -> None:
+    """Where to watch. Each viewer of a profile says how to open it (one so far: the Three.js
+    x500 in the browser; another viewer, such as Hawkeye over MAVLink, would join here)."""
+    print(f"Viewer : {VIEWER_URL}")
+    if profile.get("viewer") == "threejs":
+        print("Press Connect in the browser.")
 
 
 def start(profile: dict) -> int:
@@ -883,6 +1052,20 @@ def start(profile: dict) -> int:
             raise RecipeError("runtime artifacts are missing: " + ", ".join(absent))
         verify_sha256(required[0], profile["firmware_sha256"], "PX4 ELF")
         ensure_runtime_state_links(profile)
+    if profile.get("inproc"):
+        required = [
+            Path(variables[profile["firmware"]]),
+            workspace_athrill3(profile),
+            inproc_device_path(profile),
+            airframe_path(profile) / "drone_config_0.json",
+            workspace(profile) / "run-kit/examples/px4-hakoniwa/run.sh",
+        ]
+        absent = [str(path) for path in required if not path.is_file()]
+        if absent:
+            raise RecipeError("runtime artifacts are missing: " + ", ".join(absent))
+        verify_sha256(required[0], profile["firmware_sha256"], "PX4 ELF")
+        ensure_runtime_state_links(profile)
+        write_athrill3_launcher(profile)
     if generic("doctor", profile) != 0:
         return 1
     for directory in (workspace(profile) / "logs", session_file(profile).parent):
@@ -899,7 +1082,7 @@ def start(profile: dict) -> int:
     ]
     launcher_env = (
         runtime_env(variables)
-        if profile.get("hakoniwa_link")
+        if profile.get("hakoniwa_link") or profile.get("inproc")
         else {**os.environ, **variables}
     )
     rc = run(command, env=launcher_env)
@@ -908,13 +1091,13 @@ def start(profile: dict) -> int:
             print("MuJoCo viewer: opened by the Hakoniwa Drone aircraft service.")
             print("Next: run the scripted scenario after both assets are ready.")
         else:
-            print(f"Viewer : {VIEWER_URL}")
-        if profile.get("gazebo"):
-            print("Press Connect in the browser.")
+            print_viewer(profile)
+        if profile.get("gazebo") or profile.get("inproc"):
             print("QGroundControl: add a TCP link to 127.0.0.1:5760, connect, arm and take off.")
             print(f"Follow : tail -f {workspace(profile) / 'logs/athrill.out'}")
+        if profile.get("gazebo"):
             print(f"Gazebo : the world log goes to {workspace(profile) / 'gz-log'}")
-        elif not profile.get("hakoniwa_link"):
+        elif not profile.get("hakoniwa_link") and not profile.get("inproc"):
             print("Press Connect in the browser before running scenario.")
         print(f"Session: {session_file(profile)}")
     return rc
