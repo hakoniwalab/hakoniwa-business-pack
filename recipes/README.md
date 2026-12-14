@@ -87,6 +87,7 @@ Prefer adapting an existing Recipe over rediscovering execution steps from sourc
 repositories.
 
 - [Athrill Pixhawk 4 PX4 with in-process Hakoniwa x500 and Hawkeye](examples/athrill-pixhawk-px4-hakoniwa-x500-hawkeye.yaml) builds the native simulator and streams local MAVLink telemetry to a user-installed Hawkeye viewer. [日本語ガイド](../docs/athrill-px4-hawkeye-guide-ja.md)
+- [Athrill Pixhawk 4 PX4 with the Gazebo x500 in process, QGroundControl and a browser view](examples/athrill-pixhawk-px4-gazebo-x500-viewer.yaml) runs the stock PX4 ELF with gz-sim 10 inside the Athrill process (not PX4 SITL), flown from QGroundControl at real time and drawn in the browser. [日本語ガイド](../docs/athrill-px4-gazebo-guide-ja.md)
 
 ## Generate The Human-Facing Recipe Guide
 
