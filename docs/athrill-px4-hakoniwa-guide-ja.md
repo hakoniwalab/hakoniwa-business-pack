@@ -21,7 +21,7 @@ Athrill は箱庭アセット兼コンダクターです。センサーデバイ
 
 ## 準備
 
-- Apple silicon Mac（**macOS 27.2 以降**。箱庭ドローン v5.2.0 の mac 用ライブラリがこのバージョンを必要とします）、または Windows 11 の WSL2（Ubuntu 24.04、x86_64）で、Git、curl、Python 3.12 以上、CMake、C/C++ コンパイラを用意します。初回はソースとリリースファイルを取得するためネット接続が必要です。空き容量は macOS で約 __MAC_DU__、WSL2 で約 __WSL_DU__ 使います。`python3 --version` でバージョンを確認してください。 [Business Pack の入門手順](getting-started-ja.md)
+- Apple silicon Mac（**macOS 27.2 以降**。箱庭ドローン v5.2.0 の mac 用ライブラリがこのバージョンを必要とします）、または Windows 11 の WSL2（Ubuntu 24.04、x86_64）で、Git、curl、Python 3.12 以上、CMake、C/C++ コンパイラを用意します。初回はソースとリリースファイルを取得するためネット接続が必要です。空き容量は macOS、WSL2 とも約 1.4 GB 使います。`python3 --version` でバージョンを確認してください。 [Business Pack の入門手順](getting-started-ja.md)
 - 箱庭ドローン v5.2.0 の公開バイナリ（無償版）を使います。**非商用ライセンス**です。個人利用、研究・教育、非商用の研究開発などに限られ、商用利用には別途ライセンス（Hakoniwa Drone PRO）が必要です。実行前に、利用目的がその範囲に入ることを確認してください。 [箱庭ドローンのライセンス（日本語）](https://github.com/toppers/hakoniwa-drone-core/blob/v5.2.0/LICENSE-ja.md)
 - 箱庭ドローンのインストールは不要です。Recipe が GitHub のリリースから mac.zip（WSL2 では lnx.zip）を取得し、SHA-256 を確認して Workspace の中に展開します。sudo、GPU、Docker、ROS も不要です。
 - 飛ばすには [QGroundControl](https://qgroundcontrol.com) を同じ PC に入れます。QGC を使わず、スクリプトで離陸とホバリングを確認することもできます（後述）。
@@ -53,7 +53,14 @@ python3 tools/recipe/athrill_pixhawk.py build px4-hakoniwa-viewer
 python3 tools/recipe/athrill_pixhawk.py prepare px4-hakoniwa-viewer
 ```
 
-__TIME_TABLE__
+| コマンド | 内容 | macOS（Apple M2 Pro） | WSL2（Ubuntu 24.04） |
+| --- | --- | --- | --- |
+| `configure` | Business Pack Foundation（箱庭コア）をビルドし、部品のソースを取得します | 約 6 分 | 約 8 分 |
+| `fetch` | athrill-target-stm32 v0.5.0 の PX4 ELF と箱庭ドローン v5.2.0 の mac.zip（WSL2 では lnx.zip）を取得し、SHA-256 を確認して展開します | 数秒 | 数秒 |
+| `build` | `athrill3`（箱庭・JIT・tick skip 付き）と in-process センサーデバイスをビルドします | 約 10 秒 | 約 20 秒 |
+| `prepare` | PX4 を一度起動して x500 のパラメーターを模擬 F-RAM に保存します | 約 30 秒 | 約 30 秒 |
+
+時間は空の状態からの一例です。`configure` のほとんどは初回の Foundation ビルドで、PC によって変わります。`build` では Athrill のソースのコンパイラ警告（`-Wsign-compare` や `printf` の書式）がいくつか出ますが、問題ありません。
 
 `python3 tools/recipe/athrill_pixhawk.py doctor px4-hakoniwa-viewer` で、Foundation と各部品が揃っているかを確認できます。
 
@@ -95,18 +102,33 @@ work/foundation/install/python/bin/python ../athrill-target-stm32/examples/px4-h
 - 速度は `logs/pacer.out` に 2 秒ごとに出ます。`rtf` はシミュレーション時間と実時間の比で、`1.000` が実時間です。`idle` が 100% 近ければ、シミュレーションはもっと速く走れるのをペーサーが実時間に抑えています。`idle` が 0% 近くで `rtf` が 1 を下回るなら、その PC ではシミュレーションが実時間に追いつけていません。
 - `logs/web_bridge.err` の `[monitor][error] runtime init failed: mux open error=8` は、この Recipe で使わない WebBridge のモニター機能のもので、3D ビューには影響しません。
 - 次のログは模擬ボードの構成によるもので、飛行には影響しません。
-  - PX4: `ERROR [bsondump] open '/fs/mtd_caldata' failed`（校正データ領域が無い）、px4io の `Failed to communicate with IO, abort` などの一連のエラー（IO コプロセッサを模擬していない）。`fly.py` の出力にも `PX4: Failed to communicate with IO, abort.` が出ます。
-  - 起動直後の `Arming denied: Resolve system health failures first` や `MAG #0 failed: STALE!`。推定器が安定するまでの数秒間に出ます。`fly.py` はその後アームします。QGC から飛ばすときは、数秒待ってからアームし直します。
+  - PX4: `ERROR [bsondump] open '/fs/mtd_caldata' failed`（校正データ領域が無い）、px4io の `Failed to communicate with IO, abort` などの一連のエラー（IO コプロセッサを模擬していない）、`ist8310: no instance started`（外付けコンパスの位置にチップが無い）。
+  - 静止中の `MAG #0 failed: STALE!`。機体の磁気センサーのノイズが IST8310 の分解能より小さく、静止中は値が変わらないためです。アームと離陸は止めません。
+  - 起動直後に `Arming denied: Resolve system health failures first` が出ることがあります。推定器が安定するまでの数秒間です。`fly.py` はその後アームします。QGC から飛ばすときは、数秒待ってからアームし直します。
+  - `logs/athrill.err` の `WARNING: invalid sea-level atmosphere; keeping previous values`（箱庭ドローンの機体設定の読み込み時）と、各ログの `Warning: Log message truncated to fit 256 byte limit.`。
 - PX4 の飛行ログ（ULog）は仮想 SD カードの `/fs/microsd/log/` の下に、仮想時計の日付のディレクトリで作られます。
 
 ## 確認結果
 
-__RESULTS__
+2026-12-15 に、空のディレクトリからこのページの手順どおりに実行しました（Business Pack はこの Recipe を追加したブランチの `be8ebc9` と `4c9c253`）。
+
+| | macOS arm64（Apple M2 Pro、macOS 27.2.1） | WSL2 Ubuntu 24.04（x86_64） |
+| --- | --- | --- |
+| `configure` / `fetch` / `build` / `prepare` | 363 / 9 / 12 / 28 秒 | 493 / 7 / 17 / 30 秒 |
+| ディスク | 1.3 GB | 1.3 GB（実行後 1.4 GB） |
+| `start` 後のビューア | HTTP 200 | HTTP 200 |
+| ペーサー | `rtf=1.001〜1.003 idle=100%` | `rtf=0.90〜0.94 idle=0〜1%` |
+| `fly.py` | `PASS`（最後の 10 秒 2.48〜2.49 m、RTF 1.01） | `PASS`（最後の 10 秒 2.49〜2.50 m、RTF 0.97、40 秒のホバリングに実時間 43 秒） |
+| `stop` | 全プロセス終了、ポート 5760 / 8000 / 8765 の残りなし | 全プロセス終了、ポート 5760 / 8000 / 8765 の残りなし |
+
+macOS では、`fly.py` の後にブラウザのビューアで **Connect** を押し、高度約 2.7 m（機体原点の高さ 0.21 m を含む）でホバリングする x500 が描かれることを確認しました。QGC からの飛行は、どちらの OS でもまだ確認していません。
+
+WSL2 では、検証した PC で実時間をわずかに下回りました（RTF 約 0.9。ペーサーは待っていません）。Gazebo 版の同じ PC での RTF 0.6 より速く、飛行の結果は同じです。
 
 ## 制限
 
 - macOS では箱庭ドローン v5.2.0 の mac 用ライブラリが macOS 27.2 以降を必要とします。それより前の macOS では動きません。
-- Windows ネイティブは対象外です（WSL2 の Ubuntu を使います）。
+- Windows ネイティブは対象外です（WSL2 の Ubuntu を使います）。WSL2 では、検証した PC で RTF 約 0.9 と実時間をわずかに下回りました。Windows 側の QGC とブラウザから、WSL2 の `127.0.0.1:5760` と `127.0.0.1:8000` に届くかは未確認です。
 - 模擬ボードは Pixhawk 4 です。モーターは FMU 出力の PWM で駆動します。DShot の ESC やモーター停止の模擬は、athrill-target-stm32 の [docs/dshot.md](https://github.com/hakoniwalab/athrill-target-stm32/blob/main/docs/dshot.md) と Athrill Studio の Recipe（`athrill-studio-px4-motor-fault`）にあります。
 - この手順で観察するのはソフトウェア上の飛行です。実機の性能を保証するものではありません。
 - 箱庭ドローンの機体はプロセスの中にあるので、MuJoCo のビューアや、別のプロセスの箱庭アセットとしての機体は使いません。2 アセット構成（箱庭ドローンの機体サービスを別プロセスで動かす）は Recipe `athrill-pixhawk-px4-hakoniwa-x500` です。

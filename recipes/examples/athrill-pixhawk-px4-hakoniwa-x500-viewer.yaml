@@ -21,16 +21,23 @@ feasibility:
     - athrill-device's in-process motor-status build (libhako_sensor_device_inproc_motor) publishes the vehicle's pose through Athrill's Hakoniwa asset (HAKO_SENSOR_DEVICE_PUBLISH_ASSET), as the Gazebo build does; it builds against the public Hakoniwa Drone v5.2.0 release, as the athrill-studio-px4-motor-fault Recipe does.
     - The athrill3 build, the real-time pacer, the WebBridge and the Three.js viewer are those of athrill-pixhawk-px4-gazebo-x500-viewer.
 validation:
-  status: not_tested
-  summary: Pending the run from an empty directory on macOS arm64 and on WSL2 Ubuntu 24.04.
+  status: partially_verified
+  verified_at: 2026-12-15
+  summary: The Recipe steps from an empty directory on macOS arm64 and on WSL2 Ubuntu 24.04 (configure through stop, fly.py take-off and hover PASS over TCP 5760, the viewer answering, the pose drawn in the browser on macOS); a QGroundControl flight is not run yet.
   steps:
     - id: macos_arm64_e2e
-      status: not_tested
-      evidence: []
+      status: verified
+      evidence:
+        - note: 2026-12-15 macOS 27.2.1 arm64 (Apple M2 Pro), empty directory, Business Pack be8ebc9; configure 363 s, fetch 9 s, build 12 s, prepare 28 s, 1.3 GB; Launcher RUNNING, viewer HTTP 200, pacer rtf 1.001-1.003 idle 100%; fly.py PASS (last 10 s 2.48-2.49 m, RTF 1.01); stop TERMINATED with no process or port 5760, 8000, 8765 left.
     - id: wsl2_ubuntu_24_04_e2e
-      status: not_tested
-      evidence: []
-    - id: qgroundcontrol_flight_and_browser_3d_view
+      status: verified
+      evidence:
+        - note: 2026-12-15 Windows 11 WSL2 Ubuntu 24.04 x86_64, empty directory, Business Pack 4c9c253, lnx.zip; configure 493 s, fetch 7 s, build 17 s, prepare 30 s, 1.3 GB (1.4 GB after the run); viewer HTTP 200; pacer rtf 0.90-0.94 idle 0-1% (that PC runs just below real time); fly.py PASS (last 10 s 2.49-2.50 m, RTF 0.97, 43 s wall for the 40 s hold); stop TERMINATED with no process or port left.
+    - id: browser_3d_view
+      status: verified
+      evidence:
+        - note: 2026-12-15 macOS, after fly.py, the hakoniwa-threejs-drone viewer connected and drew the x500 hovering (z 2.70 m including the 0.21 m origin height, PWM about 0.46).
+    - id: qgroundcontrol_flight
       status: not_tested
       evidence: []
 constraints:
@@ -351,9 +358,9 @@ connections:
     to: hakoniwa-threejs-drone
     interface: WebSocket visual-state stream
     contract:
-      status: partially_verified
+      status: verified
       requires: [disturb visual-state PDU and the x500 viewer config]
-      validation_notes: [Same path as athrill-pixhawk-px4-gazebo-x500-viewer.]
+      validation_notes: [Same path as athrill-pixhawk-px4-gazebo-x500-viewer; the x500 was drawn hovering on macOS on 2026-12-15.]
 data_flow:
   - PX4 drivers -> emulated Pixhawk 4 chips -> in-process Hakoniwa Drone x500 (MuJoCo) -> visual-state PDU -> WebBridge -> Three.js
   - real-time pacer asset -> Conductor time guard -> Athrill virtual time follows the wall clock
