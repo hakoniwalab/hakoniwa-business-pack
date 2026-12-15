@@ -203,7 +203,7 @@ Windows 11 の WSL2（Ubuntu 24.04、x86_64、`nat`）で、同じ `6148550` を
 
 Windows 側への UDP は箱庭ドローン版で確かめました。既定の `127.0.0.1` 宛ては 1 つも届かず、Windows 側のアドレス宛てにすると、UDP 19410 の受信プログラムに 25 秒で 355 パケット（HEARTBEAT 24 個を含む）が届き、返信への PX4 の応答も戻りました。Windows の `curl.exe` からビューアは HTTP 200、TCP 5760 でも MAVLink を受信しました。Windows 側の Hawkeye、QGC、ブラウザでの表示、UDP 14550、ミラーモードは確認していません。
 
-Gazebo 版では、まれに途中で止まる現象を 1 回確認しています（[調査中](athrill-px4-gazebo-guide-ja.md#まれに途中で止まることがある調査中)）。この版では起きていませんが、試した回数は macOS と WSL2 を合わせて TCP 2 回、UDP 3 回だけです。
+Gazebo 版では、まれに途中で止まる現象を 1 回確認しています（[原因未特定](athrill-px4-gazebo-guide-ja.md#まれに途中で止まることがある原因未特定)）。この版では起きていませんが、試した回数は macOS で TCP 1 回と UDP 2 回、WSL2 で TCP 11 回と UDP 11 回です。
 
 ## 制限
 

@@ -42,11 +42,12 @@ validation:
       status: not_tested
       evidence:
         - note: 2026-12-15 macOS arm64 (Apple M2 Pro), empty directory, Business Pack 6148550 with athrill-target-stm32 6581b96, athrill-device d9c3035 and athrill c5e1cd6; configure 357 s, fetch 6 s, build 27 s, prepare 70 s, 3.2 GB. start (TCP) fly.py PASS (2.47-2.49 m, RTF 1.00), viewer HTTP 200, stop left no process or port. start --udp; UART2 sent to 127.0.0.1:19410 and :14550; fly.py udpin:127.0.0.1:14550 PASS in 3 of 4 runs (2.49-2.51 m).
-        - note: The other --udp run stopped just after take-off; the Hakoniwa world time stayed at 36.13 s for every asset. Cause not known, and not known to be related to UDP; a repeat test on WSL2 is under way.
+        - note: The other --udp run stopped just after take-off; the Hakoniwa world time stayed at 36.13 s for every asset. Cause not known, and not known to be related to UDP; a repeat test on WSL2 (branch 6148550 and main 340556f) did not reproduce it.
     - id: mavlink_udp_wsl2
       status: verified
       evidence:
         - note: 2026-12-15 Windows 11 WSL2 Ubuntu 24.04 x86_64 (networking mode nat), Business Pack 6148550, build reusing the sibling profile's Foundation (build 35 s, prepare 31 s); start (TCP) fly.py PASS (2.48-2.50 m, RTF 0.62); start --udp HEARTBEAT on 19410 and fly.py udpin:127.0.0.1:14550 PASS (2.50-2.51 m, RTF 0.62, pacer idle 0%); viewer HTTP 200 and nothing left after stop in both. Delivery to Windows was checked with px4-hakoniwa-viewer.
+        - note: 2026-12-15 the same PC, repeated for the macOS stall; 10 runs each of start --udp and start (TCP), and 10 TCP runs of main 340556f with the earlier pins; no stall and fly.py PASS in all 30 (pacer rtf 0.57-0.64, idle 0-1%).
     - id: browser_3d_view
       status: verified
       evidence:
@@ -425,7 +426,7 @@ artifacts:
     path: work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer/gz-log
     platforms: [macos-arm64, linux-x86_64]
 missing_pieces:
-  - The simulation can stop mid-flight (1 of 5 macOS runs on 2026-12-15, world time frozen at 36.13 s); the cause is not known yet.
+  - The simulation can stop mid-flight (1 of 5 macOS runs on 2026-12-15, world time frozen at 36.13 s); the cause is not known. It did not recur in 30 WSL2 runs, which run below real time.
   - MAVLink on TELEM2 (a second client) gets the heartbeat but no home position.
 demo:
   steps:
