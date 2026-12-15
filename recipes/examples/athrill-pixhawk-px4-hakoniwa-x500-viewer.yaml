@@ -1,0 +1,466 @@
+id: athrill-pixhawk-px4-hakoniwa-x500-viewer
+title: Athrill Pixhawk 4 PX4 with the Hakoniwa Drone x500 in process, flown from QGroundControl, seen in a browser
+recipe_version: 0.1
+goal:
+  user_request: Fly the stock PX4 firmware on an emulated Pixhawk 4 with Hakoniwa Drone physics from QGroundControl, and watch the x500 in 3D in a browser.
+  description: >
+    The unmodified PX4 v1.17.0 px4_fmu-v5 firmware runs on Athrill's emulated
+    Pixhawk 4. Its physics is Hakoniwa Drone v5.2.0's x500 (MuJoCo), inside the
+    Athrill process and stepped by Athrill's virtual time. Athrill is the
+    Hakoniwa asset and conductor; the sensor device publishes the vehicle's pose
+    as a visual-state PDU, the WebBridge streams it, and hakoniwa-threejs-drone
+    draws the x500. QGroundControl connects to PX4's MAVLink over TCP and flies
+    it. It is the Hakoniwa Drone counterpart of
+    athrill-pixhawk-px4-gazebo-x500-viewer: the same ELF, athrill3 build,
+    pacer, WebBridge and viewer, with the other physics.
+feasibility:
+  status: feasible
+  confidence: high
+  rationale:
+    - athrill-target-stm32 examples/px4-hakoniwa/run.sh runs the stock PX4 ELF with the Hakoniwa Drone x500 in process (HAKO_DRONE_ROOT, HAKO_AIRCRAFT_CONFIG_PATH); its docs/hakoniwa.md reports fly.py PASS in process with the JIT and tick skip.
+    - athrill-device's in-process motor-status build (libhako_sensor_device_inproc_motor) publishes the vehicle's pose through Athrill's Hakoniwa asset (HAKO_SENSOR_DEVICE_PUBLISH_ASSET), as the Gazebo build does; it builds against the public Hakoniwa Drone v5.2.0 release, as the athrill-studio-px4-motor-fault Recipe does.
+    - The athrill3 build, the real-time pacer, the WebBridge and the Three.js viewer are those of athrill-pixhawk-px4-gazebo-x500-viewer.
+validation:
+  status: partially_verified
+  verified_at: 2026-12-15
+  summary: The Recipe steps from an empty directory on macOS arm64 and on WSL2 Ubuntu 24.04 (configure through stop, fly.py take-off and hover PASS over TCP 5760, the viewer answering, the pose drawn in the browser on macOS); a QGroundControl flight is not run yet.
+  steps:
+    - id: macos_arm64_e2e
+      status: verified
+      evidence:
+        - note: 2026-12-15 macOS 27.2.1 arm64 (Apple M2 Pro), empty directory, Business Pack be8ebc9; configure 363 s, fetch 9 s, build 12 s, prepare 28 s, 1.3 GB; Launcher RUNNING, viewer HTTP 200, pacer rtf 1.001-1.003 idle 100%; fly.py PASS (last 10 s 2.48-2.49 m, RTF 1.01); stop TERMINATED with no process or port 5760, 8000, 8765 left.
+    - id: wsl2_ubuntu_24_04_e2e
+      status: verified
+      evidence:
+        - note: 2026-12-15 Windows 11 WSL2 Ubuntu 24.04 x86_64, empty directory, Business Pack 4c9c253, lnx.zip; configure 493 s, fetch 7 s, build 17 s, prepare 30 s, 1.3 GB (1.4 GB after the run); viewer HTTP 200; pacer rtf 0.90-0.94 idle 0-1% (that PC runs just below real time); fly.py PASS (last 10 s 2.49-2.50 m, RTF 0.97, 43 s wall for the 40 s hold); stop TERMINATED with no process or port left.
+    - id: browser_3d_view
+      status: verified
+      evidence:
+        - note: 2026-12-15 macOS, after fly.py, the hakoniwa-threejs-drone viewer connected and drew the x500 hovering (z 2.70 m including the 0.21 m origin height, PWM about 0.46).
+    - id: qgroundcontrol_flight
+      status: not_tested
+      evidence: []
+constraints:
+  - macos-arm64-or-linux-x86_64
+  - macos-27.2-or-later-for-the-drone-mac-library
+  - pixhawk4-fmuv5
+  - px4-v1.17.0-stock-firmware
+  - public-hakoniwa-drone-v5.2.0-non-commercial-license
+  - hakoniwa-drone-x500-in-process
+  - local-browser
+  - qgroundcontrol-supplied-by-user
+  - functional-emulation-not-hardware-proof
+target_environment:
+  required_for: executable-demo
+  status: specified
+  os: macOS | Linux
+  os_version: macOS 27.2 or newer | Ubuntu 24.04 (WSL2)
+  architecture: arm64 | x86_64
+  execution_mode: native
+  runtimes:
+    - name: Python
+      required: true
+      version: "3.12"
+      path: work/foundation/install/python
+    - name: CMake and native C/C++ toolchain
+      required: true
+      version: current
+      path: host
+    - name: Browser
+      required: true
+      version: current
+      path: host
+    - name: QGroundControl
+      required: true
+      version: current
+      path: host
+  hakoniwa:
+    install_prefix: work/foundation/install
+    components_built: [hakoniwa-core-pro, hakoniwa-pdu-python, hakoniwa-pdu-bridge-core]
+execution_environment:
+  required_for: executable-demo
+  status: specified
+  workspace:
+    mode: managed
+  os: macOS | Linux
+  architecture: arm64 | x86_64
+  execution_mode: native
+  gui:
+    required: true
+    status: local-browser-and-qgroundcontrol
+  shared_memory:
+    required: true
+    access: requires-unsandboxed-command
+  python:
+    environment: foundation-venv
+    path: work/foundation/install/python
+    version: "3.12"
+    hakopy_available: required
+  hakoniwa:
+    install_prefix: work/foundation/install
+    hako_cmd_access: requires-unsandboxed-command
+  notes:
+    - Ports 5760 (MAVLink), 8000 (viewer) and 8765 (WebBridge) must be available.
+    - Firmware state, the unpacked Hakoniwa Drone release and logs are owned by work/recipes/athrill-pixhawk-px4-hakoniwa-x500-viewer.
+foundation_contract:
+  mode: required
+  reason: Foundation owns Hakoniwa Core (linked by athrill3 and the sensor device), the Python Launcher, the PDU bridge, shared memory and component receipts.
+runtime_dependencies:
+  python:
+    interpreter: work/foundation/install/python
+    requirements: recipes/requirements/athrill-pixhawk.txt
+    packages:
+      - name: pymavlink
+        version: ">=2.4.49,<3"
+        purpose: The take-off and hover check (athrill-target-stm32 examples/px4-hakoniwa/fly.py) without QGroundControl.
+foundation_requirements:
+  hakoniwa-core-pro:
+    capabilities:
+      shared_memory: true
+      hako_cmd: true
+      python_binding: true
+  hakoniwa-pdu-python:
+    capabilities:
+      hako_launcher: true
+      shm_backend: true
+  hakoniwa-pdu-bridge-core:
+    capabilities:
+      hakoniwa_app: true
+      web_bridge: true
+recipe_local_requirements_schema_version: 1
+recipe_local_requirements:
+  athrill-target-stm32:
+    root:
+      default_path: ../athrill-target-stm32
+      override_env: ATHRILL_TARGET_STM32_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-target-stm32.git
+      revision: 4b43cb4face12713feddb822800a2e08b4a6b103
+    required_artifacts:
+      - path: CMakeLists.txt
+        kind: file
+      - path: examples/px4-hakoniwa/run.sh
+        kind: executable
+      - path: examples/px4-hakoniwa/fly.py
+        kind: file
+      - path: examples/px4-sih/make-sd-image.sh
+        kind: executable
+      - path: docs/px4/x500-hakoniwa-params.sh
+        kind: file
+  hakoniwalab-athrill-device:
+    root:
+      default_path: ../athrill-device-inproc
+      override_env: ATHRILL_DEVICE_INPROC_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-device.git
+      revision: 65780e86953b7e6dc938ff3030f6ad55ba1f78ff
+    required_artifacts:
+      - path: boards/pixhawk4/pixhawk4-hakoniwa.dtb
+        kind: file
+      - path: board/common/CMakeLists.txt
+        kind: file
+  hakoniwa-drone-core:
+    root:
+      default_path: ../hakoniwa-drone-core
+      override_env: HAKONIWA_DRONE_CORE_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/hakoniwa-drone-core.git
+      revision: a126f15472a060cfd88f59d8d51f8d063057b0e5
+      submodules: [thirdparty/glm]
+    required_artifacts:
+      - path: include/aircraft/interfaces/rotor_count.hpp
+        kind: file
+      - path: config/drone/x500-athrill-px4/drone_config_0.json
+        kind: file
+  athrill:
+    root:
+      default_path: ../athrill
+      override_env: ATHRILL_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/athrill.git
+      revision: c78bab17e9515df93c1f75f5e3ba4769f658f1dd
+    required_artifacts:
+      - path: cmake/AthrillCore.cmake
+        kind: file
+  athrill-arm-common:
+    root:
+      default_path: ../athrill-arm-common
+      override_env: ATHRILL_ARM_COMMON_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-arm-common.git
+      revision: fbfc3c9062afe6fcc51efa83b545dd11a6eb3e1d
+    required_artifacts:
+      - path: CMakeLists.txt
+        kind: file
+  sljit:
+    root:
+      default_path: ../sljit
+      override_env: SLJIT_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/zherczeg/sljit.git
+      revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
+    required_artifacts:
+      - path: sljit_src/sljitLir.c
+        kind: file
+  hakoniwa-pdu-registry:
+    root:
+      default_path: ../hakoniwa-pdu-registry
+      override_env: HAKONIWA_PDU_REGISTRY_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-pdu-registry.git
+      revision: 428115be5f88d216885d689d086926e7fbe1ec96
+    required_artifacts:
+      - path: pdu/types
+        kind: directory
+  hakoniwa-urban-mobility:
+    root:
+      default_path: ../hakoniwa-urban-mobility
+      override_env: HAKONIWA_URBAN_MOBILITY_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-urban-mobility.git
+      revision: 5208eac17c93a5255933c5fdd788b0187c873c30
+    required_artifacts:
+      - path: apps/realtime/realtime_pacer.py
+        kind: file
+      - path: config/realtime/pacer-asset.json
+        kind: file
+  hakoniwa-pdu-bridge-core:
+    root:
+      # Its own clone at the pinned revision, for the web bridge configuration: the Foundation
+      # clones hakoniwa-pdu-bridge-core at ../hakoniwa-pdu-bridge-core to build the bridge program.
+      default_path: ../hakoniwa-pdu-bridge-core-recipe
+      override_env: HAKONIWA_PDU_BRIDGE_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-pdu-bridge-core.git
+      revision: e07190258c1790b37c3b3974fef1930340d8fce0
+    required_artifacts:
+      - path: config/web_bridge_disturb
+        kind: directory
+  hakoniwa-threejs-drone:
+    root:
+      default_path: ../hakoniwa-threejs-drone
+      override_env: HAKONIWA_THREEJS_DRONE_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/hakoniwa-threejs-drone.git
+      revision: 562b7197c4a3f43d59fd2d56d529fed8062412ba
+    required_artifacts:
+      - path: tools/hako.py
+        kind: file
+      - path: config/viewer-config-disturb-x500.json
+        kind: file
+recipe_runtime_schema_version: 1
+recipe_runtime:
+  environment:
+    HAKO_FOUNDATION_INSTALL: ${FOUNDATION_INSTALL}
+    HAKO_FOUNDATION_PYTHON: ${FOUNDATION_PYTHON}
+    HAKO_RECIPE_REPOSITORY: ${RECIPE_REPOSITORY}
+    HAKO_RECIPE_WORKSPACE: ${RECIPE_WORKSPACE}
+    ATHRILL_TARGET_ROOT: ${DEPENDENCY:athrill-target-stm32}
+    ATHRILL_DEVICE_ROOT: ${DEPENDENCY:hakoniwalab-athrill-device}
+    ATHRILL_ROOT: ${DEPENDENCY:athrill}
+    ATHRILL_ARM_COMMON_ROOT: ${DEPENDENCY:athrill-arm-common}
+    SLJIT_ROOT: ${DEPENDENCY:sljit}
+    HAKONIWA_PDU_REGISTRY_ROOT: ${DEPENDENCY:hakoniwa-pdu-registry}
+    HAKO_DRONE_CHECKOUT: ${DEPENDENCY:hakoniwa-drone-core}
+    HAKO_BRIDGE_ROOT: ${DEPENDENCY:hakoniwa-pdu-bridge-core}
+    HAKO_URBAN_ROOT: ${DEPENDENCY:hakoniwa-urban-mobility}
+    HAKO_THREEJS_ROOT: ${DEPENDENCY:hakoniwa-threejs-drone}
+    PX4_ELF: ${RECIPE_REPOSITORY}/work/inputs/px4-v1.17.0/px4_fmu-v5_default.elf
+  launcher:
+    template: recipes/launcher/athrill-pixhawk-px4-hakoniwa-x500-viewer.json
+    output: config/launcher.json
+    mode: immediate
+agency_boundary:
+  agent_actions:
+    - id: fetch_firmware_and_drone
+      description: Download the stock PX4 v1.17.0 px4_fmu-v5 ELF of the athrill-target-stm32 v0.5.0 release and the Hakoniwa Drone v5.2.0 release archive of this host, and check their SHA-256.
+      autonomous: true
+      preconditions: [user_requested_execution]
+    - id: build_runtime
+      description: Build athrill3 (Hakoniwa, JIT, tick skip) and the in-process sensor device against the Foundation's Hakoniwa Core and the Hakoniwa Drone release, in the Recipe workspace.
+      autonomous: true
+      preconditions: [user_requested_execution]
+    - id: prepare_firmware_state
+      description: Create Recipe-owned F-RAM and SD-card state with the PX4 parameters of the Hakoniwa Drone x500.
+      autonomous: true
+      preconditions: [user_requested_execution]
+    - id: start_and_stop_managed_runtime
+      description: Start or terminate only the Recipe-owned background Launcher session.
+      autonomous: true
+      preconditions: [user_requested_execution]
+  human_decisions:
+    - id: hakoniwa_drone_license
+      description: Hakoniwa Drone v5.2.0 (the free edition) is licensed for non-commercial use only; commercial use needs Hakoniwa Drone PRO.
+      confirmation_required: true
+  human_actions:
+    - id: connect_browser
+      description: Open the local viewer and press Connect to see the x500.
+      confirmation_required: true
+      required_before: [visual_observation]
+    - id: fly_from_qgroundcontrol
+      description: Add a TCP link to 127.0.0.1:5760 in QGroundControl, arm and take off.
+      confirmation_required: true
+      required_before: [flight]
+  required_permissions: [local-process-execution, shared-memory-runtime, local-network-ports]
+components:
+  - id: athrill
+    roles: [simulation_core, time_sync]
+  - id: athrill-target-stm32
+    roles: [simulation_core, integration_boundary]
+  - id: hakoniwalab-athrill-device
+    roles: [data_model, integration_boundary]
+  - id: hakoniwa-drone-core
+    roles: [physics_runtime]
+  - id: hakoniwa-core-pro
+    roles: [simulation_core, time_sync]
+  - id: hakoniwa-pdu-python
+    roles: [control_plane]
+  - id: hakoniwa-pdu-bridge-core
+    roles: [bridge]
+  - id: hakoniwa-threejs-drone
+    roles: [visualizer]
+connections:
+  - from: athrill-target-stm32
+    to: hakoniwalab-athrill-device
+    interface: Devicetree device callback ABI
+    contract:
+      status: verified
+      requires: [Pixhawk 4 Devicetree pixhawk4-hakoniwa.dtb given by examples/px4-hakoniwa/run.sh]
+      validation_notes: [athrill-target-stm32 docs/hakoniwa.md, In process.]
+  - from: hakoniwalab-athrill-device
+    to: hakoniwa-drone-core
+    interface: in-process aircraft (Hakoniwa Drone v5.2.0 libhako_service_c, IAirCraft) stepped by the sensor device on Athrill's virtual time
+    contract:
+      status: verified
+      requires: [Hakoniwa Drone v5.2.0 mac.zip or lnx.zip, airframe config/drone/x500-athrill-px4]
+      validation_notes: [athrill-target-stm32 docs/hakoniwa.md reports fly.py PASS in process with the JIT and tick skip.]
+  - from: hakoniwa-pdu-bridge-core
+    to: hakoniwa-threejs-drone
+    interface: WebSocket visual-state stream
+    contract:
+      status: verified
+      requires: [disturb visual-state PDU and the x500 viewer config]
+      validation_notes: [Same path as athrill-pixhawk-px4-gazebo-x500-viewer; the x500 was drawn hovering on macOS on 2026-12-15.]
+data_flow:
+  - PX4 drivers -> emulated Pixhawk 4 chips -> in-process Hakoniwa Drone x500 (MuJoCo) -> visual-state PDU -> WebBridge -> Three.js
+  - real-time pacer asset -> Conductor time guard -> Athrill virtual time follows the wall clock
+  - QGroundControl -> MAVLink TCP 5760 -> PX4 TELEM1
+time_model:
+  mode: athrill-owned-hakoniwa-lockstep
+  notes:
+    - Athrill is the Hakoniwa conductor owner (conductor step dTc 10 ms, max_delay 100 ms) and runs without its own wall-clock sleeps; the aircraft is inside it, so there is no second physics asset.
+    - Every asset steps 10 ms (Athrill, the real-time pacer of hakoniwa-urban-mobility, the WebBridge with --disable-real-sleep), as in athrill-pixhawk-px4-gazebo-x500-viewer.
+    - Only the pacer sleeps on the wall clock.
+    - Firmware, emulated devices, aircraft physics and the visual publication advance from Athrill virtual time.
+artifact_sets: {}
+artifacts:
+  - id: launcher_session
+    kind: runtime-state
+    path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500-viewer/runtime/launcher-session.json
+    platforms: [macos-arm64, linux-x86_64]
+  - id: firmware_state
+    kind: directory
+    path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500-viewer/state
+    platforms: [macos-arm64, linux-x86_64]
+  - id: athrill3_build
+    kind: directory
+    path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500-viewer/build-athrill3
+    platforms: [macos-arm64, linux-x86_64]
+  - id: inproc_sensor_device_build
+    kind: directory
+    path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500-viewer/build-inproc
+    platforms: [macos-arm64, linux-x86_64]
+  - id: hakoniwa_drone_root
+    kind: directory
+    path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500-viewer/drone-core-bin
+    platforms: [macos-arm64, linux-x86_64]
+missing_pieces:
+  - Hawkeye as a second way to watch (athrill-pixhawk-px4-hakoniwa-x500-hawkeye, MAVLink UDP) is a separate Recipe; the two are not combined yet.
+  - Native Windows is not covered (the Hakoniwa Drone win.zip in-process build is not wired into this profile).
+demo:
+  steps:
+    - id: configure
+      command: python tools/recipe/athrill_pixhawk.py configure px4-hakoniwa-viewer
+      expected: Foundation and every pinned local artifact are satisfied and the Recipe launcher is materialized.
+    - id: fetch
+      command: python tools/recipe/athrill_pixhawk.py fetch px4-hakoniwa-viewer
+      expected: The pinned stock PX4 px4_fmu-v5 ELF is in work/inputs/px4-v1.17.0, and the Hakoniwa Drone v5.2.0 release of this host is unpacked in the Recipe workspace.
+    - id: build
+      command: python tools/recipe/athrill_pixhawk.py build px4-hakoniwa-viewer
+      expected: athrill3 (Hakoniwa, JIT, tick skip) and libhako_sensor_device_inproc_motor, against the Foundation's Hakoniwa Core and Hakoniwa Drone v5.2.0, in the Recipe workspace.
+    - id: prepare
+      command: python tools/recipe/athrill_pixhawk.py prepare px4-hakoniwa-viewer
+      expected: Recipe-owned fram.bin and sd.img hold the Hakoniwa Drone x500 parameters, without joining Hakoniwa.
+    - id: start
+      command: python tools/recipe/athrill_pixhawk.py start px4-hakoniwa-viewer
+      expected: The background Launcher reaches RUNNING and prints the viewer URL, the QGroundControl link and the log to follow.
+    - id: stop
+      command: python tools/recipe/athrill_pixhawk.py stop px4-hakoniwa-viewer
+      expected: Launcher normal termination stops only its managed Athrill, pacer, bridge and viewer processes.
+  observability:
+    success_signals:
+      - Launcher control status is RUNNING after start and TERMINATED after stop.
+      - The viewer connects and draws the x500 on the ground, then in the air after the QGroundControl take-off.
+      - logs/athrill.out shows PX4's console; logs/pacer.out shows rtf near 1.000.
+    failure_signals:
+      - QGroundControl does not connect to 127.0.0.1:5760.
+      - logs/athrill.err reports a sensor device, Hakoniwa Drone or Hakoniwa failure.
+      - The Launcher reports runtime-integrity ABORT or a managed asset exit.
+  cleanup:
+    owner: hakoniwa-launcher
+    provider: hakoniwa-pdu-python
+    mode: background-session
+    target: work/recipes/athrill-pixhawk-px4-hakoniwa-x500-viewer/runtime/launcher-session.json
+    normal:
+      interactive: python tools/recipe/athrill_pixhawk.py stop px4-hakoniwa-viewer
+      signal: Launcher control terminate request
+    expected_behavior:
+      - Launcher terminates only the assets recorded in its owned session.
+      - Recipe-owned F-RAM, SD-card and logs remain for inspection.
+    verification_checks:
+      - python tools/recipe/athrill_pixhawk.py status px4-hakoniwa-viewer reports TERMINATED.
+      - No Recipe-managed process remains on ports 5760, 8000 or 8765.
+    cautions:
+      - Do not delete /var/lib/hakoniwa/mmap files or lock files with a broad glob.
+expected_result: >
+  QGroundControl arms and flies the stock PX4 firmware on the emulated Pixhawk 4,
+  the browser shows the Hakoniwa Drone x500 doing so, and the owned Launcher
+  session stops cleanly.
+source_catalogs:
+  - component_id: athrill
+  - component_id: athrill-target-stm32
+  - component_id: hakoniwalab-athrill-device
+  - component_id: hakoniwa-drone-core
+  - component_id: hakoniwa-core-pro
+  - component_id: hakoniwa-pdu-python
+  - component_id: hakoniwa-pdu-bridge-core
+  - component_id: hakoniwa-threejs-drone
+source_artifacts:
+  - repository: hakoniwalab/athrill-target-stm32
+    path: examples/px4-hakoniwa
+    revision: 4b43cb4face12713feddb822800a2e08b4a6b103
+    description: The PX4 run kit with the Hakoniwa Drone x500 in process, and fly.py.
+  - repository: hakoniwalab/athrill-device
+    path: board/common
+    revision: 65780e86953b7e6dc938ff3030f6ad55ba1f78ff
+    description: The in-process sensor device that publishes the vehicle's pose.
