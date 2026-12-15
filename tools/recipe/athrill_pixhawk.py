@@ -1091,7 +1091,7 @@ def print_mavlink(peers: list[str]) -> None:
         return
     ports = {peer.partition("@")[2] for peer in peers}
     if "19410" in ports:
-        print("Hawkeye: open it and choose Connect to a vehicle (UDP 19410).")
+        print("Hawkeye: run hawkeye; it connects by itself on UDP 19410.")
     if "14550" in ports:
         print("QGroundControl: open it; it connects by itself on UDP 14550. Arm and take off.")
 

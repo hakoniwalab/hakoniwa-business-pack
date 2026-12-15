@@ -118,7 +118,13 @@ PX4 が送る MAVLink を [Hawkeye](https://github.com/PX4/Hawkeye) で受けて
    python3 tools/recipe/athrill_pixhawk.py start px4-hakoniwa-viewer --udp
    ```
 
-3. @@OPEN@@
+3. Hawkeye を起動します。UDP 19410 で待ち受け、PX4 が動いていれば自動でつながります。先に Hawkeye を起動しておいても構いません。
+
+   ```bash
+   hawkeye
+   ```
+
+   デスクトップ版で開始画面が出たときは **Connect to a vehicle** を選びます。
 
 4. 飛ばします。QGC は UDP 14550 に自動でつながり、リンクの追加は不要です。Hawkeye と QGC は同時に使えます。
 
@@ -155,6 +161,21 @@ PX4 が送る MAVLink を [Hawkeye](https://github.com/PX4/Hawkeye) で受けて
 macOS では、`fly.py` の後にブラウザのビューアで **Connect** を押し、高度約 2.7 m（機体原点の高さ 0.21 m を含む）でホバリングする x500 が描かれることを確認しました。QGC からの飛行は、どちらの OS でもまだ確認していません。
 
 WSL2 では、検証した PC で実時間をわずかに下回りました（RTF 約 0.9。ペーサーは待っていません）。Gazebo 版の同じ PC での RTF 0.6 より速く、飛行の結果は同じです。
+
+### `--udp`（Hawkeye）の確認（2026-12-15、macOS）
+
+空のディレクトリから、ブランチ `claude/px4-hawkeye-option-6bb57b`（`6148550`）で実行しました（Apple M2 Pro、`configure` / `fetch` / `build` / `prepare` は 361 / 7 / 12 / 30 秒、1.3 GB）。
+
+| | TCP（既定） | `--udp` |
+| --- | --- | --- |
+| `status` の `MAVLink:` | `TCP 127.0.0.1:5760` | `UDP to 127.0.0.1:19410 (Hawkeye), 127.0.0.1:14550 (QGroundControl)` |
+| ビューア | HTTP 200 | HTTP 200 |
+| `fly.py` | `PASS`（2.48〜2.49 m、RTF 1.05） | `PASS` 2 回（2.48〜2.51 m、RTF 1.00 と 1.05） |
+| `stop` | プロセス、ポートの残りなし | プロセス、ポートの残りなし |
+
+UDP 19410 では PX4 の HEARTBEAT を受信しました。Hawkeye 0.5.0 は起動しただけでつながり（コンソールに `Connected to system 1 (type 2)`）、開いたまま `fly.py` が UDP 14550 で `PASS` しました。同じ飛行の後、ブラウザのビューアは高さ 2.72 m でホバリング中の値を示しました。Hawkeye の画面の見え方と、QGC の自動接続は確認していません。
+
+Gazebo 版では、まれに途中で止まる現象を 1 回確認しています（[調査中](athrill-px4-gazebo-guide-ja.md#まれに途中で止まることがある調査中)）。この版では起きていませんが、試した回数は TCP 1 回、UDP 2 回だけです。
 
 ## 制限
 

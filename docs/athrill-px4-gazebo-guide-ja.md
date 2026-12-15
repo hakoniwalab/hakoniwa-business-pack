@@ -127,7 +127,13 @@ PX4 が送る MAVLink を [Hawkeye](https://github.com/PX4/Hawkeye) で受けて
    python3 tools/recipe/athrill_pixhawk.py start px4-gazebo --udp
    ```
 
-3. @@OPEN@@
+3. Hawkeye を起動します。UDP 19410 で待ち受け、PX4 が動いていれば自動でつながります。先に Hawkeye を起動しておいても構いません。
+
+   ```bash
+   hawkeye
+   ```
+
+   デスクトップ版で開始画面が出たときは **Connect to a vehicle** を選びます。
 
 4. 飛ばします。QGC は UDP 14550 に自動でつながり、リンクの追加は不要です。Hawkeye と QGC は同時に使えます。
 
@@ -161,6 +167,23 @@ PX4 が送る MAVLink を [Hawkeye](https://github.com/PX4/Hawkeye) で受けて
 | `stop` | 全プロセス終了 | 全プロセス終了、ポート 8000 / 5760 の残りなし |
 
 WSL2 では、Linux 向けのセンサーデバイス（`libhako_sensor_device_gz.so`）が回避策なしでビルド・使用されました。QGC からの飛行とブラウザの 3D 表示は、2026-11-29 の macOS での検証（Recipe YAML の `validation`）で確認済みです。今回はどちらの OS でも確認していません。
+
+### `--udp`（Hawkeye）の確認（2026-12-15、macOS）
+
+空のディレクトリから、ブランチ `claude/px4-hawkeye-option-6bb57b`（`6148550`）で実行しました（Apple M2 Pro、`configure` / `fetch` / `build` / `prepare` は 357 / 6 / 27 / 70 秒、3.2 GB）。
+
+| | TCP（既定） | `--udp` |
+| --- | --- | --- |
+| `status` の `MAVLink:` | `TCP 127.0.0.1:5760` | `UDP to 127.0.0.1:19410 (Hawkeye), 127.0.0.1:14550 (QGroundControl)` |
+| ビューア | HTTP 200 | HTTP 200 |
+| `fly.py` | `PASS`（2.47〜2.49 m、RTF 1.00） | `PASS` 3 回（2.49〜2.51 m）、1 回は途中で停止（下記） |
+| `stop` | プロセス、ポートの残りなし | プロセス、ポートの残りなし |
+
+QGC の自動接続と、Hawkeye の画面そのものは、この版では確認していません。
+
+### まれに途中で止まることがある（調査中）
+
+2026-12-15 の macOS の試験で、Gazebo 版を `--udp` で起動した 4 回のうち 1 回、離陸直後にシミュレーション全体が止まりました（仮想時刻 36.13 秒で箱庭の時刻が進まなくなり、ビューアも QGC も動かなくなります）。残りの 3 回と、TCP の 1 回、箱庭ドローン版の TCP 1 回と UDP 2 回では起きていません。原因は未特定で、UDP によるものかも分かっていません。`logs/pacer.out` の行が増えなくなったら、`stop` してから `start` し直してください。
 
 ## 制限
 
