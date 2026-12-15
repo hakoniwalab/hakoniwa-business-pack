@@ -132,6 +132,19 @@ PX4 が送る MAVLink を [Hawkeye](https://github.com/PX4/Hawkeye) で受けて
 
 **二つのビューが見せるもの**: Hawkeye と QGC に出るのは、ファームウェアが模擬センサーから**推定した**機体の状態です。ブラウザに出るのは、物理演算の中の**真の**機体で、MAVLink を通らず箱庭 PDU で届きます。正常な飛行ではほぼ重なります。ファームウェアの停止、モーターの故障、GPS のなりすましなどで推定と真値がずれると、その差が画面の差として見えます。
 
+### WSL2 から Windows 側の Hawkeye / QGC に送る
+
+WSL2 の既定のネットワーク（NAT）では、WSL2 の `127.0.0.1` に送った UDP は Windows に届きません。`wslinfo --networking-mode` が `nat` なら、Ubuntu のターミナルで Windows 側のアドレスを調べて送り先に指定します。WSL の設定変更は不要です。
+
+```bash
+W=$(ip route show default | awk '{print $3}')
+python3 tools/recipe/athrill_pixhawk.py start px4-hakoniwa-viewer --udp "$W@19410" --udp "$W@14550"
+```
+
+アドレスは Windows の再起動などで変わるので、毎回調べます。届かないときは、Windows ファイアウォールで受信側のアプリ（Hawkeye、QGC）への受信が許可されているかを確かめてください。ミラーモード（`mirrored`）では `--udp` だけで届くはずですが、確認していません。
+
+ブラウザのビューア（`127.0.0.1:8000`）と、`--udp` なしのときの TCP `127.0.0.1:5760` は、NAT のままでも Windows 側から届きます。
+
 ### ログ
 
 - `--udp` で起動しても、`logs/athrill.out` の起動行には `connect to TCP 127.0.0.1:5760` と出ます（`run.sh` の固定の表示です）。実際の接続は、その後の `UART2 UDP: bound ... sending to ...` の行か `status` で確かめます。
@@ -175,12 +188,27 @@ WSL2 では、検証した PC で実時間をわずかに下回りました（RT
 
 UDP 19410 では PX4 の HEARTBEAT を受信しました。Hawkeye 0.5.0 は起動しただけでつながり（コンソールに `Connected to system 1 (type 2)`）、開いたまま `fly.py` が UDP 14550 で `PASS` しました。同じ飛行の後、ブラウザのビューアは高さ 2.72 m でホバリング中の値を示しました。Hawkeye の画面の見え方と、QGC の自動接続は確認していません。
 
-Gazebo 版では、まれに途中で止まる現象を 1 回確認しています（[調査中](athrill-px4-gazebo-guide-ja.md#まれに途中で止まることがある調査中)）。この版では起きていませんが、試した回数は TCP 1 回、UDP 2 回だけです。
+### WSL2 での `--udp` の確認（2026-12-15）
+
+Windows 11 の WSL2（Ubuntu 24.04、x86_64、`nat`）で、同じ `6148550` を実行しました。
+
+`configure` / `fetch` / `build` / `prepare` は 527 / 8 / 19 / 33 秒、1.3 GB でした。
+
+| | TCP（既定） | `--udp` |
+| --- | --- | --- |
+| `fly.py` | `PASS`（2.48〜2.49 m、RTF 1.02） | `PASS`（2.49〜2.50 m、RTF 1.06） |
+| ペーサー | `rtf=0.976 idle=1%` | `rtf=1.002 idle=100%` |
+
+どちらもビューアは HTTP 200 で、`--udp` では WSL2 内の UDP 19410 で HEARTBEAT を受信しました。`stop` の後にプロセスとポートは残りませんでした。
+
+Windows 側への UDP は箱庭ドローン版で確かめました。既定の `127.0.0.1` 宛ては 1 つも届かず、Windows 側のアドレス宛てにすると、UDP 19410 の受信プログラムに 25 秒で 355 パケット（HEARTBEAT 24 個を含む）が届き、返信への PX4 の応答も戻りました。Windows の `curl.exe` からビューアは HTTP 200、TCP 5760 でも MAVLink を受信しました。Windows 側の Hawkeye、QGC、ブラウザでの表示、UDP 14550、ミラーモードは確認していません。
+
+Gazebo 版では、まれに途中で止まる現象を 1 回確認しています（[調査中](athrill-px4-gazebo-guide-ja.md#まれに途中で止まることがある調査中)）。この版では起きていませんが、試した回数は macOS と WSL2 を合わせて TCP 2 回、UDP 3 回だけです。
 
 ## 制限
 
 - macOS では箱庭ドローン v5.2.0 の mac 用ライブラリが macOS 27.2 以降を必要とします。それより前の macOS では動きません。
-- Windows ネイティブは対象外です（WSL2 の Ubuntu を使います）。Windows ネイティブで Hawkeye だけを使う別の Recipe が [こちら](athrill-px4-hawkeye-guide-ja.md) にあります（未検証）。WSL2 では、検証した PC で RTF 約 0.9 と実時間をわずかに下回りました。Windows 側の QGC とブラウザから、WSL2 の `127.0.0.1:5760` と `127.0.0.1:8000` に届くかは未確認です。
+- Windows ネイティブは対象外です（WSL2 の Ubuntu を使います）。Windows ネイティブで Hawkeye だけを使う別の Recipe が [こちら](athrill-px4-hawkeye-guide-ja.md) にあります（未検証）。WSL2 では、検証した PC で RTF 約 0.9 と実時間をわずかに下回りました。Windows 側からの見方は [WSL2 から Windows 側の Hawkeye / QGC に送る](#wsl2-から-windows-側の-hawkeye--qgc-に送る) を参照してください。
 - 模擬ボードは Pixhawk 4 です。モーターは FMU 出力の PWM で駆動します。DShot の ESC やモーター停止の模擬は、athrill-target-stm32 の [docs/dshot.md](https://github.com/hakoniwalab/athrill-target-stm32/blob/main/docs/dshot.md) と Athrill Studio の Recipe（`athrill-studio-px4-motor-fault`）にあります。
 - この手順で観察するのはソフトウェア上の飛行です。実機の性能を保証するものではありません。
 - 箱庭ドローンの機体はプロセスの中にあるので、MuJoCo のビューアや、別のプロセスの箱庭アセットとしての機体は使いません。2 アセット構成（箱庭ドローンの機体サービスを別プロセスで動かす）は Recipe `athrill-pixhawk-px4-hakoniwa-x500` です。
