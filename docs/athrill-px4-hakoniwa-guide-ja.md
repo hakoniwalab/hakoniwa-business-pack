@@ -19,6 +19,8 @@ athrill3 プロセス
 
 Athrill は箱庭アセット兼コンダクターです。センサーデバイスが機体の姿勢を箱庭 PDU に出し、WebBridge 経由でブラウザのビューアが x500 を描きます。リアルタイムペーサーが実時間に合わせるので、QGC からは実機と同じ速さで飛びます。Gazebo 版とは物理演算だけが違い、PX4 の ELF、`athrill3` のビルド（箱庭・JIT・tick skip 付き）、ペーサー、WebBridge、ビューア、QGC の接続先は同じです。
 
+画面なしで速さを比べた結果は [物理演算が Gazebo のときと箱庭ドローンのときの速さ](athrill-px4-physics-speed-ja.md) にあります。
+
 ## 準備
 
 - Apple silicon Mac（**macOS 27.2 以降**。箱庭ドローン v5.2.0 の mac 用ライブラリがこのバージョンを必要とします）、または Windows 11 の WSL2（Ubuntu 24.04、x86_64）で、Git、curl、Python 3.12 以上、CMake、C/C++ コンパイラを用意します。初回はソースとリリースファイルを取得するためネット接続が必要です。空き容量は macOS、WSL2 とも約 1.4 GB 使います。`python3 --version` でバージョンを確認してください。 [Business Pack の入門手順](getting-started-ja.md)

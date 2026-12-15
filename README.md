@@ -311,6 +311,9 @@ Athrill 上の PX4 で x500 を飛ばし、ブラウザの 3D ビューと、必
 - [`docs/athrill-px4-hakoniwa-guide-ja.md`](docs/athrill-px4-hakoniwa-guide-ja.md): 箱庭ドローン（MuJoCo）
 - [`docs/athrill-px4-gazebo-guide-ja.md`](docs/athrill-px4-gazebo-guide-ja.md): Gazebo（gz-sim 10）
 
+二つの速さを比べた結果は
+[`docs/athrill-px4-physics-speed-ja.md`](docs/athrill-px4-physics-speed-ja.md) にあります。
+
 どちらも macOS と WSL2 用です。Windows ネイティブは
 [`docs/athrill-px4-hawkeye-guide-ja.md`](docs/athrill-px4-hawkeye-guide-ja.md)（Hawkeye のみ、未検証）を参照してください。
 
