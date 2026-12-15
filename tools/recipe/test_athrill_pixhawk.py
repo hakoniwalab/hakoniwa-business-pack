@@ -191,6 +191,97 @@ class HakoniwaViewerProfileTests(unittest.TestCase):
             self.assertTrue((root / "config/drone/x500-athrill-px4/drone_config_0.json").is_file())
 
 
+class MavlinkLinkTests(unittest.TestCase):
+    """start --udp: PX4's TELEM1 to Hawkeye and QGroundControl instead of TCP 5760."""
+
+    PROFILES = ("px4-gazebo", "px4-hakoniwa-viewer")
+
+    def parse(self, name: str, *arguments: str) -> list[str]:
+        return recipe.parse_start_args(recipe.PROFILES[name], list(arguments))
+
+    def test_tcp_is_the_default_and_udp_has_default_peers(self) -> None:
+        for name in self.PROFILES:
+            with self.subTest(profile=name):
+                self.assertEqual(self.parse(name), [])
+                self.assertEqual(self.parse(name, "--udp"), ["127.0.0.1@19410", "127.0.0.1@14550"])
+                self.assertEqual(
+                    self.parse(name, "--udp", "172.20.0.1@19410", "--udp", "127.0.0.1@14550"),
+                    ["172.20.0.1@19410", "127.0.0.1@14550"],
+                )
+
+    def test_bad_peers_and_other_profiles_are_refused(self) -> None:
+        bad = [["--udp", peer] for peer in ("localhost@19410", "127.0.0.1", "127.0.0.1@0", "127.0.0.1:19410")]
+        with mock.patch("sys.stderr"):
+            for arguments in bad + [["--udp", "127.0.0.1@19410"] * 9]:
+                with self.subTest(arguments=arguments), self.assertRaises(SystemExit):
+                    self.parse("px4-gazebo", *arguments)
+            for name in ("ardupilot", "px4-hakoniwa"):
+                with self.subTest(profile=name), self.assertRaises(SystemExit):
+                    self.parse(name, "--udp")
+
+    def test_text_names_the_active_link(self) -> None:
+        self.assertIn("TCP 127.0.0.1:5760", recipe.mavlink_text([]))
+        self.assertEqual(
+            recipe.mavlink_text(list(recipe.DEFAULT_PEERS)),
+            "UDP to 127.0.0.1:19410 (Hawkeye), 127.0.0.1:14550 (QGroundControl)",
+        )
+
+    def test_staged_config_has_tcp_or_udp_never_both(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            config = Path(temporary) / "device_config.txt"
+            config.write_text("DEVICE_CPU_FREQ 216\nDEVICE_CONFIG_STM32_UART2_TCP_PORT 5760\n")
+            original = config.read_text()
+            recipe.stage_mavlink_link(Path(temporary), list(recipe.DEFAULT_PEERS))
+            self.assertEqual(
+                config.read_text().splitlines(),
+                [
+                    "DEVICE_CPU_FREQ 216",
+                    "DEVICE_CONFIG_STM32_UART2_UDP_PEER_1 127.0.0.1@19410",
+                    "DEVICE_CONFIG_STM32_UART2_UDP_PEER_2 127.0.0.1@14550",
+                ],
+            )
+            recipe.stage_mavlink_link(Path(temporary), [])
+            self.assertEqual(config.read_text(), original)
+
+    def test_start_passes_the_link_and_status_reports_it_until_stop(self) -> None:
+        import contextlib
+        import io
+
+        for name in self.PROFILES:
+            for peers in ([], list(recipe.DEFAULT_PEERS)):
+                with self.subTest(profile=name, peers=peers), tempfile.TemporaryDirectory() as temporary:
+                    profile = recipe.PROFILES[name]
+                    work = Path(temporary)
+                    (work / "state").mkdir()
+                    for state in ("fram.bin", "sd.img"):
+                        (work / "state" / state).touch()
+                    environments = []
+
+                    def fake_run(_command, *, env=None, cwd=None):
+                        environments.append(env)
+                        return 0
+
+                    output = io.StringIO()
+                    with mock.patch.object(recipe, "workspace", return_value=work), mock.patch.object(
+                        recipe, "load_variables", return_value={"PX4_ELF": "elf", "HAKO_FOUNDATION_INSTALL": "f"}
+                    ), mock.patch.object(recipe, "foundation_python", return_value="python"), mock.patch.object(
+                        recipe, "generic", return_value=0
+                    ), mock.patch.object(recipe, "run", side_effect=fake_run), mock.patch.object(
+                        recipe, "verify_sha256"
+                    ), mock.patch.object(recipe, "ensure_runtime_state_links"), mock.patch.object(
+                        recipe, "inproc_device_path", return_value=work / "device"
+                    ), mock.patch.object(Path, "is_file", return_value=True), mock.patch.dict(
+                        os.environ, {recipe.UDP_PEERS_ENV: "left over"}
+                    ), contextlib.redirect_stdout(output):
+                        self.assertEqual(recipe.start(profile, peers), 0)
+                        self.assertEqual(recipe.status(profile), 0)
+                        self.assertEqual(recipe.stop(profile), 0)
+                    self.assertEqual(environments[0].get(recipe.UDP_PEERS_ENV), " ".join(peers) or None)
+                    self.assertEqual(output.getvalue().count(f"MAVLink: {recipe.mavlink_text(peers)}"), 2)
+                    self.assertIn("http://127.0.0.1:8000/", output.getvalue())
+                    self.assertFalse((work / "runtime/mavlink.json").exists())
+
+
 class UlogListingTests(unittest.TestCase):
     def test_parse_ulog_listing_takes_only_ulog_paths(self):
         text = (

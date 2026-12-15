@@ -129,7 +129,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-target-stm32.git
-      revision: 4b43cb4face12713feddb822800a2e08b4a6b103
+      revision: 6581b96465e22bdb9e3c72bcea3462b280196eaf
     required_artifacts:
       - path: CMakeLists.txt
         kind: file
@@ -145,7 +145,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-device.git
-      revision: b21c459e76abe4485d5097bcfb7fdf8bb8546d59
+      revision: d9c3035a9908e5a4128c8a7519ffe027bc2188fc
     required_artifacts:
       - path: board/gazebo/examples/px4-x500/run.sh
         kind: executable
@@ -161,7 +161,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/toppers/athrill.git
-      revision: c78bab17e9515df93c1f75f5e3ba4769f658f1dd
+      revision: c5e1cd6a3a222f57c10794426134aeb604cf2f21
     required_artifacts:
       - path: cmake/AthrillCore.cmake
         kind: file
@@ -466,5 +466,5 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/athrill-device
     path: board/gazebo
-    revision: b21c459e76abe4485d5097bcfb7fdf8bb8546d59
+    revision: d9c3035a9908e5a4128c8a7519ffe027bc2188fc
     description: The Gazebo link, its run kit and the reproduction procedure.
