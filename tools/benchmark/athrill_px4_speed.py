@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Speed of the Athrill PX4 x500 with Gazebo and with Hakoniwa Drone on the same board.
 
-    athrill_px4_speed.py setup [GZ_DIR HK_DIR]   first prepare px4-gazebo and px4-hakoniwa-viewer
+    athrill_px4_speed.py setup [GZ_DIR HK_DIR]   first prepare px4-gazebo and px4-hakoniwa-viewer, and
+                                                 start and stop px4-gazebo once
                                                  (tools/recipe/athrill_pixhawk.py); GZ_DIR and HK_DIR are the
                                                  directories that hold those checkouts (default: this one's parent)
     athrill_px4_speed.py run KIND:I [KIND:I ...] kinds: gz same0 same1 hako1; round 0 is a trial
@@ -81,6 +82,9 @@ def setup(gz, hk):
     K.mkdir(parents=True, exist_ok=True)
     (K / "paths.json").write_text(json.dumps({"gz": str(gz), "hk": str(hk)}))
     G, H = gz / GZW, hk / HKW
+    if not (G / "state/device_config-run.txt").is_file():
+        sys.exit("start px4-gazebo once and stop it (tools/recipe/athrill_pixhawk.py): its first start writes "
+                 f"{G}/state/device_config-run.txt")
     # the two in-process plugins, from one athrill-device revision, with the timers
     dev = K / "athrill-device"
     if not dev.exists():
