@@ -175,19 +175,6 @@ class HakoniwaViewerProfileTests(unittest.TestCase):
             recipe.airframe_path(self.profile), work / "drone-core-bin/config/drone/x500-athrill-px4"
         )
 
-    def test_athrill3_launcher_puts_athrill_options_first(self) -> None:
-        import shlex
-
-        with tempfile.TemporaryDirectory() as temporary:
-            work = Path(temporary) / "w s"
-            with mock.patch.object(recipe, "workspace", return_value=work):
-                launcher = recipe.write_athrill3_launcher(self.profile)
-            text = launcher.read_text(encoding="utf-8")
-            if os.name != "nt":
-                self.assertTrue(os.access(launcher, os.X_OK))
-            athrill3 = shlex.quote(str(work / "build-athrill3" / "athrill3"))
-            self.assertIn(f"exec {athrill3} ${{ATHRILL_OPTIONS:-}} \"$@\"\n", text)
-
     def test_stage_inproc_drone_links_headers_and_copies_config(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             checkout = Path(temporary) / "checkout"

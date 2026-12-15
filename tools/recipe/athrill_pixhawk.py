@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import platform
 import queue
-import shlex
 import shutil
 import subprocess
 import sys
@@ -536,28 +535,6 @@ def inproc_device_path(profile: dict) -> Path:
     return workspace(profile) / "build-inproc" / f"libhako_sensor_device_inproc_motor{suffix}"
 
 
-def athrill3_launcher_path(profile: dict) -> Path:
-    return workspace(profile) / "bin" / "athrill3-hakoniwa"
-
-
-def write_athrill3_launcher(profile: dict) -> Path:
-    """athrill3 with ATHRILL_OPTIONS before the other arguments, as the Gazebo run kit and the
-    ArduPilot and DShot run.sh of athrill-target-stm32 give them: its examples/px4-hakoniwa/run.sh
-    execs the athrill3 it is given without ATHRILL_OPTIONS."""
-    launcher = athrill3_launcher_path(profile)
-    launcher.parent.mkdir(parents=True, exist_ok=True)
-    athrill3 = workspace_athrill3(profile)
-    launcher.write_text(
-        "#!/bin/sh\n"
-        "# Written by tools/recipe/athrill_pixhawk.py: athrill3 with ATHRILL_OPTIONS\n"
-        "# (e.g. --hakoniwa athrill --pdudef ...) before run.sh's arguments.\n"
-        f"exec {shlex.quote(str(athrill3))} ${{ATHRILL_OPTIONS:-}} \"$@\"\n",
-        encoding="utf-8",
-    )
-    launcher.chmod(0o755)
-    return launcher
-
-
 def build_athrill3(profile: dict, variables: dict[str, str], env: dict[str, str]) -> Path:
     """athrill3 with Hakoniwa, the JIT and tick skip, against the Foundation's Hakoniwa Core."""
     target = Path(variables["ATHRILL_TARGET_ROOT"])
@@ -607,7 +584,6 @@ def build_inproc(profile: dict) -> int:
         if not built.is_file():
             raise RecipeError(f"build did not produce {built}")
         print(f"[OK] {built}")
-    print(f"[OK] {write_athrill3_launcher(profile)}")
     return 0
 
 
@@ -991,13 +967,11 @@ def exec_asset(profile: dict, asset: str) -> int:
             }
         )
         if profile.get("inproc"):
-            # the x500 in process (run.sh runs Athrill in the Drone root); athrill3 joins
-            # Hakoniwa with the Launcher's ATHRILL_OPTIONS, through its launcher script
+            # the x500 in process (run.sh runs Athrill in the Drone root); run.sh gives athrill3
+            # the Launcher's ATHRILL_OPTIONS, so Athrill joins Hakoniwa
             env["HAKO_DRONE_ROOT"] = str(drone_root(profile))
             env["HAKO_AIRCRAFT_CONFIG_PATH"] = str(airframe_path(profile))
-            athrill3 = athrill3_launcher_path(profile)
-            if not athrill3.is_file():
-                athrill3 = write_athrill3_launcher(profile)
+            athrill3 = workspace_athrill3(profile)
         else:
             for name in ("HAKO_DRONE_ROOT", "HAKO_AIRCRAFT_CONFIG_PATH", "ATHRILL_OPTIONS"):
                 env.pop(name, None)
@@ -1065,7 +1039,6 @@ def start(profile: dict) -> int:
             raise RecipeError("runtime artifacts are missing: " + ", ".join(absent))
         verify_sha256(required[0], profile["firmware_sha256"], "PX4 ELF")
         ensure_runtime_state_links(profile)
-        write_athrill3_launcher(profile)
     if generic("doctor", profile) != 0:
         return 1
     for directory in (workspace(profile) / "logs", session_file(profile).parent):
