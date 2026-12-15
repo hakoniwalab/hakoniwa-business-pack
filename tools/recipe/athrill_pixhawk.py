@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,12 @@ VIEWER_URL = (
     "http://127.0.0.1:8000/index.html?"
     "viewerConfigPath=/config/viewer-config-disturb-x500.json"
 )
+# PX4's TELEM1 MAVLink (UART2): a TCP listener by default, or UDP to these peers with
+# `start <profile> --udp`, as examples/px4-hakoniwa/run.py of athrill-target-stm32 names them.
+MAVLINK_TCP = "127.0.0.1:5760"
+DEFAULT_PEERS = {"127.0.0.1@19410": "Hawkeye", "127.0.0.1@14550": "QGroundControl"}
+# How start tells the Athrill asset, through the Launcher's environment. The Gazebo run.sh reads the same name.
+UDP_PEERS_ENV = "MAVLINK_UDP_PEERS"
 
 PROFILES = {
     "ardupilot": {
@@ -690,6 +697,79 @@ def stage_px4_run_kit(profile: dict, target: Path) -> Path:
     return run_dir
 
 
+def udp_peer(value: str) -> str:
+    """HOST@PORT as athrill-device reads it: a dotted IPv4 address and a port."""
+    host, _, port = value.partition("@")
+    try:
+        ipaddress.IPv4Address(host)
+        valid = port.isascii() and port.isdigit() and 1 <= int(port) <= 65535
+    except ValueError:
+        valid = False
+    if not valid:
+        raise argparse.ArgumentTypeError(
+            f"expected a UDP peer as IPv4@PORT, for example 127.0.0.1@19410, got {value!r}"
+        )
+    return f"{host}@{int(port)}"
+
+
+def parse_start_args(profile: dict, arguments: list[str]) -> list[str]:
+    """The UDP peers of `start <profile> [--udp [IPv4@PORT]]...`; none means TCP 5760."""
+    parser = argparse.ArgumentParser(prog="athrill_pixhawk.py start <profile>")
+    if profile.get("gazebo") or profile.get("inproc"):
+        parser.add_argument(
+            "--udp",
+            metavar="IPv4@PORT",
+            type=udp_peer,
+            nargs="?",
+            action="append",
+            help="send MAVLink over UDP instead of serving TCP 5760; without a value, to "
+            + " and ".join(f"{peer} ({name})" for peer, name in DEFAULT_PEERS.items())
+            + "; repeat with values to replace them (up to 8)",
+        )
+    given = getattr(parser.parse_args(arguments), "udp", None)
+    if given is None:
+        return []
+    peers = [peer for peer in given if peer] or list(DEFAULT_PEERS)
+    if len(peers) > 8:
+        parser.error("--udp accepts up to 8 peers")
+    return peers
+
+
+def mavlink_text(peers: list[str]) -> str:
+    if not peers:
+        return f"TCP {MAVLINK_TCP} (one client at a time)"
+    names = {peer.partition("@")[2]: name for peer, name in DEFAULT_PEERS.items()}
+    shown = []
+    for peer in peers:
+        host, _, port = peer.partition("@")
+        shown.append(f"{host}:{port}" + (f" ({names[port]})" if port in names else ""))
+    return "UDP to " + ", ".join(shown)
+
+
+def mavlink_file(profile: dict) -> Path:
+    """The MAVLink link of the running session, for status."""
+    return workspace(profile) / "runtime/mavlink.json"
+
+
+def stage_mavlink_link(run_dir: Path, peers: list[str]) -> None:
+    """Choose UART2's link in the staged run kit. run.sh copies device_config.txt, which serves
+    TCP; athrill-device refuses a UART with both TCP and UDP keys, so one replaces the other."""
+    path = run_dir / "device_config.txt"
+    lines = [
+        line
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if not line.startswith(("DEVICE_CONFIG_STM32_UART2_TCP_", "DEVICE_CONFIG_STM32_UART2_UDP_"))
+    ]
+    if peers:
+        lines += [
+            f"DEVICE_CONFIG_STM32_UART2_UDP_PEER_{index} {peer}"
+            for index, peer in enumerate(peers, start=1)
+        ]
+    else:
+        lines.append(f"DEVICE_CONFIG_STM32_UART2_TCP_PORT {MAVLINK_TCP.partition(':')[2]}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def write_runtime_extra(profile: dict) -> Path:
     state = workspace(profile) / "state"
     destination = workspace(profile) / "config/px4-hakoniwa-runtime.txt"
@@ -967,6 +1047,7 @@ def exec_asset(profile: dict, asset: str) -> int:
             }
         )
         if profile.get("inproc"):
+            stage_mavlink_link(run_dir, env.get(UDP_PEERS_ENV, "").split())
             # the x500 in process (run.sh runs Athrill in the Drone root); run.sh gives athrill3
             # the Launcher's ATHRILL_OPTIONS, so Athrill joins Hakoniwa
             env["HAKO_DRONE_ROOT"] = str(drone_root(profile))
@@ -996,14 +1077,27 @@ def exec_asset(profile: dict, asset: str) -> int:
 
 
 def print_viewer(profile: dict) -> None:
-    """Where to watch. Each viewer of a profile says how to open it (one so far: the Three.js
-    x500 in the browser; another viewer, such as Hawkeye over MAVLink, would join here)."""
+    """Where to watch the physics: the Three.js x500 in the browser, over the Hakoniwa PDU."""
     print(f"Viewer : {VIEWER_URL}")
     if profile.get("viewer") == "threejs":
         print("Press Connect in the browser.")
 
 
-def start(profile: dict) -> int:
+def print_mavlink(peers: list[str]) -> None:
+    """PX4's MAVLink link, and how its clients (the firmware's estimate) connect to it."""
+    print(f"MAVLink: {mavlink_text(peers)}")
+    if not peers:
+        print(f"QGroundControl: add a TCP link to {MAVLINK_TCP}, connect, arm and take off.")
+        return
+    ports = {peer.partition("@")[2] for peer in peers}
+    if "19410" in ports:
+        print("Hawkeye: run hawkeye; it connects by itself on UDP 19410.")
+    if "14550" in ports:
+        print("QGroundControl: open it; it connects by itself on UDP 14550. Arm and take off.")
+
+
+def start(profile: dict, peers: list[str] | None = None) -> int:
+    peers = peers or []
     variables = load_variables(profile)
     state = workspace(profile) / "state"
     missing = [name for name in ("fram.bin", "sd.img") if not (state / name).is_file()]
@@ -1058,6 +1152,9 @@ def start(profile: dict) -> int:
         if profile.get("hakoniwa_link") or profile.get("inproc")
         else {**os.environ, **variables}
     )
+    launcher_env.pop(UDP_PEERS_ENV, None)
+    if peers:
+        launcher_env[UDP_PEERS_ENV] = " ".join(peers)
     rc = run(command, env=launcher_env)
     if rc == 0:
         if profile.get("hakoniwa_link"):
@@ -1066,7 +1163,8 @@ def start(profile: dict) -> int:
         else:
             print_viewer(profile)
         if profile.get("gazebo") or profile.get("inproc"):
-            print("QGroundControl: add a TCP link to 127.0.0.1:5760, connect, arm and take off.")
+            mavlink_file(profile).write_text(json.dumps({"udp_peers": peers}) + "\n", encoding="utf-8")
+            print_mavlink(peers)
             print(f"Follow : tail -f {workspace(profile) / 'logs/athrill.out'}")
         if profile.get("gazebo"):
             print(f"Gazebo : the world log goes to {workspace(profile) / 'gz-log'}")
@@ -1096,6 +1194,14 @@ def control(profile: dict, command: str) -> int:
         ],
         env=env,
     )
+
+
+def status(profile: dict) -> int:
+    rc = control(profile, "status")
+    link = mavlink_file(profile)
+    if link.is_file():  # written by start, removed by stop
+        print(f"MAVLink: {mavlink_text(json.loads(link.read_text(encoding='utf-8'))['udp_peers'])}")
+    return rc
 
 
 def scenario(profile: dict, extra_args: list[str]) -> int:
@@ -1219,6 +1325,8 @@ def retry_until_success(
 
 def stop(profile: dict) -> int:
     rc = control(profile, "terminate")
+    if rc == 0:
+        mavlink_file(profile).unlink(missing_ok=True)
     if not profile.get("hakoniwa_link"):
         return rc
     # After hako-cmd stop the two assets end by themselves and the Launcher with them, so a
@@ -1242,7 +1350,12 @@ def main() -> int:
         choices=("fetch", "configure", "doctor", "build", "prepare", "start", "status", "scenario", "stop", "asset", "url"),
     )
     parser.add_argument("profile", choices=tuple(PROFILES))
-    parser.add_argument("scenario_args", nargs=argparse.REMAINDER)
+    parser.add_argument(
+        "scenario_args",
+        nargs=argparse.REMAINDER,
+        help="start px4-gazebo or px4-hakoniwa-viewer: --udp sends MAVLink over UDP to Hawkeye and "
+        "QGroundControl instead of serving TCP 5760 (start <profile> --help); scenario: its arguments",
+    )
     args = parser.parse_args()
     profile = PROFILES[args.profile]
     if args.command == "fetch":
@@ -1256,9 +1369,9 @@ def main() -> int:
     if args.command == "prepare":
         return prepare(profile)
     if args.command == "start":
-        return start(profile)
+        return start(profile, parse_start_args(profile, args.scenario_args))
     if args.command == "status":
-        return control(profile, "status")
+        return status(profile)
     if args.command == "scenario":
         return scenario(profile, args.scenario_args)
     if args.command == "stop":

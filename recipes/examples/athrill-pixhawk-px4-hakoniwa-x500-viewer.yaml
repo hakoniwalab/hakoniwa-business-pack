@@ -38,6 +38,20 @@ validation:
       status: verified
       evidence:
         - note: 2026-12-15 macOS, after fly.py, the hakoniwa-threejs-drone viewer connected and drew the x500 hovering (z 2.70 m including the 0.21 m origin height, PWM about 0.46).
+    - id: mavlink_udp_hawkeye_macos
+      status: verified
+      evidence:
+        - note: 2026-12-15 macOS arm64 (Apple M2 Pro), empty directory, Business Pack 6148550; configure 361 s, fetch 7 s, build 12 s, prepare 30 s, 1.3 GB. start (TCP) fly.py PASS (2.48-2.49 m, RTF 1.05). start --udp; HEARTBEAT decoded on 127.0.0.1:19410, fly.py udpin:127.0.0.1:14550 PASS twice (2.48-2.51 m), the second with Hawkeye 0.5.0 open and reporting "Connected to system 1 (type 2)"; viewer HTTP 200 and connected (z 2.72 m); pacer rtf 1.001; stop left no process or port. The Hawkeye window itself was not looked at.
+    - id: mavlink_udp_wsl2
+      status: verified
+      evidence:
+        - note: 2026-12-15 Windows 11 WSL2 Ubuntu 24.04 x86_64 (networking mode nat), Business Pack 6148550, empty directory; configure 527 s, fetch 8 s, build 19 s, prepare 33 s, 1.3 GB. start (TCP) fly.py PASS (2.48-2.49 m, RTF 1.02); start --udp HEARTBEAT on 19410 and fly.py udpin:127.0.0.1:14550 PASS (2.49-2.50 m, RTF 1.06); viewer HTTP 200 and nothing left after stop in both.
+        - note: 2026-12-15 Windows 11 WSL2 Ubuntu 24.04 x86_64 (networking mode nat), Business Pack 6148550; from WSL2 to a UDP listener on Windows, the default 127.0.0.1 peers delivered nothing; with --udp <default gateway>@19410 Windows received 355 packets in 25 s (24 HEARTBEAT) and PX4 answered its commands, with no setting changed. Windows also reached the viewer (HTTP 200) and TCP 5760 on 127.0.0.1.
+        - note: 2026-12-15 the same PC, 10 more runs each of start --udp and start (TCP); no stall and fly.py PASS in all 20 (2.46-2.51 m, pacer rtf 0.985-1.001).
+    - id: mavlink_udp_windows_viewers
+      status: not_tested
+      evidence:
+        - note: Hawkeye and QGroundControl on Windows, UDP 14550 on Windows and WSL2's mirrored networking were not tried.
     - id: qgroundcontrol_flight
       status: not_tested
       evidence: []
@@ -101,7 +115,7 @@ execution_environment:
     install_prefix: work/foundation/install
     hako_cmd_access: requires-unsandboxed-command
   notes:
-    - Ports 5760 (MAVLink), 8000 (viewer) and 8765 (WebBridge) must be available.
+    - Ports 5760 (MAVLink, not used with --udp), 8000 (viewer) and 8765 (WebBridge) must be available.
     - Firmware state, the unpacked Hakoniwa Drone release and logs are owned by work/recipes/athrill-pixhawk-px4-hakoniwa-x500-viewer.
 foundation_contract:
   mode: required
@@ -319,7 +333,7 @@ agency_boundary:
       confirmation_required: true
       required_before: [visual_observation]
     - id: fly_from_qgroundcontrol
-      description: Add a TCP link to 127.0.0.1:5760 in QGroundControl, arm and take off.
+      description: Add a TCP link to 127.0.0.1:5760 in QGroundControl (after start --udp it connects by itself on UDP 14550), arm and take off.
       confirmation_required: true
       required_before: [flight]
   required_permissions: [local-process-execution, shared-memory-runtime, local-network-ports]
@@ -340,6 +354,9 @@ components:
     roles: [bridge]
   - id: hakoniwa-threejs-drone
     roles: [visualizer]
+  - id: px4-hawkeye
+    roles: [visualizer]
+    purpose: Optional, user-installed, with start --udp; shows the firmware's MAVLink estimate next to the browser's physics truth.
 connections:
   - from: athrill-target-stm32
     to: hakoniwalab-athrill-device
@@ -362,10 +379,18 @@ connections:
       status: verified
       requires: [disturb visual-state PDU and the x500 viewer config]
       validation_notes: [Same path as athrill-pixhawk-px4-gazebo-x500-viewer; the x500 was drawn hovering on macOS on 2026-12-15.]
+  - from: athrill-target-stm32
+    to: px4-hawkeye
+    interface: PX4 TELEM1 MAVLink over UDP (start --udp)
+    contract:
+      status: partially_verified
+      requires: [Hawkeye v0.5.0 or later listening on UDP 19410]
+      validation_notes: [See validation.]
 data_flow:
   - PX4 drivers -> emulated Pixhawk 4 chips -> in-process Hakoniwa Drone x500 (MuJoCo) -> visual-state PDU -> WebBridge -> Three.js
   - real-time pacer asset -> Conductor time guard -> Athrill virtual time follows the wall clock
-  - QGroundControl -> MAVLink TCP 5760 -> PX4 TELEM1
+  - QGroundControl -> MAVLink TCP 5760 -> PX4 TELEM1 (default)
+  - PX4 TELEM1 MAVLink (start --udp) -> UDP 127.0.0.1:19410 Hawkeye and 127.0.0.1:14550 QGroundControl, instead of TCP 5760
 time_model:
   mode: athrill-owned-hakoniwa-lockstep
   notes:
@@ -396,8 +421,7 @@ artifacts:
     path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500-viewer/drone-core-bin
     platforms: [macos-arm64, linux-x86_64]
 missing_pieces:
-  - Hawkeye as a second way to watch (athrill-pixhawk-px4-hakoniwa-x500-hawkeye, MAVLink UDP) is a separate Recipe; the two are not combined yet.
-  - Native Windows is not covered (the Hakoniwa Drone win.zip in-process build is not wired into this profile).
+  - Native Windows is not covered here; athrill-pixhawk-px4-hakoniwa-x500-hawkeye is the native Windows Recipe (Hawkeye only, not tested).
 demo:
   steps:
     - id: configure
@@ -415,6 +439,9 @@ demo:
     - id: start
       command: python tools/recipe/athrill_pixhawk.py start px4-hakoniwa-viewer
       expected: The background Launcher reaches RUNNING and prints the viewer URL, the QGroundControl link and the log to follow.
+    - id: start_udp
+      command: python tools/recipe/athrill_pixhawk.py start px4-hakoniwa-viewer --udp
+      expected: Instead of start; PX4's MAVLink goes to Hawkeye (UDP 19410) and QGroundControl (UDP 14550), and the browser view stays on.
     - id: stop
       command: python tools/recipe/athrill_pixhawk.py stop px4-hakoniwa-viewer
       expected: Launcher normal termination stops only its managed Athrill, pacer, bridge and viewer processes.
@@ -424,7 +451,7 @@ demo:
       - The viewer connects and draws the x500 on the ground, then in the air after the QGroundControl take-off.
       - logs/athrill.out shows PX4's console; logs/pacer.out shows rtf near 1.000.
     failure_signals:
-      - QGroundControl does not connect to 127.0.0.1:5760.
+      - QGroundControl does not connect to 127.0.0.1:5760 (start) or Hawkeye shows no vehicle (start --udp).
       - logs/athrill.err reports a sensor device, Hakoniwa Drone or Hakoniwa failure.
       - The Launcher reports runtime-integrity ABORT or a managed asset exit.
   cleanup:
@@ -456,6 +483,7 @@ source_catalogs:
   - component_id: hakoniwa-pdu-python
   - component_id: hakoniwa-pdu-bridge-core
   - component_id: hakoniwa-threejs-drone
+  - component_id: px4-hawkeye
 source_artifacts:
   - repository: hakoniwalab/athrill-target-stm32
     path: examples/px4-hakoniwa

@@ -24,6 +24,7 @@ Athrill は箱庭アセット兼コンダクターです。センサーデバイ
 - Apple silicon Mac（**macOS 27.2 以降**。箱庭ドローン v5.2.0 の mac 用ライブラリがこのバージョンを必要とします）、または Windows 11 の WSL2（Ubuntu 24.04、x86_64）で、Git、curl、Python 3.12 以上、CMake、C/C++ コンパイラを用意します。初回はソースとリリースファイルを取得するためネット接続が必要です。空き容量は macOS、WSL2 とも約 1.4 GB 使います。`python3 --version` でバージョンを確認してください。 [Business Pack の入門手順](getting-started-ja.md)
 - 箱庭ドローン v5.2.0 の公開バイナリ（無償版）を使います。**非商用ライセンス**です。個人利用、研究・教育、非商用の研究開発などに限られ、商用利用には別途ライセンス（Hakoniwa Drone PRO）が必要です。実行前に、利用目的がその範囲に入ることを確認してください。 [箱庭ドローンのライセンス（日本語）](https://github.com/toppers/hakoniwa-drone-core/blob/v5.2.0/LICENSE-ja.md)
 - 箱庭ドローンのインストールは不要です。Recipe が GitHub のリリースから mac.zip（WSL2 では lnx.zip）を取得し、SHA-256 を確認して Workspace の中に展開します。sudo、GPU、Docker、ROS も不要です。
+- ブラウザと並べて Hawkeye でも見る場合は、PX4 Hawkeye v0.5.0 以降を入れます（任意。[Hawkeye で見る](#hawkeye-で見るブラウザと並べて)）。
 - 飛ばすには [QGroundControl](https://qgroundcontrol.com) を同じ PC に入れます。QGC を使わず、スクリプトで離陸とホバリングを確認することもできます（後述）。
 
 macOS では Xcode Command Line Tools を用意し、次を実行します。
@@ -72,8 +73,8 @@ python3 tools/recipe/athrill_pixhawk.py prepare px4-hakoniwa-viewer
    python3 tools/recipe/athrill_pixhawk.py start px4-hakoniwa-viewer
    ```
 
-2. 見る（[見え方](#見え方)）: ブラウザで表示されたアドレスを開き、**Connect** を押します。
-3. QGC の Application Settings → Comm Links で、TCP `127.0.0.1` ポート `5760` のリンクを追加して接続します。PX4 の準備ができたら離陸し、地図上の地点へ移動させます。ブラウザの 3D ビューが飛行に追従します。PX4 の MAVLink はこの TCP ポートに一つのクライアントしかつなげません。
+2. ブラウザで表示されたアドレスを開き、**Connect** を押します。
+3. QGC の Application Settings → Comm Links で、TCP `127.0.0.1` ポート `5760` のリンクを追加して接続します。PX4 の準備ができたら離陸し、地図上の地点へ移動させます。ブラウザの 3D ビューが飛行に追従します。この TCP ポートには一つのクライアントしかつなげません。Hawkeye と QGC を同時に使うときは `--udp` で起動します（[Hawkeye で見る](#hawkeye-で見るブラウザと並べて)）。
 
 4. 終わったら停止します。
 
@@ -89,15 +90,64 @@ athrill-target-stm32 の `fly.py` が、アーム、2.5 m への離陸、40 秒�
 work/foundation/install/python/bin/python ../athrill-target-stm32/examples/px4-hakoniwa/fly.py
 ```
 
+`--udp` で起動したときは、QGC を閉じて、QGC 用の UDP ポートを引数に渡します。Hawkeye は開いたままで構いません。
+
+```bash
+work/foundation/install/python/bin/python ../athrill-target-stm32/examples/px4-hakoniwa/fly.py udpin:127.0.0.1:14550
+```
+
 ## 見えるもの
 
-### 見え方
+### ブラウザの 3D ビュー
 
-- **ブラウザの 3D ビュー**（この Recipe）: `http://127.0.0.1:8000/index.html?viewerConfigPath=/config/viewer-config-disturb-x500.json` を開き、**Connect** を押すと、地上の x500 が表示されます。描画は hakoniwa-threejs-drone です。
-- **Hawkeye**（別の Recipe）: PX4 の MAVLink を UDP で受けて、PX4 Hawkeye で機体を見る方法もあります。同じ PX4 と箱庭ドローンの x500 を使う [Hawkeye 版のガイド](athrill-px4-hawkeye-guide-ja.md) を参照してください。この Recipe とはまだ組み合わせていません。
+`http://127.0.0.1:8000/index.html?viewerConfigPath=/config/viewer-config-disturb-x500.json` を開き、**Connect** を押すと、地上の x500 が表示されます。描画は hakoniwa-threejs-drone です。
+
+### Hawkeye で見る（ブラウザと並べて）
+
+PX4 が送る MAVLink を [Hawkeye](https://github.com/PX4/Hawkeye) で受けて、ファームウェアが推定している機体を見られます。ブラウザの 3D ビューはそのまま使えるので、二つを並べます。
+
+1. Hawkeye v0.5.0 以降を入れます。macOS では次を実行します。ほかの OS は [Hawkeye のインストール手順](https://px4.github.io/Hawkeye/installation) を見てください。
+
+   ```bash
+   brew install PX4/px4/hawkeye
+   ```
+
+2. 起動中なら `stop` してから、`--udp` を付けて起動します。PX4 の MAVLink（TELEM1）は、TCP 5760 で待ち受ける代わりに、UDP で `127.0.0.1:19410`（Hawkeye）と `127.0.0.1:14550`（QGC）へ送られます。
+
+   ```bash
+   python3 tools/recipe/athrill_pixhawk.py start px4-hakoniwa-viewer --udp
+   ```
+
+3. Hawkeye を起動します。UDP 19410 で待ち受け、PX4 が動いていれば自動でつながります。先に Hawkeye を起動しておいても構いません。
+
+   ```bash
+   hawkeye
+   ```
+
+   デスクトップ版で開始画面が出たときは **Connect to a vehicle** を選びます。
+
+4. 飛ばします。QGC は UDP 14550 に自動でつながり、リンクの追加は不要です。Hawkeye と QGC は同時に使えます。
+
+いまどちらの接続かは、`start` の表示と `status` の `MAVLink:` の行で分かります。`--udp` を付けずに起動すると TCP 5760 に戻ります。送り先を変えるときは `--udp 192.168.0.10@19410 --udp 127.0.0.1@14550` のように IPv4 アドレスとポートで指定します（既定の送り先と置き換わります）。
+
+**二つのビューが見せるもの**: Hawkeye と QGC に出るのは、ファームウェアが模擬センサーから**推定した**機体の状態です。ブラウザに出るのは、物理演算の中の**真の**機体で、MAVLink を通らず箱庭 PDU で届きます。正常な飛行ではほぼ重なります。ファームウェアの停止、モーターの故障、GPS のなりすましなどで推定と真値がずれると、その差が画面の差として見えます。
+
+### WSL2 から Windows 側の Hawkeye / QGC に送る
+
+WSL2 の既定のネットワーク（NAT）では、WSL2 の `127.0.0.1` に送った UDP は Windows に届きません。`wslinfo --networking-mode` が `nat` なら、Ubuntu のターミナルで Windows 側のアドレスを調べて送り先に指定します。WSL の設定変更は不要です。
+
+```bash
+W=$(ip route show default | awk '{print $3}')
+python3 tools/recipe/athrill_pixhawk.py start px4-hakoniwa-viewer --udp "$W@19410" --udp "$W@14550"
+```
+
+アドレスは Windows の再起動などで変わるので、毎回調べます。届かないときは、Windows ファイアウォールで受信側のアプリ（Hawkeye、QGC）への受信が許可されているかを確かめてください。ミラーモード（`mirrored`）では `--udp` だけで届くはずですが、確認していません。
+
+ブラウザのビューア（`127.0.0.1:8000`）と、`--udp` なしのときの TCP `127.0.0.1:5760` は、NAT のままでも Windows 側から届きます。
 
 ### ログ
 
+- `--udp` で起動しても、`logs/athrill.out` の起動行には `connect to TCP 127.0.0.1:5760` と出ます（`run.sh` の固定の表示です）。実際の接続は、その後の `UART2 UDP: bound ... sending to ...` の行か `status` で確かめます。
 - PX4 のコンソールは `work/recipes/athrill-pixhawk-px4-hakoniwa-x500-viewer/logs/athrill.out` に出ます。`tail -f` で追えます。
 - 速度は `logs/pacer.out` に 2 秒ごとに出ます。`rtf` はシミュレーション時間と実時間の比で、`1.000` が実時間です。`idle` が 100% 近ければ、シミュレーションはもっと速く走れるのをペーサーが実時間に抑えています。`idle` が 0% 近くで `rtf` が 1 を下回るなら、その PC ではシミュレーションが実時間に追いつけていません。
 - `logs/web_bridge.err` の `[monitor][error] runtime init failed: mux open error=8` は、この Recipe で使わない WebBridge のモニター機能のもので、3D ビューには影響しません。
@@ -125,10 +175,40 @@ macOS では、`fly.py` の後にブラウザのビューアで **Connect** を�
 
 WSL2 では、検証した PC で実時間をわずかに下回りました（RTF 約 0.9。ペーサーは待っていません）。Gazebo 版の同じ PC での RTF 0.6 より速く、飛行の結果は同じです。
 
+### `--udp`（Hawkeye）の確認（2026-12-15、macOS）
+
+空のディレクトリから、ブランチ `claude/px4-hawkeye-option-6bb57b`（`6148550`）で実行しました（Apple M2 Pro、`configure` / `fetch` / `build` / `prepare` は 361 / 7 / 12 / 30 秒、1.3 GB）。
+
+| | TCP（既定） | `--udp` |
+| --- | --- | --- |
+| `status` の `MAVLink:` | `TCP 127.0.0.1:5760` | `UDP to 127.0.0.1:19410 (Hawkeye), 127.0.0.1:14550 (QGroundControl)` |
+| ビューア | HTTP 200 | HTTP 200 |
+| `fly.py` | `PASS`（2.48〜2.49 m、RTF 1.05） | `PASS` 2 回（2.48〜2.51 m、RTF 1.00 と 1.05） |
+| `stop` | プロセス、ポートの残りなし | プロセス、ポートの残りなし |
+
+UDP 19410 では PX4 の HEARTBEAT を受信しました。Hawkeye 0.5.0 は起動しただけでつながり（コンソールに `Connected to system 1 (type 2)`）、開いたまま `fly.py` が UDP 14550 で `PASS` しました。同じ飛行の後、ブラウザのビューアは高さ 2.72 m でホバリング中の値を示しました。Hawkeye の画面の見え方と、QGC の自動接続は確認していません。
+
+### WSL2 での `--udp` の確認（2026-12-15）
+
+Windows 11 の WSL2（Ubuntu 24.04、x86_64、`nat`）で、同じ `6148550` を実行しました。
+
+`configure` / `fetch` / `build` / `prepare` は 527 / 8 / 19 / 33 秒、1.3 GB でした。
+
+| | TCP（既定） | `--udp` |
+| --- | --- | --- |
+| `fly.py` | `PASS`（2.48〜2.49 m、RTF 1.02） | `PASS`（2.49〜2.50 m、RTF 1.06） |
+| ペーサー | `rtf=0.976 idle=1%` | `rtf=1.002 idle=100%` |
+
+どちらもビューアは HTTP 200 で、`--udp` では WSL2 内の UDP 19410 で HEARTBEAT を受信しました。`stop` の後にプロセスとポートは残りませんでした。
+
+Windows 側への UDP は箱庭ドローン版で確かめました。既定の `127.0.0.1` 宛ては 1 つも届かず、Windows 側のアドレス宛てにすると、UDP 19410 の受信プログラムに 25 秒で 355 パケット（HEARTBEAT 24 個を含む）が届き、返信への PX4 の応答も戻りました。Windows の `curl.exe` からビューアは HTTP 200、TCP 5760 でも MAVLink を受信しました。Windows 側の Hawkeye、QGC、ブラウザでの表示、UDP 14550、ミラーモードは確認していません。
+
+Gazebo 版では、まれに途中で止まる現象を 1 回確認しています（[原因未特定](athrill-px4-gazebo-guide-ja.md#まれに途中で止まることがある原因未特定)）。この版では起きていませんが、試した回数は macOS で TCP 1 回と UDP 2 回、WSL2 で TCP 11 回と UDP 11 回です。
+
 ## 制限
 
 - macOS では箱庭ドローン v5.2.0 の mac 用ライブラリが macOS 27.2 以降を必要とします。それより前の macOS では動きません。
-- Windows ネイティブは対象外です（WSL2 の Ubuntu を使います）。WSL2 では、検証した PC で RTF 約 0.9 と実時間をわずかに下回りました。Windows 側の QGC とブラウザから、WSL2 の `127.0.0.1:5760` と `127.0.0.1:8000` に届くかは未確認です。
+- Windows ネイティブは対象外です（WSL2 の Ubuntu を使います）。Windows ネイティブで Hawkeye だけを使う別の Recipe が [こちら](athrill-px4-hawkeye-guide-ja.md) にあります（未検証）。WSL2 では、検証した PC で RTF 約 0.9 と実時間をわずかに下回りました。Windows 側からの見方は [WSL2 から Windows 側の Hawkeye / QGC に送る](#wsl2-から-windows-側の-hawkeye--qgc-に送る) を参照してください。
 - 模擬ボードは Pixhawk 4 です。モーターは FMU 出力の PWM で駆動します。DShot の ESC やモーター停止の模擬は、athrill-target-stm32 の [docs/dshot.md](https://github.com/hakoniwalab/athrill-target-stm32/blob/main/docs/dshot.md) と Athrill Studio の Recipe（`athrill-studio-px4-motor-fault`）にあります。
 - この手順で観察するのはソフトウェア上の飛行です。実機の性能を保証するものではありません。
 - 箱庭ドローンの機体はプロセスの中にあるので、MuJoCo のビューアや、別のプロセスの箱庭アセットとしての機体は使いません。2 アセット構成（箱庭ドローンの機体サービスを別プロセスで動かす）は Recipe `athrill-pixhawk-px4-hakoniwa-x500` です。
