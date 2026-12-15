@@ -303,10 +303,16 @@ City World Web UIの起動方法と操作手順を説明します。
 City Worldの用途ごとに正しいRecipeを選ぶときは、まず
 [`docs/city-world-recipes-ja.md`](docs/city-world-recipes-ja.md)を参照してください。
 
-### Athrill PX4 / Hawkeye Guide
+### Athrill PX4 Guides
 
-[`docs/athrill-px4-hawkeye-guide-ja.md`](docs/athrill-px4-hawkeye-guide-ja.md) は、
-Athrill 上の PX4 で箱庭ドローン x500 を飛ばし、Hawkeye で観察する手順を説明します。
+Athrill 上の PX4 で x500 を飛ばし、ブラウザの 3D ビューと、必要なら並べて Hawkeye で見る手順です。
+機体の物理演算で二つに分かれます。
+
+- [`docs/athrill-px4-hakoniwa-guide-ja.md`](docs/athrill-px4-hakoniwa-guide-ja.md): 箱庭ドローン（MuJoCo）
+- [`docs/athrill-px4-gazebo-guide-ja.md`](docs/athrill-px4-gazebo-guide-ja.md): Gazebo（gz-sim 10）
+
+どちらも macOS と WSL2 用です。Windows ネイティブは
+[`docs/athrill-px4-hawkeye-guide-ja.md`](docs/athrill-px4-hawkeye-guide-ja.md)（Hawkeye のみ、未検証）を参照してください。
 
 ### City World Windows Portable Workspace
 

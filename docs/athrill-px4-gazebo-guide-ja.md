@@ -23,6 +23,7 @@ Athrill は箱庭アセット兼コンダクターです。センサーデバイ
 
 - Apple silicon Mac（macOS 14 以降）、または Windows 11 の WSL2（Ubuntu 24.04、x86_64）で、Git、curl、Python 3.12 以上、CMake、C/C++ コンパイラを用意します。初回はソースとリリースファイルを取得するためネット接続が必要です。空き容量は macOS で約 3.2 GB、WSL2 で約 3.8 GB 使います。`python3 --version` でバージョンを確認してください。 [Business Pack の入門手順](getting-started-ja.md)
 - Gazebo のインストールは不要です。gz-sim 10 とその依存ライブラリは [pixi](https://pixi.sh) が Workspace の中に入れます（約 2 GB）。sudo、GPU、Docker、ROS も不要です。
+- ブラウザと並べて Hawkeye でも見る場合は、PX4 Hawkeye v0.5.0 以降を入れます（任意。[Hawkeye で見る](#hawkeye-で見るブラウザと並べて)）。
 - 飛ばすには [QGroundControl](https://qgroundcontrol.com) を同じ PC に入れます。QGC を使わず、スクリプトで離陸とホバリングを確認することもできます（後述）。
 
 macOS では Xcode Command Line Tools を用意し、次を実行します。
@@ -81,7 +82,7 @@ python3 tools/recipe/athrill_pixhawk.py prepare px4-gazebo
 
 2. ブラウザで表示されたアドレス（`http://127.0.0.1:8000/index.html?viewerConfigPath=/config/viewer-config-disturb-x500.json`）を開き、**Connect** を押します。地上の x500 が表示されます。
 
-3. QGC の Application Settings → Comm Links で、TCP `127.0.0.1` ポート `5760` のリンクを追加して接続します。PX4 の準備ができたら離陸し、地図上の地点へ移動させます。ブラウザの 3D ビューが飛行に追従します。PX4 の MAVLink はこの TCP ポートに一つのクライアントしかつなげません。
+3. QGC の Application Settings → Comm Links で、TCP `127.0.0.1` ポート `5760` のリンクを追加して接続します。PX4 の準備ができたら離陸し、地図上の地点へ移動させます。ブラウザの 3D ビューが飛行に追従します。この TCP ポートには一つのクライアントしかつなげません。Hawkeye と QGC を同時に使うときは `--udp` で起動します（[Hawkeye で見る](#hawkeye-で見るブラウザと並べて)）。
 
 4. 終わったら停止します。
 
@@ -98,7 +99,43 @@ cd ../athrill-device-gazebo/board/gazebo
 pixi run python3 ../../../athrill-target-stm32/examples/px4-hakoniwa/fly.py
 ```
 
+`--udp` で起動したときは、QGC を閉じて、QGC 用の UDP ポートを引数に渡します。Hawkeye は開いたままで構いません。
+
+```bash
+pixi run python3 ../../../athrill-target-stm32/examples/px4-hakoniwa/fly.py udpin:127.0.0.1:14550
+```
+
 ## 見えるもの
+
+### ブラウザの 3D ビュー
+
+`start` が表示するアドレスを開き、**Connect** を押します。物理演算の中の x500 が描かれます。
+
+### Hawkeye で見る（ブラウザと並べて）
+
+PX4 が送る MAVLink を [Hawkeye](https://github.com/PX4/Hawkeye) で受けて、ファームウェアが推定している機体を見られます。ブラウザの 3D ビューはそのまま使えるので、二つを並べます。
+
+1. Hawkeye v0.5.0 以降を入れます。macOS では次を実行します。ほかの OS は [Hawkeye のインストール手順](https://px4.github.io/Hawkeye/installation) を見てください。
+
+   ```bash
+   brew install PX4/px4/hawkeye
+   ```
+
+2. 起動中なら `stop` してから、`--udp` を付けて起動します。PX4 の MAVLink（TELEM1）は、TCP 5760 で待ち受ける代わりに、UDP で `127.0.0.1:19410`（Hawkeye）と `127.0.0.1:14550`（QGC）へ送られます。
+
+   ```bash
+   python3 tools/recipe/athrill_pixhawk.py start px4-gazebo --udp
+   ```
+
+3. @@OPEN@@
+
+4. 飛ばします。QGC は UDP 14550 に自動でつながり、リンクの追加は不要です。Hawkeye と QGC は同時に使えます。
+
+いまどちらの接続かは、`start` の表示と `status` の `MAVLink:` の行で分かります。`--udp` を付けずに起動すると TCP 5760 に戻ります。送り先を変えるときは `--udp 192.168.0.10@19410 --udp 127.0.0.1@14550` のように IPv4 アドレスとポートで指定します（既定の送り先と置き換わります）。
+
+**二つのビューが見せるもの**: Hawkeye と QGC に出るのは、ファームウェアが模擬センサーから**推定した**機体の状態です。ブラウザに出るのは、物理演算の中の**真の**機体で、MAVLink を通らず箱庭 PDU で届きます。正常な飛行ではほぼ重なります。ファームウェアの停止、モーターの故障、GPS のなりすましなどで推定と真値がずれると、その差が画面の差として見えます。
+
+### ログ
 
 - PX4 のコンソールと機体の状態は `work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer/logs/athrill.out` に出ます。`GZ` で始まる行が、シミュレーション時間 0.1 秒ごとの時刻、位置（x 北、y 西、z 上、m）、速度、姿勢、ローター回転数です。`tail -f` で追えます。
 - 速度は `logs/pacer.out` に 2 秒ごとに出ます。`rtf` はシミュレーション時間と実時間の比で、`1.000` が実時間です。`idle` が 100% 近ければ、シミュレーションはもっと速く走れるのをペーサーが実時間に抑えています。`idle` が 0% 近くで `rtf` が 1 を下回るなら、その PC ではシミュレーションが実時間に追いつけていません（後述の WSL2 の結果を参照）。

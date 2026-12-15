@@ -1,30 +1,31 @@
 id: athrill-pixhawk-px4-hakoniwa-x500-hawkeye
-title: Athrill Pixhawk 4 PX4 and In-process Hakoniwa x500 with Hawkeye
+title: Athrill Pixhawk 4 PX4 and In-process Hakoniwa x500 with Hawkeye on native Windows
 recipe_version: 0.1
 goal:
-  user_request: Run a Pixhawk 4 PX4 firmware image locally and watch the simulated x500 take off, hover and land in Hawkeye.
+  user_request: Run a Pixhawk 4 PX4 firmware image on native Windows and watch the simulated x500 take off, hover and land in Hawkeye.
   description: >
     Build athrill3 with JIT and tick skip and link the in-process Hakoniwa
     sensor device against the public Hakoniwa Drone v5.2.0 SDK inputs.
     Start the published PX4 v1.17.0 FMUv5 ELF with the x500-gps airframe
     through the upstream run.py. Athrill and the physics run in one
-    simulation process that streams MAVLink to local desktop viewers.
+    simulation process that streams MAVLink to local desktop viewers. This Recipe
+    is for native Windows only. On macOS and Linux (WSL2 included) Hawkeye is a
+    viewer choice (start --udp) of athrill-pixhawk-px4-hakoniwa-x500-viewer and
+    athrill-pixhawk-px4-gazebo-x500-viewer, which also draw the physics in a browser.
 feasibility:
   status: partially_feasible
   confidence: medium
   rationale:
-    - The pinned quickstart defines the software-only build, staging and launch contracts for macOS arm64 and Linux x86_64.
+    - The pinned quickstart defines the software-only build, staging and launch contracts.
     - Native Windows needs the athrill-device PR 195 source and the v5.2.0 win.zip with the C++ import library.
 validation:
   status: not_tested
-  summary: The composed Recipe and flight have yet to be run on each host.
+  summary: The composed Recipe and flight have yet to be run on native Windows.
   steps:
-    - {id: macos_arm64_build_and_flight, status: not_tested, evidence: []}
-    - {id: linux_x86_64_build_and_flight, status: not_tested, evidence: []}
     - {id: windows_x64_build_and_flight, status: not_tested, evidence: []}
 constraints:
   - simulation-only
-  - native-host-build
+  - native-windows-x64-build
   - px4-v1.17.0-published-fmuv5-elf
   - public-hakoniwa-drone-v5.2.0-non-commercial-license
   - one-simulation-process
@@ -32,9 +33,9 @@ constraints:
 target_environment:
   required_for: executable-demo
   status: specified
-  os: macOS | Linux | Windows
-  os_version: macOS 27.2 or newer | Ubuntu 24.04 | Windows 11
-  architecture: arm64 | x86_64 | x64
+  os: Windows
+  os_version: Windows 11
+  architecture: x64
   execution_mode: native
   runtimes:
     - {name: Python, required: true, version: "3.12 or later", path: work/foundation/install/python}
@@ -44,8 +45,8 @@ execution_environment:
   required_for: executable-demo
   status: specified
   workspace: {mode: managed}
-  os: macOS | Linux | Windows
-  architecture: arm64 | x86_64 | x64
+  os: Windows
+  architecture: x64
   execution_mode: native
   gui: {required: true, status: local-hawkeye-viewer}
   shared_memory: {required: false, access: in-process-simulation}
@@ -143,7 +144,7 @@ components:
   - {id: athrill-target-stm32, roles: [simulation_core, integration_boundary]}
   - {id: hakoniwalab-athrill-device, roles: [data_model, integration_boundary]}
   - {id: hakoniwa-drone-core, roles: [physics_runtime]}
-  - {id: hakoniwa-core-pro, roles: [simulation_core], purpose: Supply the pinned native SDK and Linux runtime dependencies.}
+  - {id: hakoniwa-core-pro, roles: [simulation_core], purpose: Supply the pinned native SDK.}
   - {id: px4-hawkeye, roles: [visualizer], purpose: Display the flight from PX4 MAVLink telemetry in a user-installed application.}
 connections:
   - from: athrill-target-stm32
@@ -191,18 +192,12 @@ artifacts:
     kind: file
     path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500-hawkeye/install/examples/px4-hakoniwa/sd.img
 platform_notes:
-  macos:
-    # TODO: Lower the runtime minimum after the published Drone libraries are rebuilt for an older macOS target.
-    - Use Apple silicon and macOS 27.2 or later for the published Drone v5.2.0 mac libraries.
-    - Install libyaml, pkg-config and GLFW on the host. The source build keeps the CI deployment target at 14.0.
-  linux:
-    - Use native Linux x86_64 with libyaml-dev and pkg-config.
-    - Stage the Core SDK shared libraries next to the Drone release libraries and in-process plugin under lnx/.
   windows:
     - Native Windows x64 is not_tested. The build uses athrill-device ce3c5c8, which includes PR 195.
     - Requires Visual Studio 2022 C++, vcpkg and the republished Drone v5.2.0 win.zip with hako_service_c.lib.
 missing_pieces:
-  - Record a clean build, launch, telemetry reception, takeoff, landing and shutdown independently on each host.
+  - Record a clean build, launch, telemetry reception, takeoff, landing and shutdown on native Windows.
+  - The browser view of the physics and the --udp option of athrill_pixhawk.py are not available on native Windows.
   - Verify the republished Windows import library and resulting DLL load on a native x64 run.
 demo:
   steps:

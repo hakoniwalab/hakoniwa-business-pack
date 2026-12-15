@@ -100,7 +100,7 @@ execution_environment:
     install_prefix: work/foundation/install
     hako_cmd_access: requires-unsandboxed-command
   notes:
-    - Ports 5760 (MAVLink), 8000 (viewer) and 8765 (WebBridge) must be available.
+    - Ports 5760 (MAVLink, not used with --udp), 8000 (viewer) and 8765 (WebBridge) must be available.
     - Firmware state, logs and Gazebo's world log are owned by work/recipes/athrill-pixhawk-px4-gazebo-x500-viewer.
 foundation_contract:
   mode: required
@@ -329,7 +329,7 @@ agency_boundary:
       confirmation_required: true
       required_before: [visual_observation]
     - id: fly_from_qgroundcontrol
-      description: Add a TCP link to 127.0.0.1:5760 in QGroundControl, arm and take off.
+      description: Add a TCP link to 127.0.0.1:5760 in QGroundControl (after start --udp it connects by itself on UDP 14550), arm and take off.
       confirmation_required: true
       required_before: [flight]
   required_permissions: [local-process-execution, shared-memory-runtime, local-network-ports]
@@ -348,6 +348,9 @@ components:
     roles: [bridge]
   - id: hakoniwa-threejs-drone
     roles: [visualizer]
+  - id: px4-hawkeye
+    roles: [visualizer]
+    purpose: Optional, user-installed, with start --udp; shows the firmware's MAVLink estimate next to the browser's physics truth.
 connections:
   - from: athrill-target-stm32
     to: hakoniwalab-athrill-device
@@ -370,10 +373,18 @@ connections:
       status: partially_verified
       requires: [disturb visual-state PDU and the x500 viewer config]
       validation_notes: [Same path as athrill-pixhawk-ardupilot-dos-viewer; a QGroundControl flight was seen in the browser on 2026-11-29 (screen recording).]
+  - from: athrill-target-stm32
+    to: px4-hawkeye
+    interface: PX4 TELEM1 MAVLink over UDP (start --udp)
+    contract:
+      status: partially_verified
+      requires: [Hawkeye v0.5.0 or later listening on UDP 19410]
+      validation_notes: [See validation.]
 data_flow:
   - PX4 drivers -> emulated Pixhawk 4 chips -> sensor host -> in-process Gazebo x500 -> visual-state PDU -> WebBridge -> Three.js
   - real-time pacer asset -> Conductor time guard -> Athrill virtual time follows the wall clock
-  - QGroundControl -> MAVLink TCP 5760 -> PX4 TELEM1
+  - QGroundControl -> MAVLink TCP 5760 -> PX4 TELEM1 (default)
+  - PX4 TELEM1 MAVLink (start --udp) -> UDP 127.0.0.1:19410 Hawkeye and 127.0.0.1:14550 QGroundControl, instead of TCP 5760
 time_model:
   mode: athrill-owned-hakoniwa-lockstep
   notes:
@@ -423,6 +434,9 @@ demo:
     - id: start
       command: python tools/recipe/athrill_pixhawk.py start px4-gazebo
       expected: The background Launcher reaches RUNNING and prints the viewer URL, the QGroundControl link and the log to follow.
+    - id: start_udp
+      command: python tools/recipe/athrill_pixhawk.py start px4-gazebo --udp
+      expected: Instead of start; PX4's MAVLink goes to Hawkeye (UDP 19410) and QGroundControl (UDP 14550), and the browser view stays on.
     - id: stop
       command: python tools/recipe/athrill_pixhawk.py stop px4-gazebo
       expected: Launcher normal termination stops only its managed Athrill, bridge and viewer processes.
@@ -432,7 +446,7 @@ demo:
       - The viewer connects and draws the x500 on the ground, then in the air after the QGroundControl take-off.
       - logs/athrill.out shows PX4's console and GZ lines of the vehicle's state (tail -f).
     failure_signals:
-      - QGroundControl does not connect to 127.0.0.1:5760.
+      - QGroundControl does not connect to 127.0.0.1:5760 (start) or Hawkeye shows no vehicle (start --udp).
       - logs/athrill.err reports a hako_sensor_device_gz error or a Hakoniwa failure.
       - The Launcher reports runtime-integrity ABORT or a managed asset exit.
   cleanup:
@@ -463,6 +477,7 @@ source_catalogs:
   - component_id: hakoniwa-pdu-python
   - component_id: hakoniwa-pdu-bridge-core
   - component_id: hakoniwa-threejs-drone
+  - component_id: px4-hawkeye
 source_artifacts:
   - repository: hakoniwalab/athrill-device
     path: board/gazebo

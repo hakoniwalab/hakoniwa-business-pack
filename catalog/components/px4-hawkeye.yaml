@@ -52,7 +52,10 @@ demo_candidates:
   - name: Athrill Pixhawk 4 PX4 with in-process Hakoniwa x500 and Hawkeye
     description: Follow the x500 in a local Hawkeye session while PX4 runs on the emulated Pixhawk 4.
     required_components: [athrill-target-stm32, hakoniwalab-athrill-device, hakoniwa-drone-core, px4-hawkeye]
-    source_examples: [../../recipes/examples/athrill-pixhawk-px4-hakoniwa-x500-hawkeye.yaml]
+    source_examples:
+      - ../../recipes/examples/athrill-pixhawk-px4-hakoniwa-x500-viewer.yaml
+      - ../../recipes/examples/athrill-pixhawk-px4-gazebo-x500-viewer.yaml
+      - ../../recipes/examples/athrill-pixhawk-px4-hakoniwa-x500-hawkeye.yaml
 source_refs:
   - {repository: PX4/Hawkeye, path: README.md, revision: desktop-v0.5.0, description: Live telemetry and supported desktop installation paths.}
   - repository: PX4/Hawkeye
