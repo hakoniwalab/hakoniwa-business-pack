@@ -29,10 +29,11 @@ validation:
       status: verified
       evidence:
         - note: 2026-12-15 macOS 27.2.1 arm64 (Apple M2 Pro), empty directory, Business Pack be8ebc9; configure 363 s, fetch 9 s, build 12 s, prepare 28 s, 1.3 GB; Launcher RUNNING, viewer HTTP 200, pacer rtf 1.001-1.003 idle 100%; fly.py PASS (last 10 s 2.48-2.49 m, RTF 1.01); stop TERMINATED with no process or port 5760, 8000, 8765 left.
+        - note: 2026-12-15 macOS 27.2.1 arm64 (Apple M2 Pro), empty directory, with athrill-target-stm32 6581b96 (run.sh gives ATHRILL_OPTIONS to athrill3; no launcher script) and athrill c5e1cd6 (the commit its versions.txt names); configure 382 s, fetch 7 s, build 13 s, prepare 29 s, 1.3 GB; athrill3 ran with --hakoniwa athrill --pdudef from run.sh; viewer HTTP 200, pacer rtf 1.000-1.001 idle 97-100%; fly.py PASS (last 10 s 2.48-2.49 m, RTF 1.04, 44 s wall); the viewer drew the x500 hovering (z 2.70, PWM about 0.46); stop TERMINATED with no process or port left.
     - id: wsl2_ubuntu_24_04_e2e
       status: verified
       evidence:
-        - note: 2026-12-15 Windows 11 WSL2 Ubuntu 24.04 x86_64, empty directory, Business Pack 4c9c253, lnx.zip; configure 493 s, fetch 7 s, build 17 s, prepare 30 s, 1.3 GB (1.4 GB after the run); viewer HTTP 200; pacer rtf 0.90-0.94 idle 0-1% (that PC runs just below real time); fly.py PASS (last 10 s 2.49-2.50 m, RTF 0.97, 43 s wall for the 40 s hold); stop TERMINATED with no process or port left.
+        - note: 2026-12-15 Windows 11 WSL2 Ubuntu 24.04 x86_64, empty directory, Business Pack 4c9c253, lnx.zip; configure 493 s, fetch 7 s, build 17 s, prepare 30 s, 1.3 GB (1.4 GB after the run); viewer HTTP 200; pacer rtf 0.90-0.94 idle 0-1% (that PC runs just below real time); fly.py PASS (last 10 s 2.49-2.50 m, RTF 0.97, 43 s wall for the 40 s hold); stop TERMINATED with no process or port left. This run used the earlier pins (athrill-target-stm32 4b43cb4, athrill c78bab1, with the athrill3 launcher script); not re-run on WSL2 with the current pins.
     - id: browser_3d_view
       status: verified
       evidence:
@@ -137,7 +138,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-target-stm32.git
-      revision: 4b43cb4face12713feddb822800a2e08b4a6b103
+      revision: 6581b96465e22bdb9e3c72bcea3462b280196eaf
     required_artifacts:
       - path: CMakeLists.txt
         kind: file
@@ -186,7 +187,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/toppers/athrill.git
-      revision: c78bab17e9515df93c1f75f5e3ba4769f658f1dd
+      revision: c5e1cd6a3a222f57c10794426134aeb604cf2f21
     required_artifacts:
       - path: cmake/AthrillCore.cmake
         kind: file
@@ -458,7 +459,7 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/athrill-target-stm32
     path: examples/px4-hakoniwa
-    revision: 4b43cb4face12713feddb822800a2e08b4a6b103
+    revision: 6581b96465e22bdb9e3c72bcea3462b280196eaf
     description: The PX4 run kit with the Hakoniwa Drone x500 in process, and fly.py.
   - repository: hakoniwalab/athrill-device
     path: board/common
