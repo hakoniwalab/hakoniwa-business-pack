@@ -406,6 +406,83 @@ class FoundationPythonContractTest(unittest.TestCase):
             self.assertEqual(result, 2)
 
 
+class WindowsPreflightTest(unittest.TestCase):
+    def setUp(self):
+        from foundation_lib import windows_preflight as preflight
+
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.recipe = self.root / "example.yaml"
+        self.recipe.write_text("foundation_requirements:\n  hakoniwa-core-pro:\n", encoding="utf-8")
+        self.prefix = self.root / "work" / "alternate" / "install"
+        self.enterContext(mock.patch.dict(os.environ, {
+            "HAKONIWA_WORK_DIR": str(self.root / "work"),
+            "VisualStudioVersion": "17.0", "VSCMD_ARG_TGT_ARCH": "x64",
+            "CMAKE_GENERATOR": "", "HAKO_LOCAL_NLOHMANN_JSON_ROOT": "",
+        }))
+        self.enterContext(mock.patch.object(preflight.platform, "system", return_value="Windows"))
+        self.which = self.enterContext(mock.patch.object(preflight.shutil, "which", side_effect=str))
+        self.probe = self.enterContext(mock.patch.object(preflight.subprocess, "run"))
+        self.probe.return_value.stdout = json.dumps({
+            "generators": [{"name": "Visual Studio 17 2022"}, {"name": "Ninja"}]
+        })
+
+    def check_shell(self, expected):
+        output = io.StringIO()
+        with mock.patch("sys.stdout", output):
+            status = foundation.main([
+                "windows-preflight", "--recipe", str(self.recipe),
+                "--install-dir", str(self.prefix), "--json",
+            ])
+        self.assertEqual(status, expected, output.getvalue())
+        return json.loads(output.getvalue())
+
+    def test_clean_shell_check_does_not_need_installed_receipts_or_create_work(self):
+        self.assertEqual(self.check_shell(0), {"errors": [], "warnings": [], "toolchain": None})
+        self.assertFalse((self.root / "work").exists())
+
+    def test_reports_wrong_target_and_all_missing_tools(self):
+        os.environ["VSCMD_ARG_TGT_ARCH"] = "x86"
+        self.which.side_effect = lambda tool: None
+        errors = " ".join(self.check_shell(1)["errors"])
+        for hint in ("VsDevCmd", "cl.exe", "link.exe", "rc.exe", "mt.exe", "cmake.exe"):
+            self.assertIn(hint, errors)
+        self.probe.assert_not_called()
+
+    def test_checks_available_generators_for_active_vs_and_explicit_selection(self):
+        os.environ["VisualStudioVersion"] = "18.0"
+        self.assertIn("Visual Studio 18", self.check_shell(1)["errors"][0])
+        os.environ["CMAKE_GENERATOR"] = "Visual Studio 17 2022"
+        self.assertIn("conflicts", self.check_shell(1)["errors"][0])
+        os.environ["CMAKE_GENERATOR"] = "Visual Studio 18 2026"
+        self.assertIn("does not support", self.check_shell(1)["errors"][0])
+        os.environ["CMAKE_GENERATOR"] = "Ninja"
+        self.check_shell(0)
+
+    def test_cmake_probe_failure_is_actionable(self):
+        self.probe.side_effect = subprocess.TimeoutExpired("cmake", 10)
+        self.assertIn("capabilities", self.check_shell(1)["errors"][0])
+
+    def test_vcpkg_registration_and_path_warning_for_transitive_endpoint(self):
+        self.recipe.write_text("foundation_requirements:\n  hakoniwa-pdu-rpc:\n", encoding="utf-8")
+        self.prefix = self.root / ("x" * 75) / "install"
+        missing = self.check_shell(1)
+        self.assertEqual(missing["toolchain"]["status"], "MISSING")
+        self.assertIn("hakoniwa-pdu-endpoint", missing["toolchain"]["required_by"])
+        config = self.prefix.parent / "config" / "toolchain.json"
+        config.parent.mkdir(parents=True)
+        config.write_text("null", encoding="utf-8")
+        self.assertEqual(self.check_shell(1)["toolchain"]["status"], "INCOMPATIBLE")
+        vcpkg = self.root / "vcpkg"
+        (vcpkg / "scripts" / "buildsystems").mkdir(parents=True)
+        (vcpkg / "scripts" / "buildsystems" / "vcpkg.cmake").touch()
+        (vcpkg / "vcpkg.exe").touch()
+        config.write_text(json.dumps({"schema_version": 1, "vcpkg_root": str(vcpkg)}), encoding="utf-8")
+        ok = self.check_shell(0)
+        self.assertEqual(ok["toolchain"]["status"], "SATISFIED")
+        self.assertIn("MAX_PATH", ok["warnings"][0])
+        self.assertFalse(self.prefix.exists())
+
+
 class FoundationInspectorTest(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()

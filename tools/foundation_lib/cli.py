@@ -40,6 +40,14 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--install-dir", default=None)
     doctor.add_argument("--json", action="store_true", dest="json_output")
 
+    preflight = subparsers.add_parser(
+        "windows-preflight",
+        help="check the current x64 MSVC build shell before configuring a Recipe",
+    )
+    preflight.add_argument("--recipe", required=True)
+    preflight.add_argument("--install-dir", default=None)
+    preflight.add_argument("--json", action="store_true", dest="json_output")
+
     plan = subparsers.add_parser(
         "plan",
         help="show dependency-ordered Foundation build/install actions",
@@ -77,7 +85,7 @@ def run(argv: list[str] | None, api: ModuleType) -> int:
     if args.command in {"toolchain", "doctor", "plan", "build"}:
         api.warn_if_workspace_invalid(api.repository_root())
     try:
-        if args.command in {"doctor", "plan", "build", "update"}:
+        if args.command in {"doctor", "windows-preflight", "plan", "build", "update"}:
             root = api.repository_root()
             recipe = Path(args.recipe)
             if not recipe.is_absolute():
@@ -88,6 +96,10 @@ def run(argv: list[str] | None, api: ModuleType) -> int:
                 if args.install_dir
                 else work_root / "foundation" / "install"
             )
+            if args.command == "windows-preflight":
+                from foundation_lib.windows_preflight import run_preflight
+
+                return run_preflight(recipe, prefix, args.json_output)
             if args.command in {"plan", "build", "update"}:
                 catalog = (
                     Path(args.catalog).resolve()

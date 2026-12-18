@@ -164,7 +164,11 @@ def load_foundation_toolchain_file(path: Path) -> dict[str, str]:
         raise FoundationError(
             f"cannot read Foundation toolchain config {path}: {exc}"
         ) from exc
-    if set(data) != {"schema_version", "vcpkg_root"} or data["schema_version"] != 1:
+    if (
+        not isinstance(data, dict)
+        or set(data) != {"schema_version", "vcpkg_root"}
+        or data["schema_version"] != 1
+    ):
         raise FoundationError(f"unsupported Foundation toolchain config: {path}")
     value = data["vcpkg_root"]
     if not isinstance(value, str) or not value:
