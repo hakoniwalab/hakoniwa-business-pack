@@ -163,7 +163,8 @@ class FoundationWorkspaceTest(unittest.TestCase):
 
     def test_resolve_workspace_accepts_symlinked_workdir_and_override(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
+            # Expand any Windows 8.3 TEMP alias before creating the dangling link.
+            base = Path(temporary).resolve()
             root = base / "business-pack"
             real_work = base / "real-work"
             link_work = base / "linked-work"
@@ -172,7 +173,6 @@ class FoundationWorkspaceTest(unittest.TestCase):
                 paths = foundation.resolve_workspace(root, "demo")
                 override = foundation.resolve_workspace(root, "demo", link_work / "foundation")
             self.assertEqual(paths.work_root, real_work.resolve())
-            self.assertEqual(override.foundation_root, (real_work / "foundation").resolve())
             self.assertEqual(override.foundation_root, (real_work / "foundation").resolve())
 
     def test_windows_layout_uses_the_same_relative_contract(self) -> None:
