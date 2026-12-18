@@ -214,6 +214,23 @@ py -3 tools\foundation.py toolchain --recipe-id mujoco-turtlebot3-wall-follower 
 
 `work\foundation\config\toolchain.json` に書き込まれ、以後の Endpoint ビルドが参照します。
 
+ビルド前に現在のシェルを確認したい場合は、Visual Studio の x64 Native Tools
+コマンドプロンプトで、リポジトリのルートから次を実行します。
+
+```bat
+py -3 tools\foundation.py windows-preflight --recipe recipes\examples\mujoco-turtlebot3-wall-follower.yaml
+```
+
+この任意の診断は、MSVC の対象アーキテクチャ、コンパイラとリンカ、Windows SDK の
+ツール、CMake が扱えるジェネレータを調べます。vcpkg を使う部品があれば登録先も
+確認します。Endpoint が依存を取得するときにパスが長くなる可能性があれば警告します。
+警告だけなら終了コードは 0、不足や不整合があれば 1、入力や実行環境のエラーは 2 です。
+`--json` で結果を取得できます。別のインストール先を登録した場合は同じ
+`--install-dir` を指定してください。
+
+このコマンドはビルドやパッケージの導入を行いません。個別のライブラリは各部品の
+診断で、インストール済みの Foundation は従来どおり `doctor` で確認してください。
+
 ---
 
 ## 5. デモを動かす
