@@ -40,6 +40,9 @@ jobs:
             platform: Darwin
 
     env:
+      # Core invokes make directly. Other components use cmake --build.
+      MAKEFLAGS: "-j4"
+      CMAKE_BUILD_PARALLEL_LEVEL: "4"
       RECIPE: recipes/examples/drone-fleet-single-host.yaml
       EXPERIMENT: recipes/experiments/drone-fleet-single-host-ci.yaml
       RECIPE_WORK: work/recipes/drone-fleet-single-host
