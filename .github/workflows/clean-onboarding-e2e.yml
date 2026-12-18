@@ -17,6 +17,11 @@ on:
       - 'recipes/**'
       - 'tools/**'
   workflow_dispatch:
+    inputs:
+      use_ccache:
+        description: Reuse compiler results as on PRs and main
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,6 +45,13 @@ jobs:
             platform: Darwin
 
     env:
+      # Core invokes make directly. Other components use cmake --build.
+      MAKEFLAGS: "-j4"
+      CMAKE_BUILD_PARALLEL_LEVEL: "4"
+      USE_CCACHE: ${{ github.event_name != 'workflow_dispatch' || inputs.use_ccache }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 256M
       RECIPE: recipes/examples/drone-fleet-single-host.yaml
       EXPERIMENT: recipes/experiments/drone-fleet-single-host-ci.yaml
       RECIPE_WORK: work/recipes/drone-fleet-single-host
@@ -59,7 +71,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake libboost-dev libglfw3 libopengl0
+          packages=(build-essential cmake libboost-dev libglfw3 libopengl0)
+          if [[ "$USE_CCACHE" == true ]]; then
+            packages+=(ccache)
+          fi
+          sudo apt-get install -y "${packages[@]}"
 
       - name: Install declared host prerequisites (macOS)
         if: runner.os == 'macOS'
@@ -68,7 +84,11 @@ jobs:
           set -euo pipefail
           echo "Runner ambient VCPKG_ROOT=${VCPKG_ROOT:-}"
           echo "Runner ambient VCPKG_INSTALLATION_ROOT=${VCPKG_INSTALLATION_ROOT:-}"
-          brew install boost cmake glfw
+          packages=(boost cmake glfw)
+          if [[ "$USE_CCACHE" == true ]]; then
+            packages+=(ccache)
+          fi
+          brew install "${packages[@]}"
           boost_prefix="$(brew --prefix boost)"
           echo "CMAKE_PREFIX_PATH=${boost_prefix}${CMAKE_PREFIX_PATH:+:${CMAKE_PREFIX_PATH}}" >> "$GITHUB_ENV"
           echo "Boost prefix: ${boost_prefix}"
@@ -108,6 +128,25 @@ jobs:
 
       - name: Inspect Workspace contract before materialization
         run: python tools/workspace.py env --json
+
+      # Never restore work/, installed dependencies, or sibling repositories.
+      - name: Restore compiler cache
+        if: env.USE_CCACHE == 'true'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: onboarding-ccache-v1-${{ matrix.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: |
+            onboarding-ccache-v1-${{ matrix.os }}-${{ runner.arch }}-
+
+      - name: Enable ccache for C and C++
+        id: ccache
+        if: env.USE_CCACHE == 'true'
+        run: |
+          ccache --version
+          ccache --zero-stats
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
 
       - name: Materialize verified native Drone runtime
         run: >-
@@ -258,6 +297,10 @@ jobs:
             test -d "../${repository}/.git"
           done
           test ! -e ../hakoniwa-pdu-bridge-core
+
+      - name: Report compiler cache statistics
+        if: always() && steps.ccache.outcome == 'success'
+        run: ccache --show-stats
 
       - name: Upload onboarding evidence
         if: always()
