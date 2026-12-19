@@ -7,7 +7,7 @@
     python tools/recipe/sensor_pro_release_tests.py check       # the plugin finds every library it needs
     python tools/recipe/sensor_pro_release_tests.py test        # the release tests against the archive
 
-Everything it downloads stays under work/recipes/sensor-pro-release-tests/; the tests build under the
+Everything it downloads stays under <work>/recipes/sensor-pro-release-tests/; the tests build under the
 hakoniwa-sensor-pro checkout's build/. macOS arm64, Linux x86_64 or Windows x64. No sudo; the host tools (CMake, a C++
 compiler, GoogleTest, GLFW) come from the host's package manager first.
 """
@@ -28,12 +28,14 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from workdir import foundation_install, recipe_root  # noqa: E402
 RECIPE_ID = "sensor-pro-release-tests"
 RECIPE = ROOT / "recipes/examples" / f"{RECIPE_ID}.yaml"
 CATALOG = ROOT / "catalog/components/hakoniwa-sensor-pro.yaml"
-WORK = ROOT / "work/recipes" / RECIPE_ID
+WORK = recipe_root(ROOT, RECIPE_ID)
 RUNTIME = WORK / "runtime"            # the native runtime root of the catalog profile: archive/, mujoco/, MUJOCO_VERSION.txt
-FOUNDATION = ROOT / "work/foundation/install"
+FOUNDATION = foundation_install(ROOT)
 VERSION = "1.0.0"
 RELEASE = f"https://github.com/hakoniwalab/hakoniwa-sensor-pro/releases/download/v{VERSION}"
 MUJOCO = "3.16.0"

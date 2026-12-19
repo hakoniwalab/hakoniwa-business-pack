@@ -472,7 +472,8 @@ class RecipeGuideTest(unittest.TestCase):
             "recipe_runtime_schema_version": 1,
             "recipe_runtime": {
                 "environment": {
-                    "DEMO_BIN": "${RECIPE_REPOSITORY}/bin/${NATIVE_BIN_PREFIX}-demo${NATIVE_EXECUTABLE_SUFFIX}"
+                    "DEMO_BIN": "${RECIPE_REPOSITORY}/bin/${NATIVE_BIN_PREFIX}-demo${NATIVE_EXECUTABLE_SUFFIX}",
+                    "DEMO_INPUT": "${WORK_DIR}/inputs/demo.bin",
                 },
                 "launcher": {
                     "template": "recipes/launcher/demo.json",
@@ -486,6 +487,7 @@ class RecipeGuideTest(unittest.TestCase):
             resolve_workspace=lambda _root, _recipe_id: paths,
             foundation_python_executable=lambda _value: PurePosixPath("/foundation/bin/python"),
         )
+        paths.work_root = PurePosixPath("/selected-work")
         paths.foundation_root = PurePosixPath("/foundation")
         paths.install_prefix = PurePosixPath("/foundation/install")
         paths.foundation_python = PurePosixPath("/foundation/python")
@@ -496,6 +498,7 @@ class RecipeGuideTest(unittest.TestCase):
         ):
             variables, _ = guide.resolve_recipe_environment(Path("demo.yaml"), data)
         self.assertEqual(variables["DEMO_BIN"], "/recipe/bin/linux-demo")
+        self.assertEqual(variables["DEMO_INPUT"], "/selected-work/inputs/demo.bin")
 
     def test_native_shared_library_suffix_per_platform(self) -> None:
         for platform, suffix in (("darwin", ".dylib"), ("linux", ".so"), ("win32", ".dll")):

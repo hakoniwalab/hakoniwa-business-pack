@@ -875,6 +875,10 @@ restore the default sibling paths. Recipe-local overrides remain independent.
 Use separate Workspace work directories for incompatible builds. Receipt,
 revision and capability checks still determine whether a rebuild is needed.
 
+In a Recipe runtime environment, `${WORK_DIR}` is the selected Workspace work
+directory (`HAKONIWA_WORK_DIR`, default `work`); use it for shared inputs such as
+`${WORK_DIR}/inputs/...` instead of `${RECIPE_REPOSITORY}/work`.
+
 In a Recipe runtime environment, `${FOUNDATION_SOURCE:athrill-target-stm32}`
 selects the catalog checkout of a declared Foundation requirement. An isolated
 plan acquires that source even with a satisfied binary receipt. Component

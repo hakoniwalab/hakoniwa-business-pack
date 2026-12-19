@@ -300,7 +300,7 @@ recipe_runtime:
     HAKO_BRIDGE_ROOT: ${DEPENDENCY:hakoniwa-pdu-bridge-core}
     HAKO_URBAN_ROOT: ${DEPENDENCY:hakoniwa-urban-mobility}
     HAKO_THREEJS_ROOT: ${DEPENDENCY:hakoniwa-threejs-drone}
-    PX4_ELF: ${RECIPE_REPOSITORY}/work/inputs/px4-v1.17.0/px4_fmu-v5_default.elf
+    PX4_ELF: ${WORK_DIR}/inputs/px4-v1.17.0/px4_fmu-v5_default.elf
   launcher:
     template: recipes/launcher/athrill-pixhawk-px4-hakoniwa-x500-viewer.json
     output: config/launcher.json

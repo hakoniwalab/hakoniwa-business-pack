@@ -309,7 +309,7 @@ recipe_runtime:
     HAKO_BRIDGE_ROOT: ${DEPENDENCY:hakoniwa-pdu-bridge-core}
     HAKO_URBAN_ROOT: ${DEPENDENCY:hakoniwa-urban-mobility}
     HAKO_THREEJS_ROOT: ${DEPENDENCY:hakoniwa-threejs-drone}
-    PX4_ELF: ${RECIPE_REPOSITORY}/work/inputs/px4-v1.17.0/px4_fmu-v5_default.elf
+    PX4_ELF: ${WORK_DIR}/inputs/px4-v1.17.0/px4_fmu-v5_default.elf
     HAKO_SENSOR_DEVICE_GZ: ${RECIPE_WORKSPACE}/build-gz/libhako_sensor_device_gz${NATIVE_SHARED_LIBRARY_SUFFIX}
   launcher:
     template: recipes/launcher/athrill-pixhawk-px4-gazebo-x500-viewer.json
