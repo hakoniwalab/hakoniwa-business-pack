@@ -1,0 +1,47 @@
+name: Propose Recipe updates
+on:
+  schedule:
+    - cron: '23 3 * * 2'
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: Only report candidates
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency: recipe-foundation
+jobs:
+  foundation:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: hakoniwalab/hakoniwa-business-pack
+          ref: f441fb454237175d7bbd967bf13eddb29c89f6ef
+          path: .business-pack
+          persist-credentials: false
+      - id: plan
+        env:
+          PREVIEW: ${{ inputs.preview }}
+        run: |
+          args=()
+          if [[ "$PREVIEW" != true ]]; then args+=(--write); fi
+          python3 -I propose.py "${args[@]}"
+          if ! git diff --quiet -- recipes/robot.yaml; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        if: steps.plan.outputs.changed == 'true' && !inputs.preview
+        with:
+          token: ${{ secrets.ASSET_PR_TOKEN }}
+          branch: deps/recipe-foundation
+          add-paths: recipes/robot.yaml
+          title: Update Foundation revisions
+          commit-message: Update Foundation revisions
+          body: Review the pin diff, upstream history and CI before merging.
