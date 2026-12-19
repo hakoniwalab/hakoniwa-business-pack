@@ -33,6 +33,24 @@ foundation_requirements:
       web_bridge: true
 ```
 
+必要な場合は、Component の取得元を40桁の Git SHA-1 に固定できます。
+
+```yaml
+foundation_requirements:
+  hakoniwa-pdu-endpoint:
+    source:
+      revision: "17b932676ceaaa5686bfa4c80260f3e488847cbe"
+    capabilities:
+      hakoniwa_core: true
+```
+
+`doctor` は Receipt の `component.source_revision` を照合します。異なる版や
+版の記録がない場合、`plan` は再ビルドを計画します。ビルドが必要な場合だけ
+`recipe.py configure` が指定コミットを取得します。既存のクリーンな checkout は
+指定版へ切り替わるため、別の版も使う場合は作業先を分けてください。
+Catalog の固定 SHA と競合する場合や、変更のある checkout を切り替える場合は停止します。
+`source` を省略すると従来どおり Catalog の取得設定を使います。
+
 `version.min`は、Receiptの`component.version`に対する下限です。
 機能の有無は`capabilities`で表します。`true`は機能が有効であること、
 `false`は機能が無効であることを要求します。例えばCore-free構成では

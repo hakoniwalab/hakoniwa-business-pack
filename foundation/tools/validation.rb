@@ -6,7 +6,7 @@ require "set"
 module FoundationValidation
   IDENTIFIER = /\A[a-z][a-z0-9_]*\z/.freeze
   DOTTED_NUMERIC_VERSION = /\A\d+(?:\.\d+)*\z/.freeze
-  REQUIREMENT_FIELDS = Set.new(%w[version capabilities build_limits]).freeze
+  REQUIREMENT_FIELDS = Set.new(%w[source version capabilities build_limits]).freeze
   RECEIPT_FIELDS = Set.new(%w[
     schema_version
     component
@@ -159,8 +159,14 @@ module FoundationValidation
       version = requirement["version"]
       capabilities = requirement["capabilities"]
       build_limits = requirement["build_limits"]
-      if version.nil? && capabilities.nil? && build_limits.nil?
-        errors << "#{path} must define version, capabilities, or build_limits"
+      if requirement.key?("source")
+        source = requirement["source"]
+        unless source.is_a?(Hash) && source.keys == ["revision"] &&
+               source["revision"].is_a?(String) && /\A[0-9a-fA-F]{40}\z/.match?(source["revision"])
+          errors << "#{path}.source must contain only revision (full Git SHA-1)"
+        end
+      elsif version.nil? && capabilities.nil? && build_limits.nil?
+        errors << "#{path} must define source, version, capabilities, or build_limits"
       end
       errors.concat(validate_required_version(version, "#{path}.version")) unless version.nil?
       errors.concat(validate_required_capabilities(capabilities, "#{path}.capabilities")) unless capabilities.nil?
