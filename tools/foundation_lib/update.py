@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -13,6 +14,7 @@ import sys
 from pathlib import Path
 
 from foundation_lib import runtime_upgrade
+from foundation_lib.plan import check_source_location, foundation_source, foundation_source_root
 from foundation_lib.inspection import load_receipt
 from foundation_lib.runtime import FoundationError, WorkspacePaths
 
@@ -121,6 +123,40 @@ def update_requirements(api, recipe: Path, components: dict, receipts: dict) -> 
     return required
 
 
+def previous_local_sources(paths: WorkspacePaths, name: str) -> dict[str, str]:
+    # These paths are JSON-quoted scalars in the generated component manifest.
+    fields = {
+        "athrill-target-v850e2m": {"athrill_root": "ATHRILL_ROOT"},
+        "athrill-device": {"athrill_root": "ATHRILL_ROOT"},
+        "athrill-target-stm32": {
+            "athrill_root": "ATHRILL_ROOT", "athrill_device_root": "ATHRILL_DEVICE_ROOT",
+            "athrill_arm_common_root": "ATHRILL_ARM_COMMON_ROOT", "sljit_root": "SLJIT_ROOT",
+        },
+        "hakoniwa-zenoh-topology-viewer": {
+            "pdu_registry_root": "HAKONIWA_PDU_REGISTRY_ROOT",
+            "pdu_javascript_root": "HAKONIWA_PDU_JAVASCRIPT_ROOT",
+        },
+    }.get(name)
+    if not fields:
+        return {}
+    manifest = paths.foundation_build / f"{name}.yaml"
+    result = {}
+    if manifest.is_file():
+        for line in manifest.read_text(encoding="utf-8").splitlines():
+            key, _, raw = line.strip().partition(":")
+            if key in fields:
+                try:
+                    value = json.loads(raw)
+                except ValueError as exc:
+                    raise FoundationError(f"invalid {key} in {manifest}") from exc
+                if not isinstance(value, str) or not Path(value).is_absolute():
+                    raise FoundationError(f"invalid {key} in {manifest}")
+                result[fields[key]] = value
+    if result.keys() != set(fields.values()):
+        raise FoundationError(f"missing local inputs in {manifest}; configure the owning Recipe first")
+    return result
+
+
 def make_update_plan(api, recipe: Path, paths: WorkspacePaths, components: dict, force: set[str]) -> dict:
     receipts = installed_receipts(api, paths.install_prefix)
     required = update_requirements(api, recipe, components, receipts)
@@ -130,7 +166,7 @@ def make_update_plan(api, recipe: Path, paths: WorkspacePaths, components: dict,
     revisions = {}
     changed = set()
     for component in order:
-        source = (paths.business_pack_root / components[component]["source"]).resolve()
+        source = foundation_source(paths.business_pack_root, components[component]["source"])
         if component not in receipts:
             # Missing components are handled by the normal build plan.
             continue
@@ -143,6 +179,8 @@ def make_update_plan(api, recipe: Path, paths: WorkspacePaths, components: dict,
         recipe, paths.install_prefix, components, paths.business_pack_root,
         force | changed, requirements_override=required,
     )
+    isolated = foundation_source_root() is not None
+    selected = api.load_foundation_requirements(recipe) if isolated else {}
     plan["update"] = True
     plan["revisions"] = revisions
     for action in plan["actions"]:
@@ -151,6 +189,10 @@ def make_update_plan(api, recipe: Path, paths: WorkspacePaths, components: dict,
             old = receipts[name]["component"].get("source_revision")
             action["reason"] = f"source revision changed: {old} -> {revisions[name]}"
         source = Path(action["source"])
+        if isolated:
+            check_source_location(source, paths.install_prefix)
+            if name in receipts and name not in selected:
+                action["local_sources"] = previous_local_sources(paths, name)
         head = revisions.get(name) or source_revision(source)
         revisions[name] = head
         pinned = components[name].get("revision")
@@ -172,6 +214,11 @@ def clean_build_tree(paths: WorkspacePaths, component: str) -> None:
         raise FoundationError(f"refusing redirected Foundation build directory: {target}")
     if target.is_symlink() or getattr(target, "is_junction", lambda: False)():
         raise FoundationError(f"refusing linked Foundation build directory: {target}")
+    source_root = foundation_source_root()
+    if source_root is not None and source_root.is_relative_to(build.resolve()):
+        raise FoundationError(f"refusing to clean within the selected source root: {target}")
+    if (target / ".git").exists():
+        raise FoundationError(f"refusing to clean a Git checkout: {target}")
     if target.exists():
         if not target.is_dir():
             raise FoundationError(f"Foundation build path is not a directory: {target}")

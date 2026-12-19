@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -11,6 +12,39 @@ from foundation_lib.runtime import (
     FOUNDATION_PYTHON_VERSION,
     FoundationError,
 )
+
+
+def foundation_source_root() -> Path | None:
+    name = "HAKONIWA_FOUNDATION_SOURCE_ROOT"
+    value = os.environ.get(name)
+    if value is None:
+        return None
+    path = Path(value)
+    if not path.is_absolute() or not path.is_dir():
+        raise FoundationError(f"{name} must be an existing absolute directory: {value}")
+    return path.resolve()
+
+
+def foundation_source(business_pack_root: Path, source: str) -> Path:
+    root = foundation_source_root()
+    if root is None:
+        return (business_pack_root / source).resolve()
+    # The catalog maps components to sibling repositories (names can differ).
+    relative = Path(source)
+    if relative.parent != Path("..") or relative.name in {"", ".", ".."}:
+        raise FoundationError(f"expected a sibling Foundation source: {source}")
+    target = root / relative.name
+    if target.is_symlink() or target.resolve() != target:
+        raise FoundationError(f"redirected Foundation source: {target}")
+    return target
+
+
+def check_source_location(source: Path, prefix: Path) -> None:
+    target = source.resolve()
+    for directory in (prefix.parent / "build", prefix):
+        managed = directory.resolve()
+        if target.is_relative_to(managed) or managed.is_relative_to(target):
+            raise FoundationError(f"Foundation source {source} overlaps managed directory {directory}")
 
 
 def load_build_catalog(path: Path) -> dict[str, dict]:
@@ -158,6 +192,9 @@ def create_build_plan_impl(
     force = force or set()
     requirements = load_foundation_requirements(recipe)
     order = dependency_order(list(requirements), components, requirements)
+    if foundation_source_root():
+        for name in order:
+            check_source_location(foundation_source(business_pack_root, components[name]["source"]), prefix)
     for name, requirement in requirements.items():
         pin = requirement.get("source", {}).get("revision")
         catalog = components[name].get("revision")
@@ -232,7 +269,7 @@ def create_build_plan_impl(
         if component_id not in rebuild:
             continue
         entry = components[component_id]
-        source = (business_pack_root / entry["source"]).resolve()
+        source = foundation_source(business_pack_root, entry["source"])
         dependency_rebuilds = [
             dependency
             for dependency in resolved_dependencies[component_id]

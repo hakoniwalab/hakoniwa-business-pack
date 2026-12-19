@@ -644,6 +644,58 @@ class RecipeGuideTest(unittest.TestCase):
             ):
                 guide.create_recipe_plan(recipe_path, data)
 
+    def test_standalone_build_and_update_keep_athrill_override(self):
+        from foundation_lib import update
+
+        path = self.recipe_dir / "athrill-v850e2m-build.yaml"
+        foundation = guide.load_foundation_module()
+        catalog = foundation.load_build_catalog(guide.root() / "catalog/foundation-components.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            isolated = Path(tmp).resolve()
+            local = isolated.parent / "custom-athrill"
+            paths = foundation.resolve_workspace(isolated, "test")
+            with mock.patch.dict(guide.os.environ, {
+                "HAKONIWA_FOUNDATION_SOURCE_ROOT": str(isolated),
+                "ATHRILL_ROOT": str(local),
+            }), mock.patch.object(update, "source_revision", return_value="a" * 40), \
+                 mock.patch.object(update, "has_tracked_changes", return_value=False):
+                build = foundation.create_build_plan(path, paths.install_prefix, catalog, guide.root())
+                upgrade = update.make_update_plan(foundation, path, paths, catalog, set())
+                for plan in (build, upgrade):
+                    self.assertEqual(plan["local_sources"]["ATHRILL_ROOT"], str(local))
+
+    def test_relocated_stm32_uses_local_dependencies_and_runtime_assets(self):
+        path = self.recipe_dir / "athrill-pixhawk-px4-hakoniwa-x500.yaml"
+        data = guide.load_recipe(path)
+        foundation = guide.load_foundation_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            isolated = Path(tmp).resolve()
+            device = isolated.parent / "device-override"
+            source = isolated / "athrill-target-stm32"
+            with mock.patch.dict(guide.os.environ, {
+                "HAKONIWA_FOUNDATION_SOURCE_ROOT": str(isolated),
+                "ATHRILL_DEVICE_ROOT": str(device),
+            }), mock.patch.object(guide, "load_foundation_module", return_value=foundation):
+                env, paths = guide.resolve_recipe_environment(path, data)
+                core = isolated / "hakoniwa-core-pro"
+                self.assertEqual(Path(env["HAKO_CORE_SOURCE"]), core)
+                self.assertEqual(Path(env["ATHRILL_TARGET_ROOT"]), source)
+                self.assertEqual(Path(env["ATHRILL_DEVICE_ROOT"]), device)
+                satisfied = {"actions": [], "blocked": [], "status": "SATISFIED"}
+                with mock.patch.object(foundation, "create_build_plan", return_value=satisfied):
+                    plan = guide.create_recipe_plan(path, data)
+                    self.assertTrue(any(row["target"] == str(source) for row in plan["sources"]))
+                    self.assertTrue(any(row["target"] == str(core) for row in plan["sources"]))
+                    self.assertEqual(satisfied["actions"], [])
+                local = guide.manifest_local_sources(path, data)
+                paths = foundation.resolve_workspace(isolated, "test")
+                manifest = foundation.write_component_manifest(
+                    "athrill-target-stm32", source, paths, local_sources=local
+                )
+                content = manifest.read_text()
+                for name in ("ATHRILL_ROOT", "ATHRILL_ARM_COMMON_ROOT", "ATHRILL_DEVICE_ROOT", "SLJIT_ROOT"):
+                    self.assertIn(json.dumps(local[name]), content)
+
     def test_foundation_and_recipe_sources_share_one_plan_contract(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             business_root = Path(temporary) / "hakoniwa-business-pack"
