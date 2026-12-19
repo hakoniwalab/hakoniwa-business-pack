@@ -698,6 +698,13 @@ class FoundationInspectorTest(unittest.TestCase):
                 with self.assertRaisesRegex(foundation.FoundationError, "duplicate Foundation key"):
                     foundation.inspect_foundation(self.recipe, self.prefix)
 
+    def test_missing_minimum_version_fails_closed(self):
+        self.write_receipt("component-a")
+        for value in ("{}", "{min: null}", "\n      min:", "\n      min: ~", "{min: nope}"):
+            self.write_recipe(f"  component-a:\n    version: {value}\n")
+            with self.assertRaisesRegex(foundation.FoundationError, "version.min"):
+                foundation.inspect_foundation(self.recipe, self.prefix)
+
     def test_structured_capabilities_cannot_be_skipped(self):
         self.write_receipt("component-a")
         for value in ("\n        required: false", "[false]", '"false"'):

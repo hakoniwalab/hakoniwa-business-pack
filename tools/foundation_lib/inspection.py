@@ -233,6 +233,11 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
         for section, values in sections.items():
             if section not in {"source", "version", "capabilities", "build_limits"} or not isinstance(values, dict):
                 raise FoundationError(f"{name}.{section}: expected a supported requirement mapping")
+            if section == "version" and (
+                set(values) != {"min"} or not isinstance(values.get("min"), str)
+                or not re.fullmatch(r"[0-9]+(?:[.][0-9]+)*", values["min"])
+            ):
+                raise FoundationError(f"{name}.version.min: expected a numeric version string")
             if section == "capabilities" and any(not isinstance(v, bool) for v in values.values()):
                 raise FoundationError(f"{name}.capabilities: expected boolean values")
             if section == "source":
