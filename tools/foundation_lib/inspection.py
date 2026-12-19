@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import platform
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -215,51 +216,50 @@ def _scalar(value: str):
 
 
 def load_foundation_requirements(path: Path) -> dict[str, dict]:
+    if shutil.which("ruby") is None:
+        # Standalone doctor can run before Ruby is installed. Never retry a
+        # failed YAML export with the limited bootstrap reader.
+        requirements = _bootstrap_requirements(path)
+    else:
+        data = _load_recipe_document(path)
+        requirements = data.get("foundation_requirements")
+        if requirements == {}:
+            validate_foundation_execution_contract(path, data)
+    if not isinstance(requirements, dict):
+        raise FoundationError(f"foundation_requirements must be a mapping: {path}")
+    for name, sections in requirements.items():
+        if not isinstance(sections, dict):
+            raise FoundationError(f"{name}: expected a mapping of Foundation requirements")
+        for section, values in sections.items():
+            if section not in {"source", "version", "capabilities", "build_limits"} or not isinstance(values, dict):
+                raise FoundationError(f"{name}.{section}: expected a supported requirement mapping")
+            if section == "version" and (
+                set(values) != {"min"} or not isinstance(values.get("min"), str)
+                or not re.fullmatch(r"[0-9]+(?:[.][0-9]+)*", values["min"])
+            ):
+                raise FoundationError(f"{name}.version.min: expected a numeric version string")
+            if section == "capabilities" and any(not isinstance(v, bool) for v in values.values()):
+                raise FoundationError(f"{name}.capabilities: expected boolean values")
+            if section == "source":
+                revision = values.get("revision")
+                if set(values) != {"revision"} or not isinstance(revision, str) or not re.fullmatch(
+                    r"[0-9a-fA-F]{40}", revision
+                ):
+                    raise FoundationError(f"{name}.source requires only revision (full Git SHA-1)")
+                values["revision"] = revision.lower()
+            if section == "build_limits" and any(not isinstance(v, dict) for v in values.values()):
+                raise FoundationError(f"{name}.build_limits: expected a mapping for each limit")
+    return requirements
+
+
+def _bootstrap_requirements(path: Path) -> dict[str, dict]:
+    """Read the original block-only subset, rejecting inline mappings."""
     lines = path.read_text(encoding="utf-8").splitlines()
-    start = next(
-        (
-            index
-            for index, line in enumerate(lines)
-            if (
-                line.strip().startswith("foundation_requirements:")
-                and not line.startswith(" ")
-            )
-        ),
-        None,
-    )
+    start = next((i for i, line in enumerate(lines) if line.startswith("foundation_requirements:")), None)
     if start is None:
         raise FoundationError(f"foundation_requirements not found: {path}")
-
-    inline_value = lines[start].strip().split(":", 1)[1].strip()
-    flow_value = inline_value.split("#", 1)[0].strip()
-    if not flow_value:
-        # The value may start on a later line ("foundation_requirements:\n  {}").
-        # Skip blank and comment lines and look at the first value line.
-        first_value = next(
-            (
-                line.strip()
-                for line in lines[start + 1 :]
-                if line.strip() and not line.lstrip().startswith("#")
-            ),
-            "",
-        )
-        if first_value.startswith("{"):
-            flow_value = first_value
-    if flow_value.startswith("{"):
-        # A flow mapping ({}, { }, or {} split over lines): read the parsed YAML
-        # value instead of the text. Only the empty mapping is accepted here;
-        # component requirements stay a block mapping read below without Ruby.
-        data = _load_recipe_document(path)
-        if data.get("foundation_requirements") != {}:
-            raise FoundationError(
-                f"foundation_requirements must be an empty mapping or a block mapping: {path}"
-            )
-        validate_foundation_execution_contract(path, data)
-        return {}
-    if inline_value:
-        raise FoundationError(
-            f"foundation_requirements must be a mapping: {path}"
-        )
+    if lines[start].split(":", 1)[1].split("#", 1)[0].strip():
+        raise FoundationError(f"Ruby is required to read inline Foundation requirements: {path}")
 
     result: dict[str, dict] = {}
     component: str | None = None
@@ -271,12 +271,14 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
         indent = len(raw) - len(raw.lstrip(" "))
         if indent == 0:
             break
-        text = raw.strip()
+        text = raw.split("#", 1)[0].strip()
+        if any(char in text for char in "{}[]&*"):
+            raise FoundationError(f"Ruby is required to read complex Foundation requirements: {path}")
         if ":" not in text:
             raise FoundationError(f"invalid foundation requirement line: {raw}")
         key, value = text.split(":", 1)
         if indent == 2:
-            if value.split("#", 1)[0].strip() not in ("", "{}") or key in result:
+            if value.strip() or key in result:
                 raise FoundationError(f"{key}: expected a single component block mapping")
             component = key
             result[component] = {}
@@ -284,8 +286,8 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
             limit = None
         elif indent == 4 and component:
             section = key
-            if section == "source" and (value.split("#", 1)[0].strip() or section in result[component]):
-                raise FoundationError(f"{component}.source must be a single block mapping")
+            if value.strip() or section in result[component]:
+                raise FoundationError(f"{component}.{section} must be a single block mapping")
             result[component][section] = {}
             limit = None
         elif indent == 6 and component and section == "source":
@@ -301,6 +303,8 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
         elif indent == 6 and component and section == "version":
             result[component][section][key] = _scalar(value)
         elif indent == 6 and component and section == "build_limits":
+            if value.strip():
+                raise FoundationError(f"Ruby is required to read inline limits: {path}")
             limit = key
             result[component][section][limit] = {}
         elif (
@@ -740,8 +744,7 @@ def evaluate_component(
         minimum = constraint.get("min") if isinstance(constraint, dict) else None
         if not isinstance(minimum, int):
             raise FoundationError(
-                f"foundation requirement build_limits.{limit}.min must be an integer; "
-                "use the nested YAML form with 'min:' on the following indented line"
+                f"foundation requirement build_limits.{limit}.min must be an integer"
             )
         installed = receipt.get("build_limits", {}).get(limit)
         if not isinstance(installed, int) or installed < minimum:

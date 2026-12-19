@@ -420,7 +420,10 @@ class WindowsPreflightTest(unittest.TestCase):
             "CMAKE_GENERATOR": "", "HAKO_LOCAL_NLOHMANN_JSON_ROOT": "",
         }))
         self.enterContext(mock.patch.object(preflight.platform, "system", return_value="Windows"))
-        self.which = self.enterContext(mock.patch.object(preflight.shutil, "which", side_effect=str))
+        # Exercise the standalone bootstrap path. Only CMake should invoke a subprocess.
+        self.which = self.enterContext(mock.patch.object(
+            preflight.shutil, "which", side_effect=lambda name: None if name == "ruby" else name
+        ))
         self.probe = self.enterContext(mock.patch.object(preflight.subprocess, "run"))
         self.probe.return_value.stdout = json.dumps({
             "generators": [{"name": "Visual Studio 17 2022"}, {"name": "Ninja"}]
@@ -631,7 +634,8 @@ class FoundationInspectorTest(unittest.TestCase):
         self.assertEqual(result["status"], "SATISFIED")
         self.assertEqual(result["components"][0]["reasons"], [])
 
-    def test_nonempty_recipe_doctor_json_does_not_start_ruby(self) -> None:
+    @mock.patch("foundation_lib.inspection.shutil.which", return_value=None)
+    def test_bootstrap_doctor_without_ruby(self, _which) -> None:
         self.write_recipe(
             "  component-a:\n"
             "    capabilities:\n"
@@ -658,6 +662,63 @@ class FoundationInspectorTest(unittest.TestCase):
         self.assertEqual(result["status"], "MISSING")
         self.assertEqual(result["components"][0]["component"], "component-a")
         ruby.assert_not_called()
+
+    def test_inline_and_block_requirements_reject_the_same_receipt(self):
+        self.write_receipt("component-a")
+        self.write_recipe(
+            "  component-a:\n"
+            "    capabilities:\n      available: false\n"
+            "    version:\n      min: 2.0.0\n"
+            "    build_limits:\n      size:\n        min: 5\n"
+        )
+        expected = foundation.load_foundation_requirements(self.recipe)
+        for body in (
+            "  component-a:\n    capabilities: {available: false}\n"
+            "    version: {min: 2.0.0}\n    build_limits: {size: {min: 5}}\n",
+            "  component-a: {capabilities: {available: false}, version: {min: 2.0.0}, "
+            "build_limits: {size: {min: 5}}}\n",
+        ):
+            with self.subTest(body=body):
+                self.write_recipe(body)
+                self.assertEqual(foundation.load_foundation_requirements(self.recipe), expected)
+                result = foundation.inspect_foundation(self.recipe, self.prefix)
+                self.assertEqual(result["status"], "INCOMPATIBLE")
+                self.assertEqual(len(result["components"][0]["reasons"]), 3)
+
+    def test_duplicate_foundation_constraints_are_not_overwritten(self):
+        for body in (
+            "  component-a:\n    capabilities: {available: false}\n"
+            "  component-a:\n    version: {min: 1.0.0}\n",
+            "  component-a:\n    source: {revision: " + "a" * 40 + "}\n"
+            "    source: {revision: " + "b" * 40 + "}\n",
+            "  component-a: {capabilities: {available: false, available: true}}\n",
+        ):
+            with self.subTest(body=body):
+                self.write_recipe(body)
+                with self.assertRaisesRegex(foundation.FoundationError, "duplicate Foundation key"):
+                    foundation.inspect_foundation(self.recipe, self.prefix)
+
+    def test_missing_minimum_version_fails_closed(self):
+        self.write_receipt("component-a")
+        for value in ("{}", "{min: null}", "\n      min:", "\n      min: ~", "{min: nope}"):
+            self.write_recipe(f"  component-a:\n    version: {value}\n")
+            with self.assertRaisesRegex(foundation.FoundationError, "version.min"):
+                foundation.inspect_foundation(self.recipe, self.prefix)
+
+    def test_structured_capabilities_cannot_be_skipped(self):
+        self.write_receipt("component-a")
+        for value in ("\n        required: false", "[false]", '"false"'):
+            self.write_recipe(f"  component-a:\n    capabilities:\n      available: {value}\n")
+            with self.assertRaisesRegex(foundation.FoundationError, "expected boolean"):
+                foundation.inspect_foundation(self.recipe, self.prefix)
+
+    def test_bootstrap_cannot_silently_drop_inline_requirements(self):
+        with mock.patch("foundation_lib.inspection.shutil.which", return_value=None):
+            for body in ("    capabilities: {available: false}", "    version: {min: 2.0.0}",
+                         "    build_limits:\n      size: {min: 5}"):
+                self.write_recipe(f"  component-a:\n{body}\n")
+                with self.assertRaisesRegex(foundation.FoundationError, "Ruby"):
+                    foundation.load_foundation_requirements(self.recipe)
 
     def test_python_only_inspection_checks_python_without_components(self) -> None:
         self.write_python_only_recipe()
@@ -982,7 +1043,7 @@ class FoundationInspectorTest(unittest.TestCase):
         self.write_recipe(
             "  component-a:\n"
             "    build_limits:\n"
-            "      asset_num: {min: 16}\n"
+            "      asset_num: {min: invalid}\n"
         )
         self.write_receipt("component-a", build_limits="\n  asset_num: 16")
 
