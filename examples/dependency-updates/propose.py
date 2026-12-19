@@ -45,7 +45,7 @@ def propose(rows, original):
             continue
         # Only support unique, unquoted, single-line revision values.
         pattern = rb"(?m)^([ ]+revision: +)" + old.encode() + rb"(?=[ ]*\r?$)"
-        if original.count(old.encode()) != 1 or updated.count(old.encode()) != 1:
+        if original.lower().count(old.encode()) != 1 or updated.lower().count(old.encode()) != 1:
             sys.exit(f"Ambiguous pin for {name}")
         updated, count = re.subn(pattern, lambda m: m[1] + new.encode(), updated)
         if count != 1:

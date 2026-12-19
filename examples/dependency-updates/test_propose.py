@@ -20,6 +20,14 @@ class ProposalTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 propose.propose([self.row], data)
 
+    def test_uppercase_foundation_and_lowercase_local_pin_are_ambiguous(self):
+        source = (b"foundation_requirements:\n  hakoniwa-core-pro:\n    source:\n"
+                  b"      revision: " + b"A" * 40 + b"\n"
+                  b"recipe_local_requirements:\n  model:\n    source:\n"
+                  b"      revision: " + b"a" * 40 + b"\n")
+        with self.assertRaisesRegex(SystemExit, "Ambiguous pin"):
+            propose.propose([self.row], source)
+
     def test_reject_unresolved_and_external_pins(self):
         for changes in (dict(status="missing_ref"), dict(pin_file="other.yaml"),
                         dict(candidate_sha="main"), dict(ref="refs/heads/dev")):
