@@ -1625,8 +1625,7 @@ def configure_recipe(
             raise RecipeGuideError(
                 "Foundation plan is blocked: " + ", ".join(foundation_plan["blocked"])
             )
-        if foundation_source_root() is not None:
-            foundation_plan["local_sources"] = manifest_local_sources(recipe_path, data)
+        foundation_plan["local_sources"] = manifest_local_sources(recipe_path, data)
         foundation.execute_build_plan(foundation_plan, paths)
 
     requirements = recipe_python_requirements(recipe_path, data)

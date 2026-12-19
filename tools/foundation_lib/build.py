@@ -8,6 +8,7 @@ import re
 import sys
 from pathlib import Path
 
+from foundation_lib.plan import foundation_source_root
 from foundation_lib.runtime import (
     VCPKG_COMPONENTS,
     FoundationError,
@@ -170,6 +171,12 @@ def write_component_manifest(
         key = name.upper().replace("-", "_") + "_ROOT"
         if local_sources and key in local_sources:
             return Path(local_sources[key])
+        # A separate source root holds only Foundation checkouts, never these inputs.
+        if foundation_source_root() is not None:
+            raise FoundationError(
+                f"{component_id}: Recipe-local input {key} is not declared; "
+                "add it to recipe_local_requirements or unset HAKONIWA_FOUNDATION_SOURCE_ROOT"
+            )
         return source.parent / name
 
     required_capabilities = (required or {}).get("capabilities", {})

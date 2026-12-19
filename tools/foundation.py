@@ -74,7 +74,6 @@ def inspect_foundation(
 
 from foundation_lib.plan import (
     create_build_plan_impl,
-    foundation_source_root,
     dependency_order,
     load_build_catalog,
 )
@@ -110,7 +109,8 @@ def create_build_plan(
     )
     # Both standalone build and update enter here. Generated requirements
     # can lack Recipe metadata, in which case configure supplies the inputs.
-    if foundation_source_root() and re.search(
+    # Resolved inputs equal the sibling defaults unless an override is set.
+    if re.search(
         r"^(?:recipe_local_requirements_schema_version|extends)\s*:",
         recipe.read_text(encoding="utf-8"), re.MULTILINE,
     ):
