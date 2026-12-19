@@ -196,9 +196,8 @@ def make_update_plan(api, recipe: Path, paths: WorkspacePaths, components: dict,
             check_source_location(source, paths.install_prefix)
         # An installed dependent owned by another Recipe keeps its previous inputs.
         if name in receipts and name not in selected:
-            previous = previous_local_sources(paths, name, required=isolated)
-            if previous:
-                action["local_sources"] = previous
+            # Empty means sibling defaults, never the updating Recipe's inputs.
+            action["local_sources"] = previous_local_sources(paths, name, required=isolated)
         head = revisions.get(name) or source_revision(source)
         revisions[name] = head
         pinned = components[name].get("revision")

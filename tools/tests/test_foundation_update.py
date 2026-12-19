@@ -167,7 +167,7 @@ class FoundationUpdateTest(unittest.TestCase):
                 # A missing manifest keeps the earlier sibling default instead of failing.
                 manifest.unlink()
                 plan = update.make_update_plan(api, root / "core.yaml", paths, components, set())
-                self.assertNotIn("local_sources", plan["actions"][0])
+                self.assertEqual(plan["actions"][0]["local_sources"], {})
 
     def test_build_tree_cannot_hold_isolated_checkout(self):
         from foundation_lib.plan import check_source_location
