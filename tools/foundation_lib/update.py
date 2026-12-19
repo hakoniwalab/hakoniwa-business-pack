@@ -123,7 +123,7 @@ def update_requirements(api, recipe: Path, components: dict, receipts: dict) -> 
     return required
 
 
-def previous_local_sources(paths: WorkspacePaths, name: str) -> dict[str, str]:
+def previous_local_sources(paths: WorkspacePaths, name: str, required: bool = True) -> dict[str, str]:
     # These paths are JSON-quoted scalars in the generated component manifest.
     fields = {
         "athrill-target-v850e2m": {"athrill_root": "ATHRILL_ROOT"},
@@ -153,6 +153,9 @@ def previous_local_sources(paths: WorkspacePaths, name: str) -> dict[str, str]:
                     raise FoundationError(f"invalid {key} in {manifest}")
                 result[fields[key]] = value
     if result.keys() != set(fields.values()):
+        if not required:
+            # Without a source root the sibling defaults still apply, as before.
+            return {}
         raise FoundationError(f"missing local inputs in {manifest}; configure the owning Recipe first")
     return result
 
@@ -180,7 +183,7 @@ def make_update_plan(api, recipe: Path, paths: WorkspacePaths, components: dict,
         force | changed, requirements_override=required,
     )
     isolated = foundation_source_root() is not None
-    selected = api.load_foundation_requirements(recipe) if isolated else {}
+    selected = api.load_foundation_requirements(recipe)
     plan["update"] = True
     plan["revisions"] = revisions
     for action in plan["actions"]:
@@ -191,8 +194,11 @@ def make_update_plan(api, recipe: Path, paths: WorkspacePaths, components: dict,
         source = Path(action["source"])
         if isolated:
             check_source_location(source, paths.install_prefix)
-            if name in receipts and name not in selected:
-                action["local_sources"] = previous_local_sources(paths, name)
+        # An installed dependent owned by another Recipe keeps its previous inputs.
+        if name in receipts and name not in selected:
+            previous = previous_local_sources(paths, name, required=isolated)
+            if previous:
+                action["local_sources"] = previous
         head = revisions.get(name) or source_revision(source)
         revisions[name] = head
         pinned = components[name].get("revision")
