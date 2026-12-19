@@ -219,20 +219,22 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
     if shutil.which("ruby") is None:
         # Standalone doctor can run before Ruby is installed. Never retry a
         # failed YAML export with the limited bootstrap reader.
-        return _bootstrap_requirements(path)
-
-    data = _load_recipe_document(path)
-    requirements = data.get("foundation_requirements")
+        requirements = _bootstrap_requirements(path)
+    else:
+        data = _load_recipe_document(path)
+        requirements = data.get("foundation_requirements")
+        if requirements == {}:
+            validate_foundation_execution_contract(path, data)
     if not isinstance(requirements, dict):
         raise FoundationError(f"foundation_requirements must be a mapping: {path}")
-    if not requirements:
-        validate_foundation_execution_contract(path, data)
     for name, sections in requirements.items():
         if not isinstance(sections, dict):
             raise FoundationError(f"{name}: expected a mapping of Foundation requirements")
         for section, values in sections.items():
             if section not in {"source", "version", "capabilities", "build_limits"} or not isinstance(values, dict):
                 raise FoundationError(f"{name}.{section}: expected a supported requirement mapping")
+            if section == "capabilities" and any(not isinstance(v, bool) for v in values.values()):
+                raise FoundationError(f"{name}.capabilities: expected boolean values")
             if section == "source":
                 revision = values.get("revision")
                 if set(values) != {"revision"} or not isinstance(revision, str) or not re.fullmatch(

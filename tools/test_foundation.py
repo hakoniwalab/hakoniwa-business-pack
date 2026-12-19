@@ -685,6 +685,26 @@ class FoundationInspectorTest(unittest.TestCase):
                 self.assertEqual(result["status"], "INCOMPATIBLE")
                 self.assertEqual(len(result["components"][0]["reasons"]), 3)
 
+    def test_duplicate_foundation_constraints_are_not_overwritten(self):
+        for body in (
+            "  component-a:\n    capabilities: {available: false}\n"
+            "  component-a:\n    version: {min: 1.0.0}\n",
+            "  component-a:\n    source: {revision: " + "a" * 40 + "}\n"
+            "    source: {revision: " + "b" * 40 + "}\n",
+            "  component-a: {capabilities: {available: false, available: true}}\n",
+        ):
+            with self.subTest(body=body):
+                self.write_recipe(body)
+                with self.assertRaisesRegex(foundation.FoundationError, "duplicate Foundation key"):
+                    foundation.inspect_foundation(self.recipe, self.prefix)
+
+    def test_structured_capabilities_cannot_be_skipped(self):
+        self.write_receipt("component-a")
+        for value in ("\n        required: false", "[false]", '"false"'):
+            self.write_recipe(f"  component-a:\n    capabilities:\n      available: {value}\n")
+            with self.assertRaisesRegex(foundation.FoundationError, "expected boolean"):
+                foundation.inspect_foundation(self.recipe, self.prefix)
+
     def test_bootstrap_cannot_silently_drop_inline_requirements(self):
         with mock.patch("foundation_lib.inspection.shutil.which", return_value=None):
             for body in ("    capabilities: {available: false}", "    version: {min: 2.0.0}",

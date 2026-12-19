@@ -12,7 +12,27 @@
 
 class RecipeExtendsError < StandardError; end
 
+# Psych keeps only the last occurrence when converting a mapping to a Hash.
+# Check Foundation keys on the syntax tree before either Recipe is merged.
+def check_foundation_keys(node, path, root: true)
+  return unless node.is_a?(Psych::Nodes::Mapping)
+
+  seen = {}
+  node.children.each_slice(2) do |key, value|
+    next if root && (!key.scalar? || key.value != "foundation_requirements")
+
+    raise RecipeExtendsError, "#{path}: expected scalar Foundation key" unless key.scalar?
+    if seen.key?(key.value)
+      raise RecipeExtendsError, "#{path}: duplicate Foundation key #{key.value} at line #{key.start_line + 1}"
+    end
+    seen[key.value] = true
+    check_foundation_keys(value, path, root: false)
+  end
+end
+
 def load_recipe_yaml(path)
+  document = YAML.parse_file(path)
+  check_foundation_keys(document.root, path) if document
   YAML.load_file(path, permitted_classes: [Date])
 rescue ArgumentError
   # Older Psych (e.g. macOS system Ruby) does not accept permitted_classes.
