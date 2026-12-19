@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import platform
+import re
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -72,6 +74,7 @@ def inspect_foundation(
 
 from foundation_lib.plan import (
     create_build_plan_impl,
+    foundation_source_root,
     dependency_order,
     load_build_catalog,
 )
@@ -86,7 +89,7 @@ def create_build_plan(
     *,
     requirements_override: dict[str, dict] | None = None,
 ) -> dict:
-    return create_build_plan_impl(
+    plan = create_build_plan_impl(
         recipe,
         prefix,
         components,
@@ -105,6 +108,19 @@ def create_build_plan(
         load_receipt=load_receipt,
         evaluate_component=evaluate_component,
     )
+    # Both standalone build and update enter here. Generated requirements
+    # can lack Recipe metadata, in which case configure supplies the inputs.
+    if foundation_source_root() and re.search(
+        r"^(?:recipe_local_requirements_schema_version|extends)\s*:",
+        recipe.read_text(encoding="utf-8"), re.MULTILINE,
+    ):
+        guide = runpy.run_path(str(TOOLS_DIR / "recipe.py"))
+        try:
+            data = guide["load_recipe"](recipe)
+            plan["local_sources"] = guide["manifest_local_sources"](recipe, data)
+        except guide["RecipeGuideError"] as exc:
+            raise FoundationError(str(exc)) from exc
+    return plan
 
 
 from foundation_lib.build import (

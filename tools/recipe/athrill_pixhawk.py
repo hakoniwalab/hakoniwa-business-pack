@@ -603,7 +603,8 @@ def build(profile: dict) -> int:
         target = Path(variables["ATHRILL_TARGET_ROOT"])
         device = Path(variables["ATHRILL_DEVICE_ROOT"])
         athrill = Path(variables["ATHRILL_ROOT"])
-        registry = target.parent / "hakoniwa-core-pro/hakoniwa-pdu-registry"
+        core = Path(variables.get("HAKO_CORE_SOURCE", target.parent / "hakoniwa-core-pro"))
+        registry = core / "hakoniwa-pdu-registry"
         if not registry.is_dir():
             raise RecipeError(
                 f"Foundation hakoniwa-core-pro PDU registry is missing: {registry}"
