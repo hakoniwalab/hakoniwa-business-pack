@@ -685,13 +685,19 @@ def build(profile: dict) -> int:
     return 0
 
 
+RUN_KIT_STATE_FILES = ("fram.bin", "sd.img", "sd.img.blank")
+
+
 def stage_px4_run_kit(profile: dict, target: Path) -> Path:
     kit = workspace(profile) / "run-kit"
     examples = kit / "examples"
     run_dir = examples / "px4-hakoniwa"
     run_dir.parent.mkdir(parents=True, exist_ok=True)
+    # The run kit hard-links the prepared state under these names; a stale copy left in
+    # the source checkout would be written through the links into state/.
     shutil.copytree(
-        target / "examples/px4-hakoniwa", run_dir, dirs_exist_ok=True
+        target / "examples/px4-hakoniwa", run_dir, dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns(*RUN_KIT_STATE_FILES),
     )
     shutil.copy2(target / "examples/boards.sh", examples / "boards.sh")
     shutil.copytree(

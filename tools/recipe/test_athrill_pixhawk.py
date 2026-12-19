@@ -421,6 +421,27 @@ class FlightSdResetTest(unittest.TestCase):
             self._prepare_touches_nothing()
         self.assertEqual(self._snapshot(), before)
 
+    def test_staging_never_writes_source_state_files_through_the_links(self) -> None:
+        target = self.work / "target"
+        source = target / "examples/px4-hakoniwa"
+        source.mkdir(parents=True)
+        (source / "run.sh").write_text("new run.sh")
+        for name in recipe.RUN_KIT_STATE_FILES:
+            (source / name).write_bytes(b"stale source " + name.encode())
+        (target / "examples/boards.sh").write_text("boards")
+        (target / "examples/px4-sih").mkdir()
+        (target / "docs/px4").mkdir(parents=True)
+        run_dir = self.work / "run-kit/examples/px4-hakoniwa"
+        run_dir.mkdir(parents=True)
+        for name in ("fram.bin", "sd.img"):
+            (self.state / name).write_bytes(b"prepared " + name.encode())
+            os.link(self.state / name, run_dir / name)
+        self.assertEqual(recipe.stage_px4_run_kit(self.profile, target), run_dir)
+        self.assertEqual((run_dir / "run.sh").read_text(), "new run.sh")
+        for name in ("fram.bin", "sd.img"):
+            self.assertEqual((self.state / name).read_bytes(), b"prepared " + name.encode())
+        self.assertFalse((run_dir / "sd.img.blank").exists())
+
     def test_other_running_recipe_does_not_block(self) -> None:
         (self.state / recipe.FIRST_BOOT_SD).write_bytes(b"first boot")
         (self.state / "sd.img").write_bytes(b"after a flight")
