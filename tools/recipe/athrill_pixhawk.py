@@ -25,6 +25,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from workdir import recipe_root, work_dir  # noqa: E402
+from foundation_lib.runtime_upgrade import active_sessions  # noqa: E402
 VIEWER_URL = (
     "http://127.0.0.1:8000/index.html?"
     "viewerConfigPath=/config/viewer-config-disturb-x500.json"
@@ -885,17 +886,11 @@ def prepare_hakoniwa_link(profile: dict, variables: dict[str, str]) -> int:
     run_dir = stage_px4_run_kit(profile, target)
     write_runtime_extra(profile)
     clean_sd = state / FIRST_BOOT_SD
-    if all((state / name).is_file() for name in ("fram.bin", "sd.img")):
-        if clean_sd.is_file() or not archive_ulogs(profile, variables, state / "sd.img"):
-            if not clean_sd.is_file():
-                shutil.copyfile(state / "sd.img", clean_sd)
-            ensure_runtime_state_links(profile, run_dir)
-            print(f"[OK] PX4 first-boot state already exists: {state}")
-            return 0
-        # Older state without a clean copy already holds flight logs: boot afresh.
-        print(f"[INFO] recreating PX4 first-boot state without earlier flight logs: {state}")
-        for name in ("fram.bin", "sd.img"):
-            (state / name).unlink()
+    if reuse_first_boot_state(profile, variables):
+        ensure_runtime_state_links(profile, run_dir)
+        print(f"[OK] PX4 first-boot state already exists: {state}")
+        return 0
+    refuse_while_running(profile, "prepare")
     for name in ("fram.bin", "sd.img", "sd.img.blank"):
         (run_dir / name).unlink(missing_ok=True)
     env = runtime_env(variables)
@@ -1017,8 +1012,37 @@ def archive_ulogs(profile: dict, variables: dict[str, str], sd_image: Path) -> l
     return archived
 
 
+def refuse_while_running(profile: dict, action: str) -> None:
+    """The running Athrill keeps the SD image open; replacing it would lose its writes."""
+    session = session_file(profile).resolve()
+    if session in {path.resolve() for path in active_sessions(work_dir(ROOT))}:
+        raise RecipeError(
+            f"{profile['recipe_id']} is running ({session}); stop it before {action} changes the SD image"
+        )
+
+
+def reuse_first_boot_state(profile: dict, variables: dict[str, str]) -> bool:
+    """True when the prepared state can be used as is; False when a first boot is needed."""
+    state = workspace(profile) / "state"
+    clean_sd = state / FIRST_BOOT_SD
+    if not all((state / name).is_file() for name in ("fram.bin", "sd.img")):
+        return False
+    if clean_sd.is_file():
+        return True
+    refuse_while_running(profile, "prepare")
+    if not archive_ulogs(profile, variables, state / "sd.img"):
+        shutil.copyfile(state / "sd.img", clean_sd)
+        return True
+    # Older state without a clean copy already holds flight logs: boot afresh.
+    print(f"[INFO] recreating PX4 first-boot state without earlier flight logs: {state}")
+    for name in ("fram.bin", "sd.img"):
+        (state / name).unlink()
+    return False
+
+
 def reset_flight_sd(profile: dict, variables: dict[str, str]) -> None:
     """Give each flight the first-boot SD image so its ULog cannot collide with an earlier one."""
+    refuse_while_running(profile, "start")
     state = workspace(profile) / "state"
     clean_sd = state / FIRST_BOOT_SD
     if not clean_sd.is_file():
