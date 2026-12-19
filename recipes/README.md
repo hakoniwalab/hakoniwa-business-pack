@@ -920,3 +920,24 @@ recipes/
 `agency_boundary` remains optional at the validator level for compatibility with
 existing Recipes. New executable Recipes should include it whenever a meaningful
 human or external gate exists.
+
+### Check pinned Git dependencies
+
+Run `python3 tools/recipe.py outdated --recipe path/to/recipe.yaml` from
+the Business Pack root to list full commit pins as JSON (schema version 1).
+Use trusted Recipes and Git configuration. Only explicitly selected branches
+are queried. For example, append `--track foundation/hakoniwa-core-pro=main`
+or `--track local/model=main --track local/ros=jazzy` for matching IDs.
+The kind is `foundation` for Recipe pins, `catalog` for catalog pins in the
+dependency closure, and `local` for versioned Recipe-local Git pins, including
+optional declarations. Use block YAML for Foundation pins. Generated inputs
+are supported via `--foundation-requirements`.
+
+Each row records the pin file and field, current SHA, source URL, selected
+ref and candidate SHA. An unselected pin has status `unknown_tracking`.
+Only credential-free HTTPS repository URLs with simple paths are supported.
+Other URLs are omitted (`unsupported_url`). Exit 1 indicates an unsuccessful
+selection (`missing_ref`, `lookup_failed` or unsupported URL), 2 an input
+error. Both `unchanged` and `update_available` are successful checks. A
+different SHA may also indicate a rewind. Consumers decide what to update.
+No checkout, Recipe or receipt is updated. Plan and doctor remain offline.

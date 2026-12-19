@@ -1289,6 +1289,84 @@ def _foundation_requirements_input(
     return None
 
 
+def pinned_sources(recipe_path: Path, data: dict, generated: Path | None):
+    foundation = load_foundation_module()
+    path = _foundation_requirements_input(recipe_path, data, generated)
+    if path:
+        catalog = root() / "catalog" / "foundation-components.json"
+        components = foundation.load_build_catalog(catalog)
+        requirements = foundation.load_foundation_requirements(path)
+        for name in foundation.dependency_order(list(requirements), components, requirements):
+            component = components[name]
+            pin = requirements.get(name, {}).get("source", {}).get("revision")
+            default = component.get("revision") or ""
+            if re.fullmatch(r"[a-fA-F0-9]{40}", default):
+                if pin and pin.lower() != default.lower():
+                    raise RecipeGuideError(f"{name}: Recipe and catalog pins conflict")
+                yield "catalog", name, component.get("repository"), default, catalog, f"components.{name}.revision"
+            if pin:
+                yield "foundation", name, component.get("repository"), pin, path, f"foundation_requirements.{name}.source.revision"
+
+    for name, requirement in validate_local_requirements(data).items():
+        source = requirement["source"]
+        pin = source.get("revision", "")
+        if source["type"] == "git" and re.fullmatch(r"[a-fA-F0-9]{40}", pin):
+            path = recipe_section_file(recipe_path, "recipe_local_requirements")
+            yield "local", name, source["url"], pin, path, f"recipe_local_requirements.{name}.source.revision"
+
+
+def branch_head(url: str, ref: str) -> tuple[str, str | None]:
+    try:
+        result = subprocess.run(
+            ["git", "ls-remote", "--exit-code", "--heads", "--", url, ref],
+            capture_output=True, text=True, timeout=30,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "https"},
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "lookup_failed", None
+    if result.returncode == 2:
+        return "missing_ref", None
+    sha, _, found = result.stdout.rstrip("\n").partition("\t")
+    if result.returncode or found != ref or not re.fullmatch(r"[a-f0-9]{40}", sha):
+        return "lookup_failed", None
+    return "ok", sha
+
+
+def outdated(recipe_path: Path, data: dict, generated: Path | None, tracks: list[str]) -> int:
+    pins = list(pinned_sources(recipe_path, data, generated))
+    keys = {f"{kind}/{name}" for kind, name, *_ in pins}
+    refs = {}
+    for track in tracks:
+        key, _, branch = track.partition("=")
+        ref = f"refs/heads/{branch}"
+        if key not in keys or key in refs or not branch or subprocess.run(
+            ["git", "check-ref-format", ref], capture_output=True
+        ).returncode:
+            raise RecipeGuideError(f"invalid or duplicate tracking selection: {track}")
+        refs[key] = ref
+
+    rows = []
+    failed = False
+    for kind, name, url, pin, path, field in pins:
+        ref = refs.get(f"{kind}/{name}")
+        candidate = None
+        status = "unknown_tracking"
+        # Do not expose embedded credentials or let Git execute remote helpers.
+        if not url or not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]+)?/[a-zA-Z0-9._/-]+", url):
+            url = None
+            status = "unsupported_url"
+        elif ref:
+            status, candidate = branch_head(url, ref)
+            if candidate:
+                status = "unchanged" if candidate == pin.lower() else "update_available"
+        failed |= bool(ref and not candidate)
+        rows.append(dict(kind=kind, component=name, url=url, ref=ref,
+                         pin_file=str(path), pin_field=field, current_sha=pin.lower(),
+                         candidate_sha=candidate, status=status))
+    print(json.dumps({"schema_version": 1, "pins": rows}, indent=2))
+    return int(failed)
+
+
 def create_recipe_plan(
     recipe_path: Path,
     data: dict,
@@ -2325,7 +2403,7 @@ def parser() -> argparse.ArgumentParser:
     )
     result.add_argument(
         "command",
-        choices=("guide", "doctor", "plan", "configure", "build", "install", "launch"),
+        choices=("outdated", "guide", "doctor", "plan", "configure", "build", "install", "launch"),
     )
     result.add_argument("--recipe", type=Path, required=True)
     result.add_argument(
@@ -2341,6 +2419,7 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Open the generated workspace index.html in the default browser",
     )
+    result.add_argument("--track", action="append", default=[], metavar="KIND/NAME=BRANCH")
     return result
 
 
@@ -2356,6 +2435,10 @@ def main(argv: list[str] | None = None) -> int:
             if args.foundation_requirements is not None
             else None
         )
+        if args.command == "outdated":
+            return outdated(recipe_path, data, requirements_path, args.track)
+        if args.track:
+            raise RecipeGuideError("--track requires outdated")
         if args.command == "doctor":
             return doctor_recipe(recipe_path, data, requirements_path)
         if args.command == "plan":

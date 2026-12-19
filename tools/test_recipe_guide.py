@@ -503,6 +503,61 @@ class RecipeGuideTest(unittest.TestCase):
                 context = guide.native_platform_context()
             self.assertEqual(context["NATIVE_SHARED_LIBRARY_SUFFIX"], suffix, platform)
 
+    def test_outdated_reads_selected_branches_without_touching_worktree(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            def git(*args):
+                return subprocess.check_output(["git", "-C", tmp, *args], text=True).strip()
+
+            git("init", "-q", "-b", "main")
+            for branch in ("main", "jazzy"):
+                if branch != "main":
+                    git("checkout", "-qb", branch)
+                git("-c", "user.email=test@example.org", "-c", "user.name=test",
+                    "commit", "-qm", branch, "--allow-empty")
+            path = repo / "test.yaml"
+            path.write_text("id: demo\n")
+            pin = git("rev-parse", "main")
+            before = git("status", "--porcelain")
+            data = {
+                "id": "demo",
+                "recipe_local_requirements_schema_version": 1,
+                "recipe_local_requirements": {
+                    name: {
+                        "root": {"default_path": "../demo", "override_env": "DEMO_ROOT",
+                                 "relative_to": "recipe_repository"},
+                        "source": {"type": "git", "url": "https://example.invalid/demo", "revision": pin},
+                        "required_artifacts": [{"kind": "file", "path": "demo"}],
+                    } for name in ("model", "ros", "missing", "unknown", "failed")
+                },
+            }
+            real_run = subprocess.run
+            def local_remote(args, **kwargs):
+                if args[:2] == ["git", "ls-remote"]:
+                    kwargs["env"]["GIT_ALLOW_PROTOCOL"] = "file"
+                    args[-2] = tmp if args[-1] != "refs/heads/broken" else tmp + "/absent"
+                return real_run(args, **kwargs)
+
+            with mock.patch.object(guide, "branch_head") as lookup, mock.patch("sys.stdout", io.StringIO()):
+                self.assertEqual(guide.outdated(path, data, None, []), 0)
+                lookup.assert_not_called()
+                with self.assertRaises(guide.RecipeGuideError):
+                    guide.outdated(path, data, None, ["local/model=bad*"])
+            with mock.patch("subprocess.run", side_effect=local_remote), mock.patch("sys.stdout", io.StringIO()) as out:
+                self.assertEqual(guide.outdated(path, data, None, [
+                    "local/model=main", "local/ros=jazzy", "local/missing=none", "local/failed=broken",
+                ]), 1)
+            rows = json.loads(out.getvalue())["pins"]
+            self.assertEqual([r["status"] for r in rows], [
+                "unchanged", "update_available", "missing_ref", "unknown_tracking", "lookup_failed",
+            ])
+            self.assertEqual(rows[1]["candidate_sha"], git("rev-parse", "jazzy"))
+            self.assertEqual(rows[1]["pin_file"], str(path))
+            self.assertEqual(before, git("status", "--porcelain"))
+            self.assertEqual(path.read_text(), "id: demo\n")
+
     def test_recipe_plan_clones_only_missing_default_git_dependency(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             repository = Path(temporary) / "recipe-repository"
