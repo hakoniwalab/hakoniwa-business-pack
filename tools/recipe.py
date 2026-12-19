@@ -1333,6 +1333,51 @@ def branch_head(url: str, ref: str) -> tuple[str, str | None]:
     return "ok", sha
 
 
+def update_revision(path: Path, selection: list[str], write: bool) -> int:
+    """Edit one directly owned Foundation pin without serializing the YAML."""
+    name, expected, new = selection
+    if not all(re.fullmatch("[0-9a-fA-F]{40}", s) for s in (expected, new)):
+        raise RecipeGuideError("expected and replacement revisions must be full Git SHAs")
+    expected, new = expected.lower(), new.lower()
+    if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
+        raise RecipeGuideError("expected a regular, unlinked Recipe file")
+    path = path.resolve()
+    original = path.read_bytes()
+    data = load_recipe(path)
+    if "extends" in data:
+        raise RecipeGuideError("edit the declaring standalone Recipe directly")
+    matches = [pin for pin in pinned_sources(path, data, None)
+               if pin[0] in ("foundation", "catalog") and pin[1] == name]
+    if len(matches) != 1 or matches[0][0] != "foundation" or matches[0][4] != path:
+        raise RecipeGuideError(f"{name}: expected one Recipe-owned Foundation pin")
+    _, _, _, current, _, field = matches[0]
+    if current != expected:
+        raise RecipeGuideError(f"{field}: expected {expected}, found {current}")
+    if new == current:
+        print(f"{field}: unchanged")
+        return 0
+
+    # Never guess which literal to replace, including comments and local pins.
+    if original.lower().count(current.encode()) != 1:
+        raise RecipeGuideError(f"{field}: missing or ambiguous SHA literal")
+    candidate = re.sub(current.encode(), new.encode(), original, flags=re.IGNORECASE)
+    data["foundation_requirements"][name]["source"]["revision"] = new
+    with tempfile.TemporaryDirectory(dir=path.parent if write else None) as directory:
+        staged = Path(directory) / path.name
+        staged.write_bytes(candidate)
+        if load_recipe(staged) != data:
+            raise RecipeGuideError(f"{field}: edit did not change exactly the selected field")
+        # Reuse Foundation validation, including catalog and dependency checks.
+        list(pinned_sources(staged, data, None))
+        if write:
+            shutil.copymode(path, staged)
+            if path.is_symlink() or path.read_bytes() != original:
+                raise RecipeGuideError("Recipe changed during validation")
+            staged.replace(path)
+    print(f"{'updated' if write else 'preview'} {field}: {current} -> {new}")
+    return 0
+
+
 def outdated(recipe_path: Path, data: dict, generated: Path | None, tracks: list[str]) -> int:
     pins = list(pinned_sources(recipe_path, data, generated))
     keys = {f"{kind}/{name}" for kind, name, *_ in pins}
@@ -2403,7 +2448,7 @@ def parser() -> argparse.ArgumentParser:
     )
     result.add_argument(
         "command",
-        choices=("outdated", "guide", "doctor", "plan", "configure", "build", "install", "launch"),
+        choices=("update-revision", "outdated", "guide", "doctor", "plan", "configure", "build", "install", "launch"),
     )
     result.add_argument("--recipe", type=Path, required=True)
     result.add_argument(
@@ -2419,6 +2464,9 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Open the generated workspace index.html in the default browser",
     )
+    result.add_argument("--foundation", nargs=3, metavar=("COMPONENT", "EXPECTED", "NEW"),
+                        help="select one existing Foundation pin for update-revision")
+    result.add_argument("--write", action="store_true", help="save the validated revision change")
     result.add_argument("--track", action="append", default=[], metavar="KIND/NAME=BRANCH")
     return result
 
@@ -2428,6 +2476,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in {"doctor", "plan", "configure", "build", "install", "launch"}:
         warn_if_workspace_invalid(root())
     try:
+        if args.command == "update-revision":
+            if not args.foundation or args.track or args.foundation_requirements or args.open:
+                raise RecipeGuideError("use update-revision --recipe FILE --foundation COMPONENT EXPECTED NEW [--write]")
+            return update_revision(args.recipe.expanduser(), args.foundation, args.write)
+        if args.foundation or args.write:
+            raise RecipeGuideError("--foundation and --write require update-revision")
         recipe_path = args.recipe.expanduser().resolve()
         data = load_recipe(recipe_path)
         requirements_path = (

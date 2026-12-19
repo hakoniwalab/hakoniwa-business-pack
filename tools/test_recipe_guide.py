@@ -506,6 +506,69 @@ class RecipeGuideTest(unittest.TestCase):
                 context = guide.native_platform_context()
             self.assertEqual(context["NATIVE_SHARED_LIBRARY_SUFFIX"], suffix, platform)
 
+    def test_update_revision_preserves_bytes_and_previews_offline(self):
+        old, new = "A" * 40, "b" * 40
+        for section in (
+            f"\n  hakoniwa-core-pro:\n    source:\n      revision: '{old}' # pin",
+            f' {{hakoniwa-core-pro: {{source: {{revision: "{old}"}}}}}} # pin',
+        ):
+            with self.subTest(section=section), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "robot.yaml"
+                original = ("id: robot\n# 固定版\nfoundation_requirements:" + section + "\n")
+                content = original.replace("\n", "\r\n").encode()
+                path.write_bytes(content)
+                args = ["update-revision", "--recipe", str(path), "--foundation",
+                        "hakoniwa-core-pro", old.lower(), new]
+                with mock.patch.object(guide, "branch_head") as lookup:
+                    self.assertEqual(guide.main(args), 0)
+                    self.assertEqual(path.read_bytes(), content)
+                    self.assertEqual(guide.main([*args, "--write"]), 0)
+                    self.assertEqual(path.read_bytes(), content.replace(old.encode(), new.encode()))
+                    lookup.assert_not_called()
+                with mock.patch.object(Path, "replace") as replace:
+                    self.assertEqual(guide.main([*args[:-2], new, new, "--write"]), 0)
+                    replace.assert_not_called()
+                self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_update_revision_rejects_invalid_or_ambiguous_edits(self):
+        old, new = "a" * 40, "b" * 40
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("sys.stderr", io.StringIO()):
+            path = Path(tmp) / "robot.yaml"
+            recipe = "id: robot\nfoundation_requirements:\n  hakoniwa-core-pro:\n    source:\n      revision: "
+            args = ["update-revision", "--recipe", str(path), "--write", "--foundation"]
+            for text, component, expected, replacement in (
+                (recipe + old, "missing", old, new),
+                (recipe + old, "hakoniwa-core-pro", new, old),
+                (recipe + old, "hakoniwa-core-pro", old, "main"),
+                (recipe + old.upper() + "\n# " + old, "hakoniwa-core-pro", old, new),
+                (recipe + old + "\n      revision: " + old, "hakoniwa-core-pro", old, new),
+                (recipe + old, "hakoniwa-core-pro", old, "1" * 40),  # YAML integer
+            ):
+                with self.subTest(text=text, component=component, replacement=replacement):
+                    path.write_bytes(text.encode())
+                    self.assertEqual(guide.main([*args, component, expected, replacement]), 2)
+                    self.assertEqual(path.read_bytes(), text.encode())
+                    self.assertEqual(list(path.parent.iterdir()), [path])
+            self.assertEqual(guide.main(["outdated", "--recipe", str(path), "--write"]), 2)
+
+    def test_update_revision_preserves_concurrent_edit(self):
+        old = "a" * 40
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "robot.yaml"
+            path.write_text("id: robot\nfoundation_requirements:\n  hakoniwa-core-pro:\n"
+                            f"    source:\n      revision: {old}\n")
+            load = guide.load_recipe
+
+            def concurrent_edit(file):
+                if file != path:
+                    path.write_text("# work in progress")
+                return load(file)
+
+            with mock.patch.object(guide, "load_recipe", side_effect=concurrent_edit):
+                with self.assertRaisesRegex(guide.RecipeGuideError, "changed during"):
+                    guide.update_revision(path, ["hakoniwa-core-pro", old, "b" * 40], True)
+            self.assertEqual(path.read_text(), "# work in progress")
+
     def test_outdated_reads_selected_branches_without_touching_worktree(self):
         import subprocess
 
