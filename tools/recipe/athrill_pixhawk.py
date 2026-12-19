@@ -882,10 +882,18 @@ def prepare_hakoniwa_link(profile: dict, variables: dict[str, str]) -> int:
         raise RecipeError("build artifacts are missing: " + ", ".join(missing))
     run_dir = stage_px4_run_kit(profile, target)
     write_runtime_extra(profile)
+    clean_sd = state / FIRST_BOOT_SD
     if all((state / name).is_file() for name in ("fram.bin", "sd.img")):
-        ensure_runtime_state_links(profile, run_dir)
-        print(f"[OK] PX4 first-boot state already exists: {state}")
-        return 0
+        if clean_sd.is_file() or not archive_ulogs(profile, variables, state / "sd.img"):
+            if not clean_sd.is_file():
+                shutil.copyfile(state / "sd.img", clean_sd)
+            ensure_runtime_state_links(profile, run_dir)
+            print(f"[OK] PX4 first-boot state already exists: {state}")
+            return 0
+        # Older state without a clean copy already holds flight logs: boot afresh.
+        print(f"[INFO] recreating PX4 first-boot state without earlier flight logs: {state}")
+        for name in ("fram.bin", "sd.img"):
+            (state / name).unlink()
     for name in ("fram.bin", "sd.img", "sd.img.blank"):
         (run_dir / name).unlink(missing_ok=True)
     env = runtime_env(variables)
@@ -918,6 +926,7 @@ def prepare_hakoniwa_link(profile: dict, variables: dict[str, str]) -> int:
         if not source.is_file():
             raise RecipeError(f"PX4 preparation did not produce {source}")
         os.replace(source, state / name)
+    shutil.copyfile(state / "sd.img", clean_sd)
     first_boot_log = run_dir / "first-boot.log"
     if first_boot_log.is_file():
         os.replace(first_boot_log, workspace(profile) / "logs/first-boot.log")
@@ -978,6 +987,45 @@ def prepare(profile: dict) -> int:
         str(profile["extra"]),
     ]
     return run(command, env=env)
+
+
+FIRST_BOOT_SD = "sd-first-boot.img"
+
+
+def archive_ulogs(profile: dict, variables: dict[str, str], sd_image: Path) -> list[Path]:
+    """Copy the ULogs on an SD image to logs/previous/<host time>/ and return them."""
+    target = Path(variables["ATHRILL_TARGET_ROOT"])
+    extract = [foundation_python(variables), target / profile["extract"], sd_image]
+    env = runtime_env(variables)
+    names = list_ulogs(extract, env)
+    if not names:
+        return []
+    base = workspace(profile) / "logs/previous" / time.strftime("%Y%m%d-%H%M%S")
+    folder, index = base, 1
+    while folder.exists():
+        index += 1
+        folder = base.with_name(f"{base.name}-{index}")
+    folder.mkdir(parents=True)
+    archived = []
+    for name in names:
+        output = folder / name.replace("/", "_")
+        must(run([*extract, name, output], env=env), f"ULog archive of {name}")
+        archived.append(output)
+    print(f"[OK] kept {len(archived)} earlier ULog(s) in {folder}")
+    return archived
+
+
+def reset_flight_sd(profile: dict, variables: dict[str, str]) -> None:
+    """Give each flight the first-boot SD image so its ULog cannot collide with an earlier one."""
+    state = workspace(profile) / "state"
+    clean_sd = state / FIRST_BOOT_SD
+    if not clean_sd.is_file():
+        raise RecipeError(f"clean first-boot SD image is missing: {clean_sd}; run prepare before start")
+    archive_ulogs(profile, variables, state / "sd.img")
+    staged = state / "sd.img.restore"
+    shutil.copyfile(clean_sd, staged)
+    os.replace(staged, state / "sd.img")
+    print(f"[OK] SD image reset to the first-boot state: {state / 'sd.img'}")
 
 
 def ensure_runtime_state_links(profile: dict, run_dir: Path | None = None) -> None:
@@ -1120,6 +1168,7 @@ def start(profile: dict, peers: list[str] | None = None) -> int:
         if absent:
             raise RecipeError("runtime artifacts are missing: " + ", ".join(absent))
         verify_sha256(required[0], profile["firmware_sha256"], "PX4 ELF")
+        reset_flight_sd(profile, variables)
         ensure_runtime_state_links(profile)
     if profile.get("inproc"):
         required = [
@@ -1245,10 +1294,12 @@ def scenario(profile: dict, extra_args: list[str]) -> int:
         logs.mkdir(parents=True, exist_ok=True)
         ulog = logs / "flight.ulg"
         # The emulated clock gives every boot the same FAT dates, so "newest" can pick an
-        # earlier flight: take the ULog this flight added.
+        # earlier flight: take the ULog this flight added. start resets the SD image, so an
+        # earlier ULog with the same name is not expected here.
         added = sorted(set(list_ulogs(extract, env)) - set(before))
         if len(added) != 1:
-            raise RecipeError(f"expected one new ULog in {sd_image}, found {added or 'none'}")
+            detail = f"; earlier ULogs on the image: {before}" if before and not added else ""
+            raise RecipeError(f"expected one new ULog in {sd_image}, found {added or 'none'}{detail}")
         must(run([*extract, added[0], ulog], env=env), "ULog extraction")
         return run(
             [

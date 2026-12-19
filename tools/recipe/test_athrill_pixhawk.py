@@ -295,5 +295,67 @@ class UlogListingTests(unittest.TestCase):
         )
 
 
+class FlightSdResetTest(unittest.TestCase):
+    """A repeat flight must not reuse an SD image whose ULog name it would overwrite."""
+
+    def setUp(self) -> None:
+        self.profile = recipe.PROFILES["px4-hakoniwa"]
+        self.temp = tempfile.TemporaryDirectory()
+        self.work = Path(self.temp.name)
+        self.state = self.work / "state"
+        self.state.mkdir()
+        self.variables = {"ATHRILL_TARGET_ROOT": str(self.work / "target")}
+        self.patches = [
+            mock.patch.object(recipe, "workspace", return_value=self.work),
+            mock.patch.object(recipe, "foundation_python", return_value="python"),
+            mock.patch.object(recipe, "runtime_env", return_value={}),
+            mock.patch.object(recipe, "run", side_effect=self._extract),
+        ]
+        for patch in self.patches:
+            patch.start()
+
+    def tearDown(self) -> None:
+        for patch in reversed(self.patches):
+            patch.stop()
+        self.temp.cleanup()
+
+    @staticmethod
+    def _extract(command, **_kwargs) -> int:
+        Path(command[-1]).write_bytes(b"ulog " + str(command[-2]).encode())
+        return 0
+
+    def test_start_reset_keeps_earlier_ulog_and_restores_first_boot_image(self) -> None:
+        (self.state / recipe.FIRST_BOOT_SD).write_bytes(b"first boot")
+        (self.state / "sd.img").write_bytes(b"after a flight")
+        with mock.patch.object(recipe, "list_ulogs", return_value=["log/2026-11-04/00_00_28.ulg"]):
+            recipe.reset_flight_sd(self.profile, self.variables)
+        self.assertEqual((self.state / "sd.img").read_bytes(), b"first boot")
+        kept = list((self.work / "logs/previous").glob("*/log_2026-11-04_00_00_28.ulg"))
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0].read_bytes(), b"ulog log/2026-11-04/00_00_28.ulg")
+
+    def test_repeat_resets_never_overwrite_kept_logs(self) -> None:
+        (self.state / recipe.FIRST_BOOT_SD).write_bytes(b"first boot")
+        with mock.patch.object(recipe, "list_ulogs", return_value=["log/a.ulg"]), \
+             mock.patch.object(recipe.time, "strftime", return_value="20261219-120000"):
+            for _ in range(2):
+                (self.state / "sd.img").write_bytes(b"after a flight")
+                recipe.reset_flight_sd(self.profile, self.variables)
+        folders = sorted(path.name for path in (self.work / "logs/previous").iterdir())
+        self.assertEqual(folders, ["20261219-120000", "20261219-120000-2"])
+
+    def test_clean_image_without_logs_archives_nothing(self) -> None:
+        (self.state / recipe.FIRST_BOOT_SD).write_bytes(b"first boot")
+        (self.state / "sd.img").write_bytes(b"first boot")
+        with mock.patch.object(recipe, "list_ulogs", return_value=[]):
+            recipe.reset_flight_sd(self.profile, self.variables)
+        self.assertFalse((self.work / "logs/previous").exists())
+
+    def test_missing_first_boot_image_asks_for_prepare(self) -> None:
+        (self.state / "sd.img").write_bytes(b"after a flight")
+        with self.assertRaisesRegex(recipe.RecipeError, "run prepare before start"):
+            recipe.reset_flight_sd(self.profile, self.variables)
+
+
 if __name__ == "__main__":
     unittest.main()
