@@ -23,6 +23,8 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from workdir import recipe_root, work_dir  # noqa: E402
 VIEWER_URL = (
     "http://127.0.0.1:8000/index.html?"
     "viewerConfigPath=/config/viewer-config-disturb-x500.json"
@@ -118,7 +120,7 @@ def enter_workspace_if_needed() -> int | None:
 
 
 def workspace(profile: dict) -> Path:
-    return ROOT / "work/recipes" / profile["recipe_id"]
+    return recipe_root(ROOT, profile["recipe_id"])
 
 
 def environment_file(profile: dict) -> Path:
@@ -293,7 +295,7 @@ def extract_drone_archive(
 
 
 def _fetch_firmware(profile: dict) -> Path:
-    destination = ROOT / "work/inputs/px4-v1.17.0/px4_fmu-v5_default.elf"
+    destination = work_dir(ROOT) / "inputs/px4-v1.17.0/px4_fmu-v5_default.elf"
     if destination.is_file():
         if sha256(destination) == profile["firmware_sha256"]:
             print(f"[OK] pinned firmware already exists: {destination}")

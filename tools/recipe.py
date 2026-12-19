@@ -537,6 +537,7 @@ def _runtime_context(recipe_path: Path, data: dict) -> tuple[dict[str, str], obj
     context = {
         "RECIPE_REPOSITORY": str(recipe_repository_root(recipe_path)),
         "RECIPE_WORKSPACE": str(paths.recipe_root),
+        "WORK_DIR": str(paths.work_root),
         "FOUNDATION_ROOT": str(paths.foundation_root),
         "FOUNDATION_INSTALL": str(paths.install_prefix),
         "RECIPE_INSTALL": str(recipe_install_prefix(paths)),
