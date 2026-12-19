@@ -57,6 +57,13 @@ Catalog の固定 SHA と競合する場合や、変更のある checkout を切
 `hakoniwa_core: false`を指定できます。特定リリース以降を必須とする外部契約が
 ある場合だけ、`version.min`も併用します。
 
+通常は Recipe と同じ Ruby YAML エクスポーターで読み込みます。
+例えば `capabilities: {shared_memory: true}` はブロック形式と同じ条件です。
+Ruby をまだ導入していない環境で Foundation 単体の検査を行う場合は、
+上記のブロック形式を使用してください。インラインのマッピングは
+検査を中断して Ruby の導入を求めます。YAML 解析に失敗した場合は
+別の読み取り方法で検査を続けません。
+
 Component Receiptの標準配置:
 
 ```text
