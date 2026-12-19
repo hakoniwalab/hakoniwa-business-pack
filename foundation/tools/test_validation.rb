@@ -11,6 +11,20 @@ class FoundationValidationTest < Minitest::Test
     hakoniwa-pdu-bridge-core
   ]).freeze
 
+  def test_component_source_requires_only_a_full_commit
+    check = lambda do |source|
+      FoundationValidation.validate_requirements(
+        {"hakoniwa-core-pro" => {"source" => source}},
+        label: "recipe.yaml", catalog_ids: CATALOG_IDS
+      )
+    end
+    assert_empty check.call({"revision" => "a" * 40})
+    [nil, {}, {"revision" => "main"}, {"revision" => "a" * 39},
+     {"revision" => "a" * 40, "url" => "other"}].each do |invalid|
+      refute_empty check.call(invalid)
+    end
+  end
+
   def test_valid_requirements
     requirements = {
       "hakoniwa-core-pro" => {

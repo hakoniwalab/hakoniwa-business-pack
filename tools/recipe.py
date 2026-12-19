@@ -1301,7 +1301,9 @@ def create_recipe_plan(
                     target=source,
                     source_type="git",
                     repository=repository_url,
-                    revision=components[component].get("revision"),
+                    revision=action.get("requirements", {}).get("source", {}).get(
+                        "revision", components[component].get("revision")
+                    ),
                     required_artifacts=[
                         {"path": "tools/hako.py", "kind": "file"}
                     ],

@@ -683,6 +683,10 @@ class RecipeGuideTest(unittest.TestCase):
                     guide, "load_foundation_module", return_value=foundation
                 ):
                     plan = guide.create_recipe_plan(recipe_path, data)
+                    foundation_plan["actions"][0]["requirements"] = {"source": {"revision": "a" * 40}}
+                    pinned = guide.create_recipe_plan(recipe_path, data)
+                    self.assertEqual(pinned["sources"][0]["revision"], "a" * 40)
+                    del foundation_plan["actions"][0]["requirements"]
                     hako = foundation_source / "tools" / "hako.py"
                     hako.parent.mkdir(parents=True)
                     hako.write_text("# test\n", encoding="utf-8")

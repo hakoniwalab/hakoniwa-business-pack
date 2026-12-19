@@ -57,6 +57,10 @@ def source_revision(source: Path) -> str:
     return revision
 
 
+def has_tracked_changes(source: Path) -> bool:
+    return bool(_git(source, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=none"))
+
+
 def installed_receipts(api, prefix: Path) -> dict[str, dict]:
     result = {}
     for path in sorted((prefix / "share/hakoniwa/receipts").glob("*.yaml")):
@@ -152,7 +156,7 @@ def make_update_plan(api, recipe: Path, paths: WorkspacePaths, components: dict,
         pinned = components[name].get("revision")
         if isinstance(pinned, str) and SHA.fullmatch(pinned) and pinned != head:
             raise FoundationError(f"{name}: checkout {head} differs from catalog pin {pinned}")
-        if _git(source, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=none"):
+        if has_tracked_changes(source):
             raise FoundationError(f"{name}: tracked source or submodule changes; commit or restore them before updating: {source}")
     return plan
 

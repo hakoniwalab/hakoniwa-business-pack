@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import platform
+import re
 import subprocess
 from pathlib import Path
 
@@ -275,14 +276,26 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
             raise FoundationError(f"invalid foundation requirement line: {raw}")
         key, value = text.split(":", 1)
         if indent == 2:
+            if value.split("#", 1)[0].strip() not in ("", "{}") or key in result:
+                raise FoundationError(f"{key}: expected a single component block mapping")
             component = key
             result[component] = {}
             section = None
             limit = None
         elif indent == 4 and component:
             section = key
+            if section == "source" and (value.split("#", 1)[0].strip() or section in result[component]):
+                raise FoundationError(f"{component}.source must be a single block mapping")
             result[component][section] = {}
             limit = None
+        elif indent == 6 and component and section == "source":
+            source = result[component][section]
+            revision = _scalar(value.split("#", 1)[0])
+            if key != "revision" or source or not isinstance(revision, str) or not re.fullmatch(
+                r"[0-9a-fA-F]{40}", revision
+            ):
+                raise FoundationError(f"{component}.source requires only revision (full Git SHA-1)")
+            source[key] = revision.lower()
         elif indent == 6 and component and section == "capabilities":
             result[component][section][key] = _scalar(value)
         elif indent == 6 and component and section == "version":
@@ -299,6 +312,9 @@ def load_foundation_requirements(path: Path) -> dict[str, dict]:
             result[component][section][limit][key] = _scalar(value)
         else:
             raise FoundationError(f"unsupported foundation requirement line: {raw}")
+    for name, requirement in result.items():
+        if requirement.get("source") == {}:
+            raise FoundationError(f"{name}.source.revision is required")
     if not result:
         raise FoundationError(
             f"foundation_requirements must use {{}} for an explicit empty mapping: {path}"
@@ -584,6 +600,10 @@ def evaluate_component(
                 receipt.get("component", {}).get("id"),
             )
         )
+    pin = required.get("source", {}).get("revision")
+    installed = receipt["component"].get("source_revision")
+    if pin and (not isinstance(installed, str) or installed.lower() != pin):
+        reasons.append(_reason("component.source_revision", pin, installed))
     minimum_version = required.get("version", {}).get("min")
     installed_version = receipt.get("component", {}).get("version")
     if minimum_version is not None and not _version_at_least(

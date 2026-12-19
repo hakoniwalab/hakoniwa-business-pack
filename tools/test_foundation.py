@@ -815,6 +815,57 @@ class FoundationInspectorTest(unittest.TestCase):
 
         self.assertEqual(result["status"], "SATISFIED")
 
+    def test_pin_checks_receipt_and_checkout_before_build(self):
+        component = "component-a"
+        target = self.root / component
+        (target / "tools").mkdir(parents=True)
+        (target / "tools/hako.py").write_text("# test", encoding="utf-8")
+
+        def git(*args):
+            return subprocess.check_output(
+                ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org", *args],
+                cwd=target, text=True,
+            ).strip()
+
+        git("init", "-q")
+        git("add", ".")
+        git("commit", "-qm", "initial")
+        pin = git("rev-parse", "HEAD")
+        self.write_recipe(f'  component-a:\n    source:\n      revision: "{pin}"\n')
+        self.write_receipt(component)
+        entry = {"source": component, "operations": ["build", "install"], "dependencies": []}
+
+        def plan():
+            return foundation.create_build_plan(self.recipe, self.prefix, {component: entry}, self.root)
+
+        stale = plan()
+        self.assertEqual(stale["actions"][0]["reason"], "INCOMPATIBLE")
+        reasons = stale["inspection"]["components"][0]["reasons"]
+        self.assertIn("component.source_revision", [r["field"] for r in reasons])
+        foundation.validate_build_plan_sources(stale)
+        (target / "tools/hako.py").write_text("# modified", encoding="utf-8")
+        with self.assertRaisesRegex(foundation.FoundationError, "tracked changes"):
+            foundation.validate_build_plan_sources(stale)
+        git("commit", "-qam", "different checkout")
+        with self.assertRaisesRegex(foundation.FoundationError, "expected " + pin):
+            foundation.validate_build_plan_sources(stale)
+
+        receipt = self.prefix / "share/hakoniwa/receipts/component-a.yaml"
+        receipt.write_text(receipt.read_text(encoding="utf-8").replace("revision-current", pin),
+                           encoding="utf-8")
+        self.assertEqual(plan()["actions"], [])
+        self.assertEqual(plan()["status"], "SATISFIED")
+        entry["revision"] = "b" * 40
+        with self.assertRaisesRegex(foundation.FoundationError, "conflicts with catalog"):
+            plan()
+
+    def test_reject_invalid_foundation_pin(self):
+        for source in (" {}", "\n      revision: main", "\n      revision: abc123", "\n      url: example", ""):
+            with self.subTest(source=source):
+                self.write_recipe(f"  component-a:\n    source:{source}\n")
+                with self.assertRaisesRegex(foundation.FoundationError, "source"):
+                    foundation.load_foundation_requirements(self.recipe)
+
     def test_missing_when_neither_receipt_nor_known_artifact_exists(self) -> None:
         self.write_recipe(
             "  hakoniwa-core-pro:\n"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from foundation_lib.runtime import (
@@ -157,6 +158,12 @@ def create_build_plan_impl(
     force = force or set()
     requirements = load_foundation_requirements(recipe)
     order = dependency_order(list(requirements), components, requirements)
+    for name, requirement in requirements.items():
+        pin = requirement.get("source", {}).get("revision")
+        catalog = components[name].get("revision")
+        if pin and catalog and re.fullmatch(r"[0-9a-fA-F]{40}", catalog):
+            if pin != catalog.lower():
+                raise FoundationError(f"{name}: Recipe pin {pin} conflicts with catalog pin {catalog}")
     resolved_dependencies = {
         component_id: [
             dependency

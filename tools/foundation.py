@@ -231,6 +231,15 @@ def validate_build_plan_sources(plan: dict) -> None:
                 f"{action['component']}: source directory is missing: {source}"
             )
             continue
+        pin = action.get("requirements", {}).get("source", {}).get("revision")
+        if pin:
+            from foundation_lib.update import has_tracked_changes, source_revision
+
+            actual = source_revision(source)
+            if actual != pin:
+                invalid.append(f"{action['component']}: expected {pin}, found {actual} in {source}")
+            elif has_tracked_changes(source):
+                invalid.append(f"{action['component']}: tracked changes in pinned source: {source}")
         hako = source / "tools" / "hako.py"
         if not hako.is_file():
             invalid.append(

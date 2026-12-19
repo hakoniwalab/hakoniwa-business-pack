@@ -5,9 +5,15 @@ foundation_requirements:
   type: mapping
   component_key: catalog_component_id
   allowed_component_fields:
+    - source
     - version
     - capabilities
     - build_limits
+  source:
+    type: mapping
+    required_fields: [revision]
+    revision:
+      type: full_git_sha1
   version:
     type: mapping
     required_fields:
