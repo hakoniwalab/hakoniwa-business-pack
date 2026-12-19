@@ -751,6 +751,80 @@ class RecipeGuideTest(unittest.TestCase):
                 for name in ("ATHRILL_ROOT", "ATHRILL_ARM_COMMON_ROOT", "ATHRILL_DEVICE_ROOT", "SLJIT_ROOT"):
                     self.assertIn(json.dumps(local[name]), content)
 
+    ATHRILL_MANIFEST_CASES = (
+        ("athrill-stm32-build.yaml", "athrill-target-stm32"),
+        ("athrill-pixhawk-px4-hakoniwa-x500.yaml", "athrill-target-stm32"),
+        ("athrill-v850e2m-build.yaml", "athrill-target-v850e2m"),
+        ("athrill-v850e2m-baremetal-hello.yaml", "athrill-target-v850e2m"),
+        ("athrill-device-core-pro-build.yaml", "athrill-device"),
+    )
+    ATHRILL_INPUT_ENVS = (
+        "HAKONIWA_FOUNDATION_SOURCE_ROOT", "ATHRILL_ROOT", "ATHRILL_ARM_COMMON_ROOT",
+        "ATHRILL_DEVICE_ROOT", "SLJIT_ROOT",
+    )
+
+    def _athrill_manifest(self, recipe: str, component: str, workspace: Path, local) -> str:
+        foundation = guide.load_foundation_module()
+        catalog = foundation.load_build_catalog(guide.root() / "catalog/foundation-components.json")
+        source = (guide.root() / catalog[component]["source"]).resolve()
+        paths = foundation.resolve_workspace(workspace, "test")
+        return foundation.write_component_manifest(
+            component, source, paths, local_sources=local
+        ).read_text()
+
+    def test_athrill_manifests_unchanged_without_source_root(self):
+        environ = {name: value for name, value in guide.os.environ.items() if name not in self.ATHRILL_INPUT_ENVS}
+        for recipe, component in self.ATHRILL_MANIFEST_CASES:
+            with self.subTest(recipe=recipe), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.dict(guide.os.environ, environ, clear=True):
+                path = self.recipe_dir / recipe
+                local = guide.manifest_local_sources(path, guide.load_recipe(path))
+                workspace = Path(tmp).resolve()
+                self.assertEqual(
+                    self._athrill_manifest(recipe, component, workspace, local),
+                    self._athrill_manifest(recipe, component, workspace, None),
+                )
+
+    def test_athrill_manifest_honours_override_without_source_root(self):
+        environ = {name: value for name, value in guide.os.environ.items() if name not in self.ATHRILL_INPUT_ENVS}
+        with tempfile.TemporaryDirectory() as tmp:
+            override = Path(tmp).resolve() / "athrill-override"
+            environ["ATHRILL_ROOT"] = str(override)
+            for recipe, component in self.ATHRILL_MANIFEST_CASES:
+                with self.subTest(recipe=recipe), mock.patch.dict(guide.os.environ, environ, clear=True):
+                    path = self.recipe_dir / recipe
+                    local = guide.manifest_local_sources(path, guide.load_recipe(path))
+                    content = self._athrill_manifest(recipe, component, Path(tmp).resolve(), local)
+                    self.assertIn(f"athrill_root: {json.dumps(str(override))}", content)
+
+    def test_standalone_plan_carries_override_without_source_root(self):
+        foundation = guide.load_foundation_module()
+        catalog = foundation.load_build_catalog(guide.root() / "catalog/foundation-components.json")
+        environ = {name: value for name, value in guide.os.environ.items() if name not in self.ATHRILL_INPUT_ENVS}
+        with tempfile.TemporaryDirectory() as tmp:
+            override = Path(tmp).resolve() / "sljit-override"
+            environ["SLJIT_ROOT"] = str(override)
+            with mock.patch.dict(guide.os.environ, environ, clear=True):
+                plan = foundation.create_build_plan(
+                    self.recipe_dir / "athrill-stm32-build.yaml",
+                    Path(tmp).resolve() / "foundation/install", catalog, guide.root(),
+                )
+        self.assertEqual(plan["local_sources"]["SLJIT_ROOT"], str(override))
+
+    def test_isolated_athrill_manifest_rejects_undeclared_input(self):
+        foundation = guide.load_foundation_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            isolated = Path(tmp).resolve()
+            source = isolated / "athrill-target-stm32"
+            paths = foundation.resolve_workspace(isolated, "test")
+            local = {"ATHRILL_ROOT": str(isolated / "a"), "ATHRILL_ARM_COMMON_ROOT": str(isolated / "b"),
+                     "ATHRILL_DEVICE_ROOT": str(isolated / "c")}
+            with mock.patch.dict(guide.os.environ, {"HAKONIWA_FOUNDATION_SOURCE_ROOT": str(isolated)}):
+                with self.assertRaisesRegex(foundation.FoundationError, "SLJIT_ROOT"):
+                    foundation.write_component_manifest(
+                        "athrill-target-stm32", source, paths, local_sources=local
+                    )
+
     def test_foundation_and_recipe_sources_share_one_plan_contract(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             business_root = Path(temporary) / "hakoniwa-business-pack"

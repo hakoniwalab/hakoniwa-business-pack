@@ -130,6 +130,45 @@ class FoundationUpdateTest(unittest.TestCase):
                 with self.assertRaisesRegex(FoundationError, "missing local inputs"):
                     update.make_update_plan(api, root / "core.yaml", paths, components, set())
 
+    def test_update_preserves_device_override_without_source_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            paths = foundation.resolve_workspace(root, "test")
+            device = "athrill-device"
+            core = update.CORE
+            components = {
+                core: {"dependencies": [], "source": "../" + core},
+                device: {"dependencies": [core], "source": "../" + device},
+            }
+            receipts = {
+                name: {"component": {"source_revision": "a" * 40},
+                       "dependencies": {core: {}} if name == device else {}}
+                for name in components
+            }
+            source = root / device
+            previous = {"ATHRILL_ROOT": str(root / "custom athrill")}
+            manifest = foundation.write_component_manifest(
+                device, source, paths, local_sources=previous
+            )
+            api = SimpleNamespace(
+                load_foundation_requirements=lambda _: {core: {}},
+                dependency_order=foundation.dependency_order,
+                create_build_plan=mock.Mock(
+                    side_effect=lambda *_a, **_k: {"actions": [{"component": device, "source": str(source)}]}
+                ),
+            )
+            environ = {k: v for k, v in os.environ.items() if k != "HAKONIWA_FOUNDATION_SOURCE_ROOT"}
+            with mock.patch.dict(os.environ, environ, clear=True), \
+                 mock.patch.object(update, "installed_receipts", return_value=receipts), \
+                 mock.patch.object(update, "source_revision", return_value="b" * 40), \
+                 mock.patch.object(update, "has_tracked_changes", return_value=False):
+                plan = update.make_update_plan(api, root / "core.yaml", paths, components, set())
+                self.assertEqual(plan["actions"][0]["local_sources"], previous)
+                # A missing manifest keeps the earlier sibling default instead of failing.
+                manifest.unlink()
+                plan = update.make_update_plan(api, root / "core.yaml", paths, components, set())
+                self.assertEqual(plan["actions"][0]["local_sources"], {})
+
     def test_build_tree_cannot_hold_isolated_checkout(self):
         from foundation_lib.plan import check_source_location
 
