@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -11,6 +12,31 @@ from foundation_lib.runtime import (
     FOUNDATION_PYTHON_VERSION,
     FoundationError,
 )
+
+
+def foundation_source_root() -> Path | None:
+    name = "HAKONIWA_FOUNDATION_SOURCE_ROOT"
+    value = os.environ.get(name)
+    if value is None:
+        return None
+    path = Path(value)
+    if not path.is_absolute() or not path.is_dir():
+        raise FoundationError(f"{name} must be an existing absolute directory: {value}")
+    return path.resolve()
+
+
+def foundation_source(business_pack_root: Path, source: str) -> Path:
+    root = foundation_source_root()
+    if root is None:
+        return (business_pack_root / source).resolve()
+    # The catalog maps components to sibling repositories (names can differ).
+    relative = Path(source)
+    if relative.parent != Path("..") or relative.name in {"", ".", ".."}:
+        raise FoundationError(f"expected a sibling Foundation source: {source}")
+    target = root / relative.name
+    if target.is_symlink() or target.resolve() != target:
+        raise FoundationError(f"redirected Foundation source: {target}")
+    return target
 
 
 def load_build_catalog(path: Path) -> dict[str, dict]:
@@ -232,7 +258,7 @@ def create_build_plan_impl(
         if component_id not in rebuild:
             continue
         entry = components[component_id]
-        source = (business_pack_root / entry["source"]).resolve()
+        source = foundation_source(business_pack_root, entry["source"])
         dependency_rebuilds = [
             dependency
             for dependency in resolved_dependencies[component_id]

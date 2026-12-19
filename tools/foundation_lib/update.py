@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from foundation_lib import runtime_upgrade
+from foundation_lib.plan import foundation_source
 from foundation_lib.inspection import load_receipt
 from foundation_lib.runtime import FoundationError, WorkspacePaths
 
@@ -130,7 +131,7 @@ def make_update_plan(api, recipe: Path, paths: WorkspacePaths, components: dict,
     revisions = {}
     changed = set()
     for component in order:
-        source = (paths.business_pack_root / components[component]["source"]).resolve()
+        source = foundation_source(paths.business_pack_root, components[component]["source"])
         if component not in receipts:
             # Missing components are handled by the normal build plan.
             continue

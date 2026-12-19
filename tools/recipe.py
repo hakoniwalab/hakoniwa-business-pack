@@ -27,6 +27,7 @@ from recipe_portal import (
 )
 from workspace_guard import warn_if_workspace_invalid
 from foundation_lib.inspection import validate_foundation_execution_contract
+from foundation_lib.plan import foundation_source_root
 from foundation_lib.runtime import FoundationError
 
 
@@ -1307,7 +1308,7 @@ def create_recipe_plan(
                     required_artifacts=[
                         {"path": "tools/hako.py", "kind": "file"}
                     ],
-                    clone_boundary=business_root.parent,
+                    clone_boundary=foundation_source_root() or business_root.parent,
                 )
             )
 

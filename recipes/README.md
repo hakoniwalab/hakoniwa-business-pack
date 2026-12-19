@@ -888,3 +888,24 @@ recipes/
 `agency_boundary` remains optional at the validator level for compatibility with
 existing Recipes. New executable Recipes should include it whenever a meaningful
 human or external gate exists.
+
+### Isolate Foundation sources
+
+To share a Business Pack checkout while building separate Foundation versions,
+create a dedicated directory and set `HAKONIWA_FOUNDATION_SOURCE_ROOT` to its
+absolute path in the environment used for plan, install, build and update.
+For example, inside a Workspace on Linux or macOS run
+
+```sh
+mkdir -p "$HOME/arm-sources"
+export HAKONIWA_FOUNDATION_SOURCE_ROOT="$HOME/arm-sources"
+python3 tools/recipe.py plan --recipe recipes/examples/athrill-stm32-build.yaml
+```
+
+Recipe installation manages checkouts under that directory using the catalog
+directory names. A clean checkout there may switch commits to satisfy a pin.
+Use a separate source root per concurrent build. A missing or relative root
+and redirected component directories are rejected. Unset the variable to
+restore the default sibling paths. Recipe-local overrides remain independent.
+Use separate Workspace work directories for incompatible builds. Receipt,
+revision and capability checks still determine whether a rebuild is needed.

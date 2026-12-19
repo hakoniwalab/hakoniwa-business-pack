@@ -1332,6 +1332,44 @@ class FoundationInspectorTest(unittest.TestCase):
         self.assertEqual(plan["status"], "SATISFIED")
         self.assertEqual(plan["actions"], [])
 
+    def test_isolated_sources_preserve_sibling_and_catalog_directory(self):
+        from foundation_lib.plan import foundation_source
+
+        self.write_recipe("  hakoniwa-core-pro:\n    capabilities:\n      available: true\n")
+        catalog = self.build_catalog()
+        catalog["hakoniwa-core-pro"]["source"] = "../different-name"
+        pack = self.root / "pack"
+        pack.mkdir()
+        sibling = self.root / "different-name"
+        sibling.mkdir()
+        marker = sibling / "local.txt"
+        marker.write_text("modified")
+        isolated = self.root / "isolated"
+        isolated.mkdir()
+        def source():
+            plan = foundation.create_build_plan(self.recipe, self.prefix, catalog, pack)
+            return Path(plan["actions"][0]["source"])
+
+        key = "HAKONIWA_FOUNDATION_SOURCE_ROOT"
+        with mock.patch.dict(os.environ):
+            os.environ.pop(key, None)
+            self.assertEqual(source(), sibling.resolve())
+            for bad in ("", "relative", str(isolated / "missing")):
+                os.environ[key] = bad
+                with self.assertRaisesRegex(foundation.FoundationError, key):
+                    source()
+            os.environ[key] = str(isolated)
+            target = isolated / sibling.name
+            self.assertEqual(source(), target.resolve())
+            self.assertFalse(target.exists())
+            with self.assertRaises(foundation.FoundationError):
+                foundation_source(pack, "../../escape")
+            if os.name != "nt":
+                target.symlink_to(sibling, target_is_directory=True)
+                with self.assertRaisesRegex(foundation.FoundationError, "redirected"):
+                    source()
+        self.assertEqual(marker.read_text(), "modified")
+
     def test_plan_adds_dependencies_and_rebuilds_downstream(self) -> None:
         self.write_recipe(
             "  hakoniwa-pdu-bridge-core:\n"
