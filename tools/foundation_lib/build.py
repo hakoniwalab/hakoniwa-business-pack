@@ -155,6 +155,7 @@ def write_component_manifest(
     source: Path,
     paths: WorkspacePaths,
     required: dict | None = None,
+    local_sources: dict[str, str] | None = None,
 ) -> Path | None:
     build_dir = paths.foundation_build / component_id
     manifest = paths.foundation_build / f"{component_id}.yaml"
@@ -165,6 +166,12 @@ def write_component_manifest(
         else {}
     )
     vcpkg_root = toolchain.get("vcpkg_root", "")
+    def local_source(name: str) -> Path:
+        key = name.upper().replace("-", "_") + "_ROOT"
+        if local_sources and key in local_sources:
+            return Path(local_sources[key])
+        return source.parent / name
+
     required_capabilities = (required or {}).get("capabilities", {})
     if component_id == "hakoniwa-core-pro":
         content = _core_foundation_manifest(
@@ -294,11 +301,11 @@ validation:
 paths:
   zenohc_root: {_yaml_string(prefix)}
   pdu_endpoint_root: {_yaml_string(prefix)}
-  pdu_registry_root: {_yaml_string(source.parent / "hakoniwa-pdu-registry")}
-  pdu_javascript_root: {_yaml_string(source.parent / "hakoniwa-pdu-javascript")}
+  pdu_registry_root: {_yaml_string(local_source("hakoniwa-pdu-registry"))}
+  pdu_javascript_root: {_yaml_string(local_source("hakoniwa-pdu-javascript"))}
 """
     elif component_id == "athrill-target-v850e2m":
-        athrill_source = source.parent / "athrill"
+        athrill_source = local_source("athrill")
         exdev_enabled = required_capabilities.get("exdev", True) is True
         content = f"""version: 1
 
@@ -320,7 +327,6 @@ paths:
   vcpkg_root: {_yaml_string(vcpkg_root)}
 """
     elif component_id == "athrill-target-stm32":
-        sibling_root = source.parent
         exdev_enabled = required_capabilities.get("exdev", True) is True
         jit_enabled = required_capabilities.get("jit", True) is True
         tick_skip_enabled = required_capabilities.get("tick_skip", True) is True
@@ -346,14 +352,14 @@ validation:
   tests: true
 
 paths:
-  athrill_root: {_yaml_string(sibling_root / "athrill")}
-  athrill_arm_common_root: {_yaml_string(sibling_root / "athrill-arm-common")}
-  athrill_device_root: {_yaml_string(sibling_root / "athrill-device")}
-  sljit_root: {_yaml_string(sibling_root / "sljit")}
+  athrill_root: {_yaml_string(local_source("athrill"))}
+  athrill_arm_common_root: {_yaml_string(local_source("athrill-arm-common"))}
+  athrill_device_root: {_yaml_string(local_source("athrill-device"))}
+  sljit_root: {_yaml_string(local_source("sljit"))}
   vcpkg_root: {_yaml_string(vcpkg_root)}
 """
     elif component_id == "athrill-device":
-        athrill_source = source.parent / "athrill"
+        athrill_source = local_source("athrill")
         capabilities = required_capabilities
         hakotime_enabled = capabilities.get("hakotime_shared", True) is True
         hakopdu_enabled = capabilities.get("hakopdu_ev3", True) is True
@@ -390,11 +396,12 @@ def component_commands(
     operations: list[str],
     paths: WorkspacePaths,
     required: dict | None = None,
+    local_sources: dict[str, str] | None = None,
 ) -> list[list[str]]:
     hako = source / "tools" / "hako.py"
     if not hako.is_file():
         raise FoundationError(f"{component_id}: hako.py not found: {hako}")
-    manifest = write_component_manifest(component_id, source, paths, required)
+    manifest = write_component_manifest(component_id, source, paths, required, local_sources)
     python = str(foundation_python_executable(paths.foundation_python))
     build_dir = paths.foundation_build / component_id
     commands: list[list[str]] = []

@@ -27,7 +27,7 @@ from recipe_portal import (
 )
 from workspace_guard import warn_if_workspace_invalid
 from foundation_lib.inspection import validate_foundation_execution_contract
-from foundation_lib.plan import foundation_source_root
+from foundation_lib.plan import foundation_source, foundation_source_root
 from foundation_lib.runtime import FoundationError
 
 
@@ -511,6 +511,26 @@ def _validate_runtime_environment(environment: object, label: str) -> None:
         _required_string(value, f"{label}.{name}")
 
 
+def manifest_local_sources(recipe_path: Path, data: dict) -> dict[str, str]:
+    return {
+        requirement["root"]["override_env"]: str(resolve_local_requirement_root(recipe_path, requirement)[0])
+        for requirement in validate_local_requirements(data).values()
+        if not _disabled_dependency(requirement)
+    }
+
+
+def runtime_foundation_sources(data: dict) -> dict[str, str]:
+    runtime = data.get("recipe_runtime") or {}
+    names = set(re.findall(r"\$\{FOUNDATION_SOURCE:([^}]+)\}", json.dumps(runtime)))
+    if not names:
+        return {}
+    catalog = load_foundation_module().load_build_catalog(root() / "catalog/foundation-components.json")
+    for name in names:
+        if name not in catalog or name not in (data.get("foundation_requirements") or {}):
+            raise RecipeGuideError(f"undeclared runtime Foundation source: {name}")
+    return {name: catalog[name]["source"] for name in sorted(names)}
+
+
 def _runtime_context(recipe_path: Path, data: dict) -> tuple[dict[str, str], object]:
     foundation = load_foundation_module()
     paths = foundation.resolve_workspace(root(), data["id"])
@@ -524,6 +544,8 @@ def _runtime_context(recipe_path: Path, data: dict) -> tuple[dict[str, str], obj
             foundation.foundation_python_executable(paths.foundation_python)
         ),
     }
+    for name, directory in runtime_foundation_sources(data).items():
+        context[f"FOUNDATION_SOURCE:{name}"] = str(foundation_source(root(), directory))
     context.update(native_platform_context())
     for dependency_id, requirement in validate_local_requirements(data).items():
         dependency_root, _ = resolve_local_requirement_root(recipe_path, requirement)
@@ -1291,7 +1313,17 @@ def create_recipe_plan(
             components,
             business_root,
         )
-        for action in foundation_plan["actions"]:
+        # A satisfied binary Receipt does not provide source assets consumed at runtime.
+        source_actions = list(foundation_plan["actions"])
+        runtime_sources = runtime_foundation_sources(data) if foundation_source_root() else {}
+        for name, directory in runtime_sources.items():
+            if not any(action["component"] == name for action in source_actions):
+                source_actions.append({
+                    "component": name,
+                    "source": str(foundation_source(business_root, directory)),
+                    "requirements": foundation.load_foundation_requirements(foundation_input).get(name, {}),
+                })
+        for action in source_actions:
             source = Path(action["source"])
             component = action["component"]
             repository_url = components[component].get("repository")
@@ -1515,6 +1547,8 @@ def configure_recipe(
             raise RecipeGuideError(
                 "Foundation plan is blocked: " + ", ".join(foundation_plan["blocked"])
             )
+        if foundation_source_root() is not None:
+            foundation_plan["local_sources"] = manifest_local_sources(recipe_path, data)
         foundation.execute_build_plan(foundation_plan, paths)
 
     requirements = recipe_python_requirements(recipe_path, data)

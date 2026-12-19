@@ -909,3 +909,9 @@ and redirected component directories are rejected. Unset the variable to
 restore the default sibling paths. Recipe-local overrides remain independent.
 Use separate Workspace work directories for incompatible builds. Receipt,
 revision and capability checks still determine whether a rebuild is needed.
+
+In a Recipe runtime environment, `${FOUNDATION_SOURCE:athrill-target-stm32}`
+selects the catalog checkout of a declared Foundation requirement. An isolated
+plan acquires that source even with a satisfied binary receipt. Component
+manifests continue to use resolved Recipe-local inputs (including overrides)
+for Athrill and the topology viewer.
