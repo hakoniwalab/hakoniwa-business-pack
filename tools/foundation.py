@@ -174,7 +174,7 @@ def execute_build_plan(plan: dict, paths: WorkspacePaths) -> dict:
             action["operations"],
             paths,
             action.get("requirements"),
-            plan.get("local_sources"),
+            action.get("local_sources", plan.get("local_sources")),
         ):
             if Path(command[0]) != python:
                 raise FoundationError(

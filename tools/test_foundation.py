@@ -1358,6 +1358,11 @@ class FoundationInspectorTest(unittest.TestCase):
                 os.environ[key] = bad
                 with self.assertRaisesRegex(foundation.FoundationError, key):
                     source()
+            build = self.prefix.parent / "build"
+            build.mkdir(exist_ok=True)
+            os.environ[key] = str(build)
+            with self.assertRaisesRegex(foundation.FoundationError, "overlaps"):
+                source()
             os.environ[key] = str(isolated)
             target = isolated / sibling.name
             self.assertEqual(source(), target.resolve())

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -91,6 +92,60 @@ class FoundationUpdateTest(unittest.TestCase):
             self.assertEqual(api.create_build_plan.call_args.args[-1], {core})
             self.assertIn("source revision changed", plan["actions"][0]["reason"])
             self.assertTrue(plan["update"])
+
+    def test_update_preserves_implicit_device_input(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            paths = foundation.resolve_workspace(root, "test")
+            source = root / "sources"
+            source.mkdir()
+            device = "athrill-device"
+            core = update.CORE
+            components = {
+                core: {"dependencies": [], "source": "../" + core},
+                device: {"dependencies": [core], "source": "../" + device},
+            }
+            receipts = {
+                name: {"component": {"source_revision": "a" * 40},
+                       "dependencies": {core: {}} if name == device else {}}
+                for name in components
+            }
+            previous = {"ATHRILL_ROOT": str(root / "custom athrill")}
+            manifest = foundation.write_component_manifest(
+                device, source / device, paths, local_sources=previous
+            )
+            action = {"component": device, "source": str(source / device)}
+            api = SimpleNamespace(
+                load_foundation_requirements=lambda _: {core: {}},
+                dependency_order=foundation.dependency_order,
+                create_build_plan=mock.Mock(return_value={"actions": [action]}),
+            )
+            with mock.patch.dict(os.environ, {"HAKONIWA_FOUNDATION_SOURCE_ROOT": str(source)}), \
+                 mock.patch.object(update, "installed_receipts", return_value=receipts), \
+                 mock.patch.object(update, "source_revision", return_value="b" * 40), \
+                 mock.patch.object(update, "has_tracked_changes", return_value=False):
+                plan = update.make_update_plan(api, root / "core.yaml", paths, components, set())
+                self.assertEqual(plan["actions"][0]["local_sources"], previous)
+                manifest.unlink()
+                with self.assertRaisesRegex(FoundationError, "missing local inputs"):
+                    update.make_update_plan(api, root / "core.yaml", paths, components, set())
+
+    def test_build_tree_cannot_hold_isolated_checkout(self):
+        from foundation_lib.plan import check_source_location
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            paths = foundation.resolve_workspace(root, "test")
+            target = paths.foundation_build / update.CORE
+            (target / ".git").mkdir(parents=True)
+            untracked = target / "notes"
+            untracked.write_text("local")
+            for danger in (target, target / "nested", paths.foundation_root, paths.install_prefix):
+                with self.assertRaisesRegex(FoundationError, "overlaps"):
+                    check_source_location(danger, paths.install_prefix)
+            with self.assertRaisesRegex(FoundationError, "Git checkout"):
+                update.clean_build_tree(paths, update.CORE)
+            self.assertEqual(untracked.read_text(), "local")
 
     def test_clean_build_tree_only_removes_owned_component(self):
         with tempfile.TemporaryDirectory() as temp:

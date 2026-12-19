@@ -881,6 +881,11 @@ plan acquires that source even with a satisfied binary receipt. Component
 manifests continue to use resolved Recipe-local inputs (including overrides)
 for Athrill and the topology viewer.
 
+Keep source checkouts outside the Foundation build and install directories.
+When an isolated update includes an installed dependent from another Recipe,
+its generated manifest supplies the previous local inputs. If those paths
+cannot be recovered, configure the owning Recipe before the update.
+
 ## Validate Recipe Files
 
 Validate every Recipe under `recipes/examples` with:

@@ -39,6 +39,14 @@ def foundation_source(business_pack_root: Path, source: str) -> Path:
     return target
 
 
+def check_source_location(source: Path, prefix: Path) -> None:
+    target = source.resolve()
+    for directory in (prefix.parent / "build", prefix):
+        managed = directory.resolve()
+        if target.is_relative_to(managed) or managed.is_relative_to(target):
+            raise FoundationError(f"Foundation source {source} overlaps managed directory {directory}")
+
+
 def load_build_catalog(path: Path) -> dict[str, dict]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -184,6 +192,9 @@ def create_build_plan_impl(
     force = force or set()
     requirements = load_foundation_requirements(recipe)
     order = dependency_order(list(requirements), components, requirements)
+    if foundation_source_root():
+        for name in order:
+            check_source_location(foundation_source(business_pack_root, components[name]["source"]), prefix)
     for name, requirement in requirements.items():
         pin = requirement.get("source", {}).get("revision")
         catalog = components[name].get("revision")
