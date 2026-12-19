@@ -875,6 +875,13 @@ def prepare_hakoniwa_link(profile: dict, variables: dict[str, str]) -> int:
     target = Path(variables["ATHRILL_TARGET_ROOT"])
     device = Path(variables["ATHRILL_DEVICE_ROOT"])
     state = workspace(profile) / "state"
+    # Decide before touching any file: staging the run kit writes through the hard links
+    # to the SD image that a running Athrill holds open.
+    if recipe_running(profile):
+        if all((state / name).is_file() for name in ("fram.bin", "sd.img", FIRST_BOOT_SD)):
+            print(f"[OK] PX4 first-boot state is ready and {profile['recipe_id']} is running; nothing changed")
+            return 0
+        refuse_while_running(profile, "prepare")
     state.mkdir(parents=True, exist_ok=True)
     (workspace(profile) / "logs").mkdir(parents=True, exist_ok=True)
     firmware = Path(variables[profile["firmware"]])
@@ -1012,10 +1019,16 @@ def archive_ulogs(profile: dict, variables: dict[str, str], sd_image: Path) -> l
     return archived
 
 
+def recipe_running(profile: dict) -> bool:
+    """True while this Recipe's Launcher session is live (existing Workspace session check)."""
+    session = session_file(profile).resolve()
+    return session in {path.resolve() for path in active_sessions(work_dir(ROOT))}
+
+
 def refuse_while_running(profile: dict, action: str) -> None:
     """The running Athrill keeps the SD image open; replacing it would lose its writes."""
-    session = session_file(profile).resolve()
-    if session in {path.resolve() for path in active_sessions(work_dir(ROOT))}:
+    if recipe_running(profile):
+        session = session_file(profile).resolve()
         raise RecipeError(
             f"{profile['recipe_id']} is running ({session}); stop it before {action} changes the SD image"
         )

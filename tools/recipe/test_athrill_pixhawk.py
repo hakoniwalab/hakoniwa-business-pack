@@ -391,6 +391,36 @@ class FlightSdResetTest(unittest.TestCase):
         self.assertTrue(recipe.reuse_first_boot_state(self.profile, self.variables))
         self.assertEqual(self._snapshot(), before)
 
+    def _prepare_touches_nothing(self) -> mock.MagicMock:
+        self.variables["ATHRILL_DEVICE_ROOT"] = str(self.work / "device")
+        untouched = mock.MagicMock(side_effect=AssertionError("file operation while running"))
+        with mock.patch.object(recipe, "stage_px4_run_kit", untouched), \
+             mock.patch.object(recipe, "write_runtime_extra", untouched), \
+             mock.patch.object(recipe, "ensure_runtime_state_links", untouched), \
+             mock.patch.object(recipe, "verify_sha256", untouched), \
+             mock.patch.object(recipe, "list_ulogs", untouched):
+            self.result = recipe.prepare_hakoniwa_link(self.profile, self.variables)
+        return untouched
+
+    def test_prepare_while_running_with_ready_state_returns_before_any_file_operation(self) -> None:
+        for name, data in (("fram.bin", b"fram"), ("sd.img", b"in use"), (recipe.FIRST_BOOT_SD, b"first boot")):
+            (self.state / name).write_bytes(data)
+        self._running()
+        before = self._snapshot()
+        untouched = self._prepare_touches_nothing()
+        self.assertEqual(self.result, 0)
+        untouched.assert_not_called()
+        self.assertEqual(self._snapshot(), before)
+
+    def test_prepare_while_running_without_ready_state_refuses_before_any_file_operation(self) -> None:
+        (self.state / "fram.bin").write_bytes(b"fram")
+        (self.state / "sd.img").write_bytes(b"in use, no first-boot copy")
+        self._running()
+        before = self._snapshot()
+        with self.assertRaisesRegex(recipe.RecipeError, "stop it before prepare"):
+            self._prepare_touches_nothing()
+        self.assertEqual(self._snapshot(), before)
+
     def test_other_running_recipe_does_not_block(self) -> None:
         (self.state / recipe.FIRST_BOOT_SD).write_bytes(b"first boot")
         (self.state / "sd.img").write_bytes(b"after a flight")
