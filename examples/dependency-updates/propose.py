@@ -6,6 +6,10 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import shutil
+import tempfile
+
+TOOL = ".business-pack/tools/recipe.py"
 
 RECIPE = Path("recipes/robot.yaml")
 TRACK = {"hakoniwa-core-pro": "main", "hakoniwa-pdu-endpoint": "main"}
@@ -13,7 +17,7 @@ HOLDS = {"hakoniwa-pdu-endpoint": "waiting for compatibility tests"}
 
 
 def inspect_pins(tracks):
-    args = [sys.executable, "-I", ".business-pack/tools/recipe.py", "outdated",
+    args = [sys.executable, "-I", TOOL, "outdated",
             "--recipe", str(RECIPE)]
     for name, branch in tracks.items():
         args.extend(["--track", f"foundation/{name}={branch}"])
@@ -26,8 +30,7 @@ def inspect_pins(tracks):
     return report["pins"]
 
 
-def propose(rows, original):
-    updated = original
+def changes(rows):
     for name, branch in TRACK.items():
         if name in HOLDS:
             print(name, "held", HOLDS[name])
@@ -41,28 +44,37 @@ def propose(rows, original):
                 or any(p["kind"] == "catalog" and p["component"] == name for p in rows)):
             sys.exit(f"Check the source and pin ownership for {name}")
         print(name, row["status"], old, new)
-        if old == new:
-            continue
-        # Only support unique, unquoted, single-line revision values.
-        pattern = rb"(?m)^([ ]+revision: +)" + old.encode() + rb"(?=[ ]*\r?$)"
-        if original.lower().count(old.encode()) != 1 or updated.lower().count(old.encode()) != 1:
-            sys.exit(f"Ambiguous pin for {name}")
-        updated, count = re.subn(pattern, lambda m: m[1] + new.encode(), updated)
-        if count != 1:
-            sys.exit(f"Unsupported pin syntax for {name}")
-    return updated
+        if old != new:
+            yield name, old, new
+
+
+def propose(write=False):
+    if (RECIPE.resolve() != RECIPE.absolute() or not RECIPE.is_file()
+            or RECIPE.stat().st_nlink != 1):
+        sys.exit("Expected a regular, unlinked Recipe")
+    before = RECIPE.read_bytes()
+    tracks = {k: v for k, v in TRACK.items() if k not in HOLDS}
+    edits = list(changes(inspect_pins(tracks)))
+    if not edits:
+        return
+
+    # Preserve the filename for Recipe ID validation. Even preview checks
+    # the whole batch, including interactions between successive edits.
+    with tempfile.TemporaryDirectory(dir=RECIPE.parent if write else None) as tmp:
+        staged = Path(tmp) / RECIPE.name
+        staged.write_bytes(before)
+        for name, old, new in edits:
+            subprocess.run([sys.executable, "-I", TOOL, "update-revision",
+                            "--recipe", str(staged), "--foundation", name, old, new,
+                            "--write"], check=True)
+        if write:
+            shutil.copymode(RECIPE, staged)
+            if RECIPE.resolve() != RECIPE.absolute() or RECIPE.read_bytes() != before:
+                sys.exit("Recipe changed during planning")
+            staged.replace(RECIPE)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
-    options = parser.parse_args()
-    tracks = {k: v for k, v in TRACK.items() if k not in HOLDS}
-    if RECIPE.resolve() != RECIPE.absolute():
-        sys.exit("Refusing redirected Recipe")
-    before = RECIPE.read_bytes()
-    after = propose(inspect_pins(tracks), before)
-    if options.write and before != after:
-        if RECIPE.read_bytes() != before:
-            sys.exit("Recipe changed during planning")
-        RECIPE.write_bytes(after)
+    propose(parser.parse_args().write)

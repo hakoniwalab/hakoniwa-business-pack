@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: hakoniwalab/hakoniwa-business-pack
-          ref: f441fb454237175d7bbd967bf13eddb29c89f6ef
+          ref: b7c8d041cddd525b0d8fcf4755ab99c9feeaf9c3
           path: .business-pack
           persist-credentials: false
       - id: plan

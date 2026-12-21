@@ -20,16 +20,19 @@ Business Pack. The consumer owns branch choices, update holds, tests and merges.
 
 ```bash
 git clone https://github.com/hakoniwalab/hakoniwa-business-pack.git .business-pack
-git -C .business-pack checkout --detach f441fb454237175d7bbd967bf13eddb29c89f6ef
+git -C .business-pack checkout --detach b7c8d041cddd525b0d8fcf4755ab99c9feeaf9c3
 python3 -I propose.py
 python3 -I propose.py --write
 git diff -- recipes/robot.yaml
 ```
 
 Preview prints current and candidate commits without editing. A missing ref
-or failed lookup stops the job. The sample edits only unique, unquoted,
-lowercase full SHAs on their own indented `revision: <sha>` lines. It rejects
-catalog conflicts and indirect pins. Run `python3 -m unittest` in the example
+or failed lookup stops the job. The sample runs Business Pack's
+`update-revision` on one temporary copy for all candidates, including in
+preview. Only a successful batch with `--write` replaces the original.
+Use a single writer and a standalone Recipe. Duplicate SHA literals and
+values that YAML would interpret as numbers are rejected. Quote numeric
+revisions. Run `python3 -m unittest` in the example
 directory for offline tests. A different SHA can be a rewind. Inspect the
 upstream history and run consumer tests before merging.
 
