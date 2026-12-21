@@ -971,3 +971,5 @@ selection (`missing_ref`, `lookup_failed` or unsupported URL), 2 an input
 error. Both `unchanged` and `update_available` are successful checks. A
 different SHA may also indicate a rewind. Consumers decide what to update.
 No checkout, Recipe or receipt is updated. Plan and doctor remain offline.
+See the [consumer workflow example](../examples/dependency-updates/README.md)
+for scheduled previews and reviewable update PRs.
