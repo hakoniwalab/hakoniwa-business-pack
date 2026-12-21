@@ -9,7 +9,7 @@
     python tools/recipe/athrill_studio_px4.py start       # Studio in the background: open the printed URL
     python tools/recipe/athrill_studio_px4.py status | stop | url
 
-Everything it makes stays under work/recipes/athrill-studio-px4-motor-fault/ and in the
+Everything it makes stays under <work>/recipes/athrill-studio-px4-motor-fault/ and in the
 Studio checkout's work/ directory. macOS arm64 (mac.zip) or Linux x86_64 (lnx.zip). It needs no sudo and installs nothing outside the
 Workspace.
 """
@@ -29,9 +29,11 @@ import sys
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from workdir import recipe_root  # noqa: E402
 RECIPE_ID = "athrill-studio-px4-motor-fault"
 RECIPE = ROOT / "recipes/examples" / f"{RECIPE_ID}.yaml"
-WORK = ROOT / "work/recipes" / RECIPE_ID
+WORK = recipe_root(ROOT, RECIPE_ID)
 STUDIO_PORT = 8765
 STUDIO_URL = f"http://127.0.0.1:{STUDIO_PORT}/"
 

@@ -23,12 +23,14 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from workdir import foundation_install, recipe_root  # noqa: E402
 RECIPE_ID = "sensor-pro-release-build"
 RECIPE = ROOT / "recipes/examples" / f"{RECIPE_ID}.yaml"
-WORK = ROOT / "work/recipes" / RECIPE_ID
+WORK = recipe_root(ROOT, RECIPE_ID)
 BUILD = WORK / "build/hakoniwa-sensor-pro"
 INSTALL = WORK / "install"
-FOUNDATION = ROOT / "work/foundation/install"
+FOUNDATION = foundation_install(ROOT)
 VERSION = "1.0.0"
 
 

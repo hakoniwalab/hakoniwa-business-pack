@@ -875,6 +875,10 @@ restore the default sibling paths. Recipe-local overrides remain independent.
 Use separate Workspace work directories for incompatible builds. Receipt,
 revision and capability checks still determine whether a rebuild is needed.
 
+In a Recipe runtime environment, `${WORK_DIR}` is the selected Workspace work
+directory (`HAKONIWA_WORK_DIR`, default `work`); use it for shared inputs such as
+`${WORK_DIR}/inputs/...` instead of `${RECIPE_REPOSITORY}/work`.
+
 In a Recipe runtime environment, `${FOUNDATION_SOURCE:athrill-target-stm32}`
 selects the catalog checkout of a declared Foundation requirement. An isolated
 plan acquires that source even with a satisfied binary receipt. Component
@@ -920,6 +924,32 @@ recipes/
 `agency_boundary` remains optional at the validator level for compatibility with
 existing Recipes. New executable Recipes should include it whenever a meaningful
 human or external gate exists.
+
+### Preview or edit one Foundation revision offline
+
+Use the current SHA from `outdated` and a reviewed replacement. Both must be
+full 40-character Git SHAs. For example, with shell variables set to those
+values and the declaring Recipe path, run the preview first.
+
+```bash
+python3 tools/recipe.py update-revision --recipe "$recipe" \
+  --foundation hakoniwa-core-pro "$current" "$candidate"
+python3 tools/recipe.py update-revision --recipe "$recipe" \
+  --foundation hakoniwa-core-pro "$current" "$candidate" --write
+git diff -- "$recipe"
+```
+
+The command edits only an existing `foundation_requirements.<component>.source.revision`
+in a standalone Recipe. It rejects extending Recipes, generated requirements
+overrides, catalog pins, linked files, stale inputs and ambiguous SHA literals
+(including duplicates in comments, regardless of case). Keep the SHA quoted
+if YAML would interpret it as a number. The editor reloads a temporary copy
+through the Recipe and Foundation loaders before replacing the original.
+A matching revision is a no-op. Avoid concurrent writers.
+
+This operation does not query remotes or check whether the commit exists.
+Verify the candidate separately. Consumers own related files and PRs. Run
+`configure` separately to acquire sources and rebuild.
 
 ### Check pinned Git dependencies
 

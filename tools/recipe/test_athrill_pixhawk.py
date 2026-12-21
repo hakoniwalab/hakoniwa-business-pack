@@ -295,5 +295,181 @@ class UlogListingTests(unittest.TestCase):
         )
 
 
+class FlightSdResetTest(unittest.TestCase):
+    """A repeat flight must not reuse an SD image whose ULog name it would overwrite."""
+
+    def setUp(self) -> None:
+        self.profile = recipe.PROFILES["px4-hakoniwa"]
+        self.temp = tempfile.TemporaryDirectory()
+        self.work = Path(self.temp.name)
+        self.state = self.work / "state"
+        self.state.mkdir()
+        self.variables = {"ATHRILL_TARGET_ROOT": str(self.work / "target")}
+        self.patches = [
+            mock.patch.object(recipe, "workspace", return_value=self.work),
+            mock.patch.object(recipe, "foundation_python", return_value="python"),
+            mock.patch.object(recipe, "runtime_env", return_value={}),
+            mock.patch.object(recipe, "run", side_effect=self._extract),
+            mock.patch.object(recipe, "active_sessions", side_effect=lambda _work: list(self.active)),
+        ]
+        self.active: list[Path] = []
+        for patch in self.patches:
+            patch.start()
+
+    def tearDown(self) -> None:
+        for patch in reversed(self.patches):
+            patch.stop()
+        self.temp.cleanup()
+
+    @staticmethod
+    def _extract(command, **_kwargs) -> int:
+        Path(command[-1]).write_bytes(b"ulog " + str(command[-2]).encode())
+        return 0
+
+    def test_start_reset_keeps_earlier_ulog_and_restores_first_boot_image(self) -> None:
+        (self.state / recipe.FIRST_BOOT_SD).write_bytes(b"first boot")
+        (self.state / "sd.img").write_bytes(b"after a flight")
+        with mock.patch.object(recipe, "list_ulogs", return_value=["log/2026-11-04/00_00_28.ulg"]):
+            recipe.reset_flight_sd(self.profile, self.variables)
+        self.assertEqual((self.state / "sd.img").read_bytes(), b"first boot")
+        kept = list((self.work / "logs/previous").glob("*/log_2026-11-04_00_00_28.ulg"))
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0].read_bytes(), b"ulog log/2026-11-04/00_00_28.ulg")
+
+    def test_repeat_resets_never_overwrite_kept_logs(self) -> None:
+        (self.state / recipe.FIRST_BOOT_SD).write_bytes(b"first boot")
+        with mock.patch.object(recipe, "list_ulogs", return_value=["log/a.ulg"]), \
+             mock.patch.object(recipe.time, "strftime", return_value="20261219-120000"):
+            for _ in range(2):
+                (self.state / "sd.img").write_bytes(b"after a flight")
+                recipe.reset_flight_sd(self.profile, self.variables)
+        folders = sorted(path.name for path in (self.work / "logs/previous").iterdir())
+        self.assertEqual(folders, ["20261219-120000", "20261219-120000-2"])
+
+    def test_clean_image_without_logs_archives_nothing(self) -> None:
+        (self.state / recipe.FIRST_BOOT_SD).write_bytes(b"first boot")
+        (self.state / "sd.img").write_bytes(b"first boot")
+        with mock.patch.object(recipe, "list_ulogs", return_value=[]):
+            recipe.reset_flight_sd(self.profile, self.variables)
+        self.assertFalse((self.work / "logs/previous").exists())
+
+    def _running(self) -> None:
+        session = self.work / "runtime/launcher-session.json"
+        session.parent.mkdir(parents=True, exist_ok=True)
+        session.write_text("{}")
+        self.active = [session]
+
+    def _snapshot(self) -> dict[str, bytes]:
+        return {str(path.relative_to(self.work)): path.read_bytes()
+                for path in sorted(self.work.rglob("*")) if path.is_file()}
+
+    def test_start_while_running_leaves_image_and_ulogs_untouched(self) -> None:
+        (self.state / recipe.FIRST_BOOT_SD).write_bytes(b"first boot")
+        (self.state / "sd.img").write_bytes(b"in use by Athrill")
+        self._running()
+        before = self._snapshot()
+        with mock.patch.object(recipe, "list_ulogs", side_effect=AssertionError("listed")):
+            with self.assertRaisesRegex(recipe.RecipeError, "is running .*stop it before start"):
+                recipe.reset_flight_sd(self.profile, self.variables)
+        self.assertEqual(self._snapshot(), before)
+
+    def test_prepare_while_running_leaves_old_state_untouched(self) -> None:
+        (self.state / "fram.bin").write_bytes(b"fram")
+        (self.state / "sd.img").write_bytes(b"in use, with a flight log")
+        self._running()
+        before = self._snapshot()
+        with mock.patch.object(recipe, "list_ulogs", side_effect=AssertionError("listed")):
+            with self.assertRaisesRegex(recipe.RecipeError, "is running .*stop it before prepare"):
+                recipe.reuse_first_boot_state(self.profile, self.variables)
+        self.assertEqual(self._snapshot(), before)
+
+    def test_prepare_while_running_reuses_ready_state_without_change(self) -> None:
+        for name, data in (("fram.bin", b"fram"), ("sd.img", b"in use"), (recipe.FIRST_BOOT_SD, b"first boot")):
+            (self.state / name).write_bytes(data)
+        self._running()
+        before = self._snapshot()
+        self.assertTrue(recipe.reuse_first_boot_state(self.profile, self.variables))
+        self.assertEqual(self._snapshot(), before)
+
+    def _prepare_touches_nothing(self) -> mock.MagicMock:
+        self.variables["ATHRILL_DEVICE_ROOT"] = str(self.work / "device")
+        untouched = mock.MagicMock(side_effect=AssertionError("file operation while running"))
+        with mock.patch.object(recipe, "stage_px4_run_kit", untouched), \
+             mock.patch.object(recipe, "write_runtime_extra", untouched), \
+             mock.patch.object(recipe, "ensure_runtime_state_links", untouched), \
+             mock.patch.object(recipe, "verify_sha256", untouched), \
+             mock.patch.object(recipe, "list_ulogs", untouched):
+            self.result = recipe.prepare_hakoniwa_link(self.profile, self.variables)
+        return untouched
+
+    def test_prepare_while_running_with_ready_state_returns_before_any_file_operation(self) -> None:
+        for name, data in (("fram.bin", b"fram"), ("sd.img", b"in use"), (recipe.FIRST_BOOT_SD, b"first boot")):
+            (self.state / name).write_bytes(data)
+        self._running()
+        before = self._snapshot()
+        untouched = self._prepare_touches_nothing()
+        self.assertEqual(self.result, 0)
+        untouched.assert_not_called()
+        self.assertEqual(self._snapshot(), before)
+
+    def test_prepare_while_running_without_ready_state_refuses_before_any_file_operation(self) -> None:
+        (self.state / "fram.bin").write_bytes(b"fram")
+        (self.state / "sd.img").write_bytes(b"in use, no first-boot copy")
+        self._running()
+        before = self._snapshot()
+        with self.assertRaisesRegex(recipe.RecipeError, "stop it before prepare"):
+            self._prepare_touches_nothing()
+        self.assertEqual(self._snapshot(), before)
+
+    def test_staging_never_writes_source_state_files_through_the_links(self) -> None:
+        target = self.work / "target"
+        source = target / "examples/px4-hakoniwa"
+        source.mkdir(parents=True)
+        (source / "run.sh").write_text("new run.sh")
+        for name in recipe.RUN_KIT_STATE_FILES:
+            (source / name).write_bytes(b"stale source " + name.encode())
+        (target / "examples/boards.sh").write_text("boards")
+        (target / "examples/px4-sih").mkdir()
+        (target / "docs/px4").mkdir(parents=True)
+        run_dir = self.work / "run-kit/examples/px4-hakoniwa"
+        run_dir.mkdir(parents=True)
+        for name in ("fram.bin", "sd.img"):
+            (self.state / name).write_bytes(b"prepared " + name.encode())
+            os.link(self.state / name, run_dir / name)
+        self.assertEqual(recipe.stage_px4_run_kit(self.profile, target), run_dir)
+        self.assertEqual((run_dir / "run.sh").read_text(), "new run.sh")
+        for name in ("fram.bin", "sd.img"):
+            self.assertEqual((self.state / name).read_bytes(), b"prepared " + name.encode())
+        self.assertFalse((run_dir / "sd.img.blank").exists())
+
+    def test_other_running_recipe_does_not_block(self) -> None:
+        (self.state / recipe.FIRST_BOOT_SD).write_bytes(b"first boot")
+        (self.state / "sd.img").write_bytes(b"after a flight")
+        self.active = [self.work / "elsewhere/runtime/launcher-session.json"]
+        with mock.patch.object(recipe, "list_ulogs", return_value=[]):
+            recipe.reset_flight_sd(self.profile, self.variables)
+        self.assertEqual((self.state / "sd.img").read_bytes(), b"first boot")
+
+    def test_stopped_prepare_snapshots_clean_old_state(self) -> None:
+        (self.state / "fram.bin").write_bytes(b"fram")
+        (self.state / "sd.img").write_bytes(b"first boot, no flight")
+        with mock.patch.object(recipe, "list_ulogs", return_value=[]):
+            self.assertTrue(recipe.reuse_first_boot_state(self.profile, self.variables))
+        self.assertEqual((self.state / recipe.FIRST_BOOT_SD).read_bytes(), b"first boot, no flight")
+
+    def test_stopped_prepare_keeps_logs_and_boots_afresh(self) -> None:
+        (self.state / "fram.bin").write_bytes(b"fram")
+        (self.state / "sd.img").write_bytes(b"with a flight log")
+        with mock.patch.object(recipe, "list_ulogs", return_value=["log/a.ulg"]):
+            self.assertFalse(recipe.reuse_first_boot_state(self.profile, self.variables))
+        self.assertFalse((self.state / "sd.img").exists())
+        self.assertEqual(len(list((self.work / "logs/previous").glob("*/log_a.ulg"))), 1)
+
+    def test_missing_first_boot_image_asks_for_prepare(self) -> None:
+        (self.state / "sd.img").write_bytes(b"after a flight")
+        with self.assertRaisesRegex(recipe.RecipeError, "run prepare before start"):
+            recipe.reset_flight_sd(self.profile, self.variables)
+
+
 if __name__ == "__main__":
     unittest.main()
