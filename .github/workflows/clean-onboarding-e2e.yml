@@ -168,11 +168,18 @@ jobs:
           ${{ env.RECIPE_WORK }}/config/foundation-requirements.yaml
 
       - name: Materialize Recipe Foundation through the supported entry point
-        run: >-
-          python tools/workspace.py run --
-          python tools/recipe.py configure --recipe ${{ env.RECIPE }}
-          --foundation-requirements
-          ${{ env.RECIPE_WORK }}/config/foundation-requirements.yaml
+        shell: bash
+        run: |
+          {
+            echo "### Foundation operations ($RUNNER_OS)"
+            echo
+            echo "| Component | Operation | Seconds | Exit code |"
+            echo "| --- | --- | ---: | ---: |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          HAKO_FOUNDATION_TIMING_REPORT="$GITHUB_STEP_SUMMARY" \
+            python tools/workspace.py run -- \
+            python tools/recipe.py configure --recipe "$RECIPE" \
+            --foundation-requirements "$RECIPE_WORK/config/foundation-requirements.yaml"
 
       - name: Validate Foundation-owned Workspace runtime
         run: python tools/workspace.py doctor
