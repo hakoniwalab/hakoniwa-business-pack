@@ -1,11 +1,17 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
-from tools import foundation
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from workspace_test_isolation import isolate_from_active_workspace  # noqa: E402
+
+isolate_from_active_workspace()
+
+import foundation  # noqa: E402
 
 
 class FoundationTimingTest(unittest.TestCase):
