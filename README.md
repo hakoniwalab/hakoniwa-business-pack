@@ -561,6 +561,10 @@ Foundation componentへ新しい外部機能を追加・公開するときは、
 に従い、version、Capability、Receipt、smoke、Catalog、Recipeを一つの
 リリース契約として更新します。
 
+MuJoCoの版を上げるときは、
+[`docs/mujoco-dependent-repo-tree-ja.md`](docs/mujoco-dependent-repo-tree-ja.md)
+に、依存するリポジトリ、更新の順番、テストと合格の条件をまとめています。
+
 ### Demo Recording Runbook
 
 [`docs/demo-recording-runbook-ja.md`](docs/demo-recording-runbook-ja.md) は、

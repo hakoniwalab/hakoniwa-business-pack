@@ -499,6 +499,8 @@ runtime_dependencies:
 `work/foundation/mujoco/mujoco-<version>/` (`tools/mujoco_sdk.py`). A repository looks there for
 the version in its own `MUJOCO_VERSION.txt` and downloads by itself only outside a Workspace.
 A new version is added to `catalog/mujoco-releases.json` first.
+[Repositories that depend on MuJoCo, and how to raise the version](../docs/mujoco-dependent-repo-tree-ja.md)
+(Japanese) lists the order and the checks.
 
 Python tools need only `mujoco-core==<version>` (simulation, `mujoco.Renderer`, viewer). Before
 installing the requirements, `configure` removes a MuJoCo package of another version or name:
