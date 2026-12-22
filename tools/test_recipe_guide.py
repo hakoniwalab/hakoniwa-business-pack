@@ -104,6 +104,7 @@ class RecipeGuideTest(unittest.TestCase):
             "native_runtime.py",
             "native_runtime_platforms.py",
             "mujoco_model_compiler.py",
+            "mujoco_sdk.py",
             "portable_package_profiles.py",
             "package_portable_workspace.py",
             "portable_workspace_runtime.py",
