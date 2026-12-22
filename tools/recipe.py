@@ -911,7 +911,8 @@ def recipe_mujoco(recipe_path: Path, data: dict) -> tuple[Path, tuple[str, ...]]
     if not isinstance(mujoco, dict):
         raise RecipeGuideError("runtime_dependencies.mujoco must be a mapping")
     path = Path(_required_string(mujoco.get("version_file"), "runtime_dependencies.mujoco.version_file"))
-    if path.is_absolute():
+    # On Windows "/x" has a root but is not absolute.
+    if path.root or path.is_absolute():
         raise RecipeGuideError(
             "runtime_dependencies.mujoco.version_file must be relative to the Recipe repository"
         )
