@@ -484,6 +484,26 @@ The Recipe doctor should import the package through the exact Foundation
 interpreter. Do not use a successful install into system Python, Blender Python,
 pyenv, Homebrew, or another venv as readiness evidence.
 
+### MuJoCo
+
+A Recipe whose C++ programs build against MuJoCo names the version file and what it is for:
+
+```yaml
+runtime_dependencies:
+  mujoco:
+    version_file: ../hakoniwa-mujoco-robots/MUJOCO_VERSION.txt
+    purposes: [physics]   # physics: headers and libmujoco; camera: also libmujoco_filament
+```
+
+`configure` then puts the release, once per version and checked by SHA-256, into
+`work/foundation/mujoco/mujoco-<version>/` (`tools/mujoco_sdk.py`). A repository looks there for
+the version in its own `MUJOCO_VERSION.txt` and downloads by itself only outside a Workspace.
+A new version is added to `catalog/mujoco-releases.json` first.
+
+Python tools need only `mujoco-core==<version>` (simulation, `mujoco.Renderer`, viewer). Before
+installing the requirements, `configure` removes a MuJoCo package of another version or name:
+`mujoco` 3.x and `mujoco-core` write the same folder, and one over the other breaks the import.
+
 A managed Recipe that uses Foundation Python but no Foundation component may
 declare an explicit empty component set. This exception is valid only when both
 the Foundation interpreter and a Recipe-owned requirements file are declared:

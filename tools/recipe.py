@@ -26,6 +26,7 @@ from recipe_portal import (
     write_recipe_portal,
 )
 from workspace_guard import warn_if_workspace_invalid
+import mujoco_sdk
 from foundation_lib.inspection import validate_foundation_execution_contract
 from foundation_lib.plan import foundation_source, foundation_source_root
 from foundation_lib.runtime import FoundationError
@@ -902,6 +903,27 @@ def recipe_python_requirements(recipe_path: Path, data: dict) -> Path | None:
     return resolved
 
 
+def recipe_mujoco(recipe_path: Path, data: dict) -> tuple[Path, tuple[str, ...]] | None:
+    """runtime_dependencies.mujoco: the version file and the purposes of the shared MuJoCo."""
+    mujoco = (data.get("runtime_dependencies") or {}).get("mujoco")
+    if mujoco is None:
+        return None
+    if not isinstance(mujoco, dict):
+        raise RecipeGuideError("runtime_dependencies.mujoco must be a mapping")
+    path = Path(_required_string(mujoco.get("version_file"), "runtime_dependencies.mujoco.version_file"))
+    # On Windows "/x" has a root but is not absolute.
+    if path.root or path.is_absolute():
+        raise RecipeGuideError(
+            "runtime_dependencies.mujoco.version_file must be relative to the Recipe repository"
+        )
+    purposes = mujoco.get("purposes", ["physics"])
+    if not isinstance(purposes, list) or not purposes or set(purposes) - set(mujoco_sdk.PURPOSES):
+        raise RecipeGuideError(
+            "runtime_dependencies.mujoco.purposes must be a list of " + ", ".join(mujoco_sdk.PURPOSES)
+        )
+    return (recipe_repository_root(recipe_path) / path).resolve(), tuple(purposes)
+
+
 def _clone_repository(
     url: str, target: Path, *,
     revision: str | None = None, submodules: list[str] | None = None,
@@ -1674,11 +1696,25 @@ def configure_recipe(
         foundation_plan["local_sources"] = manifest_local_sources(recipe_path, data)
         foundation.execute_build_plan(foundation_plan, paths)
 
+    mujoco = recipe_mujoco(recipe_path, data)
+    if mujoco is not None:
+        version_file, purposes = mujoco
+        try:
+            mujoco_sdk.install(mujoco_sdk.read_version(version_file), paths.work_root, purposes)
+        except (mujoco_sdk.MujocoSdkError, OSError, subprocess.CalledProcessError) as exc:
+            raise RecipeGuideError(f"MuJoCo installation failed: {exc}") from exc
+
     requirements = recipe_python_requirements(recipe_path, data)
     if requirements is not None:
         if not requirements.is_file():
             raise RecipeGuideError(f"Recipe Python requirements not found: {requirements}")
         python = foundation.foundation_python_executable(paths.foundation_python)
+        replaced = mujoco_sdk.python_packages_to_remove(python, requirements)
+        if replaced:
+            command = [str(python), "-m", "pip", "uninstall", "-y", *replaced]
+            print(">", subprocess.list2cmdline(command), flush=True)
+            if subprocess.run(command, check=False).returncode:
+                raise RecipeGuideError(f"could not remove the previous {', '.join(replaced)}")
         command = [str(python), "-m", "pip", "install", "-r", str(requirements)]
         print(">", subprocess.list2cmdline(command), flush=True)
         completed = subprocess.run(command, cwd=recipe_repository_root(recipe_path), check=False)
