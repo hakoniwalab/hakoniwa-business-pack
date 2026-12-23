@@ -18,9 +18,17 @@ feasibility:
     - The plugin's load-time libraries are recorded in MANIFEST.json runtime_dependencies and declared in the catalog.
 validation:
   status: verified
-  verified_at: 2026-12-12
-  summary: The Recipe steps from an empty directory on macOS arm64, Linux x86_64 (WSL2, Ubuntu 24.04) and Windows x64 (MSVC), against the v1.0.0 archives.
+  verified_at: 2026-12-23
+  summary: The Recipe steps from an empty directory, on macOS arm64 against the v1.1.0 archive, and on macOS arm64, Linux x86_64 (WSL2, Ubuntu 24.04) and Windows x64 (MSVC) against the v1.0.0 archives.
   steps:
+    - id: v1_1_0_published_release
+      status: verified
+      evidence:
+        - source: local-foundation-e2e
+          date: 2026-12-23
+      notes:
+        - "macOS arm64 from the published release v1.1.0 (fetch without --archive), empty directory, this branch at cf5a569: configure 135 s, fetch 8 s, check 1 s, test 21 s; archive ea7dc3ec... and MuJoCo 4.2.0 matched, MANIFEST matched, 317 of 317 passed."
+        - "The linux-x64 and windows-x64 archives passed 317 of 317 in the Recipe sensor-pro-release-build, and the downloaded files have the pinned SHA-256."
     - id: macos_v1_0_0_local_archive
       status: verified
       evidence:
