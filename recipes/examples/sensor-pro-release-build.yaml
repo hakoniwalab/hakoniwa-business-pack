@@ -9,7 +9,7 @@ goal:
     the revisions pinned in hakoniwa-sensor-pro's config/sources.json (its tools/hako.py,
     called by the Recipe flow), install it into the Recipe workspace, run the release tests
     on it, check that the external sensor plugin loads, and make the release archive
-    hakoniwa-sensor-pro-1.0.0-<platform>.zip with its SHA-256. The published archive is then
+    hakoniwa-sensor-pro-1.1.0-<platform>.zip with its SHA-256. The published archive is then
     checked from an empty folder with the Recipe sensor-pro-release-tests.
 feasibility:
   status: feasible
@@ -125,7 +125,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/hakoniwa-mujoco-sensors-pro.git
-      revision: fbc849c5b9d5c09d17626fd729c3cb02319dc016
+      revision: d4cd8283b55c75383cfdc04179797b7e791f5c71
     required_artifacts:
       - path: CMakeLists.txt
         kind: file
@@ -149,7 +149,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/hakoniwa-sensor-pro.git
-      revision: 90bdfaf6c8e4367850f39444e7f46f7f2d4f8f41
+      revision: e35f38e6cd35166b55d385c1026fb1ba9df0c111
     build:
       contract: hako_cli
       operations: [configure, build, install]
@@ -205,7 +205,7 @@ artifacts:
     platforms: [macos-arm64, linux-x86_64, windows-x64]
   - id: release_archive
     kind: file
-    path: work/recipes/sensor-pro-release-build/install/share/hakoniwa-sensor-pro/release/hakoniwa-sensor-pro-1.0.0-<platform>.zip
+    path: work/recipes/sensor-pro-release-build/install/share/hakoniwa-sensor-pro/release/hakoniwa-sensor-pro-1.1.0-<platform>.zip
     platforms: [macos-arm64, linux-x86_64, windows-x64]
   - id: test_record
     kind: file
@@ -234,7 +234,7 @@ demo:
       expected: The installed plugin loads and exports hako_external_sensor_plugin_v1.
     - id: package
       command: python tools/recipe/sensor_pro_release_build.py package
-      expected: hakoniwa-sensor-pro-1.0.0-<platform>.zip and its .sha256 under install/share/hakoniwa-sensor-pro/release.
+      expected: hakoniwa-sensor-pro-1.1.0-<platform>.zip and its .sha256 under install/share/hakoniwa-sensor-pro/release.
   observability:
     success_signals:
       - test ends with "N of N passed" and exit status 0.
@@ -266,5 +266,5 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/hakoniwa-sensor-pro
     path: tools/hako.py
-    revision: 90bdfaf6c8e4367850f39444e7f46f7f2d4f8f41
+    revision: e35f38e6cd35166b55d385c1026fb1ba9df0c111
     description: The component operations this Recipe calls.
