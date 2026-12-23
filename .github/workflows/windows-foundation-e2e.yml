@@ -1,0 +1,122 @@
+name: Windows Foundation E2E
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-foundation-e2e.yml'
+      - 'catalog/foundation-components.json'
+      - 'foundation/**'
+      - 'recipes/examples/mujoco-turtlebot3-wall-follower.yaml'
+      - 'recipes/requirements/mujoco-turtlebot3-wall-follower.txt'
+      - 'tools/foundation.py'
+      - 'tools/foundation_lib/**'
+      - 'tools/recipe.py'
+      - 'tools/workdir.py'
+      - 'tools/workspace*.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-foundation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  onboarding:
+    name: Clean Foundation (Windows x64)
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      RECIPE: recipes/examples/mujoco-turtlebot3-wall-follower.yaml
+      CMAKE_BUILD_PARALLEL_LEVEL: "4"
+      PYTHONUTF8: "1"
+      # The Endpoint fallback checkout includes deeply nested JSON test paths.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: "true"
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+        with:
+          arch: x64
+
+      - name: Check the clean runner and select a short work path
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP "h"
+          foreach ($path in @($work, "work", "../hakoniwa-core-pro", "../hakoniwa-pdu-python",
+              "../hakoniwa-pdu-endpoint", "../hakoniwa-mbody-registry", "../hakoniwa-mujoco-robots")) {
+            if (Test-Path $path) { throw "Unexpected existing path $path" }
+          }
+          if (Get-ChildItem Env: | Where-Object Name -Match '^(HAKO_|HAKONIWA_)') {
+            throw "Unexpected Hakoniwa environment on clean runner"
+          }
+          "HAKONIWA_WORK_DIR=$work" >> $env:GITHUB_ENV
+          "RUNNER_IMAGE_VERSION=$env:ImageVersion" >> $env:GITHUB_ENV
+          $cache = Join-Path $env:RUNNER_TEMP "vcpkg-cache"
+          New-Item -ItemType Directory -Path $cache | Out-Null
+          "VCPKG_DEFAULT_BINARY_CACHE=$cache" >> $env:GITHUB_ENV
+
+      # Only third-party package archives are reusable. Always build Foundation.
+      - name: Restore vcpkg binaries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: foundation-x64-windows-boost-glfw-v1-${{ env.RUNNER_IMAGE_VERSION }}
+          restore-keys: |
+            foundation-x64-windows-boost-glfw-v1-
+
+      - name: Install Windows host prerequisites
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install boost-asio:x64-windows boost-beast:x64-windows glfw3:x64-windows
+
+      - name: Register the runner toolchain in Foundation
+        run: >-
+          python tools/workspace.py run -- python tools/foundation.py toolchain
+          --recipe-id mujoco-turtlebot3-wall-follower --vcpkg-root "$env:VCPKG_INSTALLATION_ROOT"
+
+      - name: Check Windows SDK, compiler and registered toolchain
+        run: python tools/foundation.py windows-preflight --recipe "$env:RECIPE"
+
+      - name: Plan clean onboarding
+        run: python tools/workspace.py run -- python tools/recipe.py plan --recipe "$env:RECIPE"
+
+      - name: Materialize native Foundation through Recipe configure
+        run: python tools/workspace.py run -- python tools/recipe.py configure --recipe "$env:RECIPE"
+
+      - name: Verify Workspace Python and module ownership
+        run: python tools/workspace.py doctor
+
+      - name: Verify installed components against Recipe requirements
+        run: python tools/workspace.py run -- python tools/foundation.py doctor --recipe "$env:RECIPE"
+
+      - name: Check native installation receipts
+        run: |
+          $receipts = Join-Path $env:HAKONIWA_WORK_DIR "foundation/install/share/hakoniwa/receipts"
+          foreach ($component in @("hakoniwa-core-pro", "hakoniwa-pdu-python", "hakoniwa-pdu-endpoint")) {
+            if (-not (Test-Path "$receipts/$component.yaml" -PathType Leaf)) {
+              throw "Missing receipt for $component"
+            }
+          }
+
+      - name: Upload Foundation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-foundation-evidence
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/h/foundation/install/share/hakoniwa/receipts/
+            ${{ runner.temp }}/h/foundation/build/**/CMakeFiles/CMakeConfigureLog.yaml
