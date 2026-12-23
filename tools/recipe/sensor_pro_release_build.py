@@ -31,7 +31,7 @@ WORK = recipe_root(ROOT, RECIPE_ID)
 BUILD = WORK / "build/hakoniwa-sensor-pro"
 INSTALL = WORK / "install"
 FOUNDATION = foundation_install(ROOT)
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 class RecipeError(RuntimeError):

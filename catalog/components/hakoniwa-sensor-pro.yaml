@@ -11,9 +11,9 @@ distribution:
     - Binaries only (release archives per platform) with the tests that check them against the public specification; the sources are not public.
     - Free for personal use, academic research and education, non-commercial research and development and non-profit activities; commercial use needs a commercial license.
 verification:
-  verified_at: 2026-11-21
-  source_revision: df0e67d13a7b32c592a3c094f4b09a8c6698d7f9
-  source_ref: v0.2.0
+  verified_at: 2026-12-23
+  source_revision: fda32491f876dec4c7baee08517b460208b360ee
+  source_ref: v1.1.0
 summary: Hakoniwa Lab's sensor implementation for simulation, as binaries behind the public hakoniwa-sensor-adapter interface, with release tests traced to the specification.
 category:
   primary: physics-environment
@@ -26,7 +26,7 @@ status:
   maturity: active
   catalog_confidence: high
   notes:
-    - Cataloged from the v0.2.0 README, release notes, MANIFEST.json and the release tests (275 of 275 on macOS arm64 and Linux x86_64, the latter also under WSL2).
+    - Cataloged from the v1.1.0 README, release notes, MANIFEST.json and the release tests (317 of 317 on macOS arm64, Linux x86_64 under WSL2, and Windows x64).
 
 capabilities:
   - name: Sensor models with datasheet error effects
@@ -34,7 +34,7 @@ capabilities:
     evidence:
       - repository: hakoniwalab/hakoniwa-sensor-pro
         path: README.md
-        revision: df0e67d13a7b32c592a3c094f4b09a8c6698d7f9
+        revision: fda32491f876dec4c7baee08517b460208b360ee
   - name: Force-torque vibration of a moving arm
     description: A host model in front of any force-torque implementation (gear orders, structural modes in sensor or world axes, broadband, run-to-run variation, load direction), checked against a public KUKA recording.
     evidence:
@@ -49,10 +49,11 @@ capabilities:
     evidence:
       - repository: hakoniwalab/hakoniwa-sensor-pro
         path: docs/running-tests.md
-        revision: df0e67d13a7b32c592a3c094f4b09a8c6698d7f9
+        revision: fda32491f876dec4c7baee08517b460208b360ee
 
 limitations:
-  - Binaries for macOS arm64 and Linux x86_64 only; native Windows is not supported (Linux under WSL2 is).
+  - Binaries for macOS arm64, Linux x86_64 (also under WSL2) and Windows x64 (MSVC) only.
+  - A host must use the MuJoCo version of the release with the MuJoCo parts and the plugin (v1.1.0 is MuJoCo 4.2.0, v1.0.0 is 3.16.0). Hakoniwa Drone Core and Drone PRO built with MuJoCo 3.16.0 keep using v1.0.0.
   - A functional model of each sensor; it does not claim agreement with a particular product.
   - The external sensor plugin links the Hakoniwa core library (libassets) and needs it to load, even when PDU output and services are not used.
 
@@ -83,7 +84,7 @@ dependencies:
       notes: The public interface and specification; the release tests build against it at the revision in config/sources.json.
     - name: MuJoCo
       type: runtime
-      notes: The MuJoCo version in MUJOCO_VERSION.txt (3.16.0) for the MuJoCo parts and the plugin.
+      notes: The MuJoCo version in MUJOCO_VERSION.txt (4.2.0) for the MuJoCo parts and the plugin.
   optional:
     - name: hakoniwa-core-pro
       type: runtime
@@ -96,8 +97,9 @@ platforms:
   supported:
     - macOS
     - Linux
+    - Windows
   notes:
-    - macOS arm64 and Ubuntu 24.04 x86_64; the Linux archive is tested under WSL2 on Windows 11 (image renderer on WSLg).
+    - macOS arm64, Ubuntu 24.04 x86_64 and Windows 11 x64 (MSVC); the Linux archive is tested under WSL2 on Windows 11 (image renderer on WSLg).
 
 native_runtime:
   schema_version: 1
@@ -154,6 +156,36 @@ native_runtime:
             external_sensor_plugin: archive/lib/hakoniwa_mujoco_sensors_plugin.dll
           # The Windows Hakoniwa core is static and linked into the plugin: no core DLL.
           required_libraries: ["mujoco.dll", "glfw3.dll"]
+    public-v1.1.0:
+      distribution_release: v1.1.0
+      managed_runtimes:
+        mujoco:
+          required: true
+          version_file: MUJOCO_VERSION.txt
+          platforms:
+            linux:
+              library: mujoco/lib/libmujoco.so.{version}
+            macos:
+              library: mujoco/lib/libmujoco.{version}.dylib
+            windows:
+              library: mujoco/bin/mujoco.dll
+      platforms:
+        linux:
+          dependency_inspector: elf
+          binary_roles:
+            external_sensor_plugin: archive/lib/hakoniwa_mujoco_sensors_plugin.so
+          required_libraries: ["libassets.so.1", "libmujoco.so.4.2.0", "libglfw.so.3"]
+        macos:
+          dependency_inspector: macho
+          binary_roles:
+            external_sensor_plugin: archive/lib/hakoniwa_mujoco_sensors_plugin.so
+          required_libraries: ["libassets.1.dylib", "libmujoco.4.2.0.dylib", "libglfw.3.dylib"]
+        windows:
+          dependency_inspector: pe
+          binary_roles:
+            external_sensor_plugin: archive/lib/hakoniwa_mujoco_sensors_plugin.dll
+          # The Windows Hakoniwa core is static and linked into the plugin: no core DLL.
+          required_libraries: ["mujoco.dll", "glfw3.dll"]
 
 # The profile's paths are relative to the runtime root the recipe sensor-pro-release-tests makes: archive/ (the
 # extracted release archive, unchanged), mujoco/ (the MuJoCo release) and MUJOCO_VERSION.txt (from the repository).
@@ -187,7 +219,7 @@ anti_usecases:
 
 demo_candidates:
   - name: Release tests from an empty folder
-    description: Download a release archive, check it, and run its 275 tests against the Foundation core and MuJoCo (recipe sensor-pro-release-tests).
+    description: Download a release archive, check it, and run its 317 tests against the Foundation core and MuJoCo (recipe sensor-pro-release-tests).
     required_components:
       - hakoniwa-sensor-pro
       - hakoniwa-sensor-adapter
@@ -208,13 +240,13 @@ operations:
 source_refs:
   - repository: hakoniwalab/hakoniwa-sensor-pro
     path: README.md
-    revision: df0e67d13a7b32c592a3c094f4b09a8c6698d7f9
+    revision: fda32491f876dec4c7baee08517b460208b360ee
     description: Supported sensors, archives, supported environments, plugin dependencies, license and test status.
   - repository: hakoniwalab/hakoniwa-sensor-pro
     path: docs/running-tests.md
-    revision: df0e67d13a7b32c592a3c094f4b09a8c6698d7f9
+    revision: fda32491f876dec4c7baee08517b460208b360ee
     description: Release tests against a downloaded archive on macOS and on Linux or WSL2.
   - repository: hakoniwalab/hakoniwa-sensor-pro
     path: config/sources.json
-    revision: df0e67d13a7b32c592a3c094f4b09a8c6698d7f9
+    revision: fda32491f876dec4c7baee08517b460208b360ee
     description: The revisions of the interface and test design the release tests build against.
