@@ -132,7 +132,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/hakoniwa-sensor-pro.git
-      revision: fda32491f876dec4c7baee08517b460208b360ee
+      revision: 5d180fc6c98921c57acb5f516b3f41d910d9870a
     required_artifacts:
       - path: tools/run-tests.py
         kind: file
@@ -267,5 +267,5 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/hakoniwa-sensor-pro
     path: docs/running-tests.md
-    revision: fda32491f876dec4c7baee08517b460208b360ee
+    revision: 5d180fc6c98921c57acb5f516b3f41d910d9870a
     description: The release-test procedure this Recipe automates.
