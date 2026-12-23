@@ -43,9 +43,20 @@ MuJoCo 公式リリース（本体）と PyPI（mujoco-core）
     └─ hakoniwa-envsim …… MUJOCO_ROOT を渡したときのテストだけ
 ```
 
-**ドローンの系統は、あとから別に上げます。** Drone Core は自分の MuJoCo を同梱して配るので、新しいリリースが必要だからです。
+**ドローンの系統は、車の系統とは別に上げます。** Drone Core は自分の MuJoCo を同梱して配るので、新しいリリースが必要だからです。
 Urban のドローンのモデルも、同梱された MuJoCo で作られます。
-車の側だけ 4.2.0 に上げた状態（Drone Core は 3.16.0）で、Urban のドローンが動くことは**まだ確かめていません**（2026-12-23）。
+
+### 4.2.0 への移行の状態（2026-12-24）
+
+| 対象 | macOS（Apple シリコン） | Linux、Windows |
+|---|:-:|:-:|
+| 車と World | ○ | ○ |
+| Urban のドローン | ○ | × 準備（`prepare-native`）で止まる |
+| athrill-device、athrill-target-stm32 | まだ | まだ |
+
+Urban のドローンは、仮の版の Drone Core v5.4.0-rc1 を使います。この版には macOS 用のファイル（`mac.zip`）しかありません。
+Linux と Windows のドローン、athrill の 2 つは、Drone Core の次の正式なリリースのあとに上げます。
+hakoniwa-drone-show と hakoniwa-fpv-drone は、今回の移行の対象にしていません。
 
 ## 版が書かれている場所
 
@@ -53,11 +64,12 @@ Urban のドローンのモデルも、同梱された MuJoCo で作られます
 
 | リポジトリ | 直す場所 | 書き漏れを見つけるテスト |
 |---|---|---|
-| hakoniwa-business-pack | `catalog/mujoco-releases.json`（ファイル名と SHA-256）、`catalog/components/` の説明文とライブラリ名 | なし |
+| hakoniwa-business-pack | `catalog/mujoco-releases.json`（ファイル名と SHA-256）、`catalog/components/` の説明文とライブラリ名。Drone Core の新しいリリースは `catalog/components/hakoniwa-drone-core.yaml` に足す | なし |
 | hakoniwa-mujoco-robots | `MUJOCO_VERSION.txt` | なし（ビルドがこのファイルを読む） |
 | hakoniwa-environment-studio | `MUJOCO_VERSION.txt`、`recipes/requirements/` | `tests/test_mujoco_version.py` |
 | hakoniwa-robot-runtime | `MUJOCO_VERSION.txt`、`ros2/docker/Dockerfile.jazzy*` | `tests/test_mujoco_version.py` |
 | hakoniwa-urban-mobility | `MUJOCO_VERSION.txt`、`recipes/requirements/`、Recipe の版の表記 | `tests/test_mujoco_version.py` |
+| hakoniwa-urban-mobility（ドローン） | `tools/drone_one.py`（Drone Core のリリース名、コミット、SHA-256）、Recipe の `profile`、`config/drone/*/drone_config_0.json` の `validatedWith`（飛ばして確かめてから） | `tests/test_drone_one.py` |
 | hakoniwa-scenario-pro | `MUJOCO_VERSION.txt`、`requirements.txt`、`recipes/`、文書 | `tests/test_mujoco_version.py`（文書は対象外） |
 | hakoniwa-mujoco-sensors-pro | `MUJOCO_VERSION.txt`、`src/mujoco/mujoco_ray_arithmetic.hpp` の対応版 | 光線のテスト |
 | hakoniwa-robot-arm | `recipes/nova5/model-forge-requirements.txt`、`recipes/excavator/` の 2 ファイル、README | 掘削機のテスト（掘削機だけ） |
@@ -66,7 +78,8 @@ Urban のドローンのモデルも、同梱された MuJoCo で作られます
 | hakoniwa-drone-pro、hakoniwa-drone-core | `MUJOCO_VERSION.txt`、`NATIVE_RUNTIME_REQUIREMENTS.yaml` のライブラリ名、同梱する MuJoCo | リリースのテスト |
 | athrill-device | `board/common/CMakeLists.txt` のライブラリ名（版が直接書かれている） | なし |
 | athrill-target-stm32 | `versions.txt` の `hakoniwa-drone-core` | リリースの手順 |
-| hakoniwa-mbody-registry | `tools/ackermann/requirements.txt` | なし |
+| hakoniwa-mbody-registry | `tools/ackermann/requirements.txt`、URDF から作る車体の `bodies/hunter_v2/generated/`（作り直す） | `tools/ackermann/forge.py <車体> --verify` |
+| hakoniwa-envsim | `tests/test_bridge2mjcf_mujoco.py` の期待する版 | 同じテスト（`MUJOCO_ROOT` を渡したとき） |
 | hakoniwa-fpv-drone | `pyproject.toml` の `showroom`（`mujoco>=3.3,<4`） | なし |
 
 新しいリポジトリが増えると、この表は古くなります。版を上げる前に、Workspace の親フォルダで次を実行し、
@@ -111,6 +124,7 @@ for r in */; do git -C "$r" grep -nIE 'mujoco(-core)?(\[[a-z]+\])? *(==|>=|<)|li
 | hakoniwa-environment-studio、hakoniwa-urban-mobility、hakoniwa-scenario-pro | `tests/` の全部 | main にない不合格が 0 件 |
 | hakoniwa-mujoco-sensors-pro | `ctest`。macOS arm64、Linux arm64、Linux x64、Windows x64 | 全部合格 |
 | hakoniwa-robot-runtime | `ros2/docker/Dockerfile.jazzy` と `Dockerfile.jazzy-asset` のビルド | 両方の中で `import mujoco` でき、版が合う |
+| hakoniwa-mbody-registry | `tools/ackermann/forge.py <車体> --verify` を、`.github/workflows/validate-ackermann.yml` にある 4 台すべて | 全部合格。ファイルを作り直したときは、新旧のモデルを同じ操作で走らせて位置の差を見る（4.2.0 では差が 0） |
 | hakoniwa-robot-arm | `tools/tests`、全機種のモデル作成、2 機種以上のビルドと起動 | 新旧の版で 2 秒動かし、関節の値がほぼ同じ（4.2.0 では差が 3e-13 以下。土の粒を入れた掘削機は除く） |
 
 ### 2. 新しい Workspace で、お客さんと同じ手順
@@ -145,7 +159,22 @@ python tools/recipe.py configure --recipe ../hakoniwa-urban-mobility/recipes/use
 python tools/workspace.py run -- python ../hakoniwa-urban-mobility/tools/urban_simulation.py configure --composition ../hakoniwa-urban-mobility/recipes/compositions/plain-hakoniwa-cart-ride.yaml
 ```
 
-### 4. マージのあと
+### 4. Urban のドローン
+
+Drone Core の版を変えたときに行います。**マージする Pull Request の中身そのもので飛ばします。**
+
+| 飛ばすもの | 合格の条件 |
+|---|---|
+| ヘキサ 1 機（離陸、移動、着陸） | ミッションの記録が `success`。pacer のログの `rtf` が 1.000 |
+| カートとヘキサを同時に | 両方が最後まで終わる |
+| 10 機の編隊 | 全機の離陸と移動が終わる |
+| PX4 SITL（[手順](https://github.com/hakoniwalab/hakoniwa-urban-mobility/blob/main/docs/px4-sitl.md)）を 3 回 | 離陸、2 点への移動、着陸の命令がすべて成功する |
+
+サービスが新しい版の libmujoco を読み込んでいることも確かめます（macOS では `lsof -p <プロセス ID>`）。
+
+4.2.0 では、macOS で上の 4 つに合格しました。Urban Studio から City World で PX4 を飛ばす構成は、まだ飛ばしていません。
+
+### 5. マージのあと
 
 各リポジトリの main が、確かめた内容と同じことを確認します。
 
@@ -163,4 +192,9 @@ python tools/workspace.py run -- python ../hakoniwa-urban-mobility/tools/urban_s
   `ctest -R Render -j1` で流し直して判断します。
 - **テスト用の作業フォルダが空だと、Urban の不合格が増える。** main と比べるときは、`HAKONIWA_WORK_DIR` も同じにします。
 - **macOS の CI が始まらないことがある。** GitHub の実行機が足りないときです。同じ内容を手元で流して判断します。
+- **確かめた版と、Pull Request の中身が違っていた。** 試験用のブランチで飛ばしたあと、Pull Request 用のブランチを作り直したときに、
+  Recipe の直しが抜けました。`required_roles` は、1 行の書き方（`["drone_service"]`）でないと Business Pack が読めず、準備で止まります。
+  今は `tests/test_drone_one.py` が全部の Recipe を調べます。
+- **4 台ある車体のうち、1 台を確かめ忘れた。** URDF から作る `hunter_v2` だけ、MuJoCo 4.2.0 が省略していた初期値も書き出すため、
+  保存してあるファイルと合わなくなりました。動きは同じです。確かめる対象は、CI の設定ファイルの一覧に合わせます。
 - **テストが Windows だけで落ちることがある。** `/` で始まるパスは、Windows では絶対パスとして扱われません。
