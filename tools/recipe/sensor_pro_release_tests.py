@@ -3,7 +3,7 @@
 
     python tools/recipe/sensor_pro_release_tests.py configure   # Foundation (Hakoniwa core) and the pinned repositories
     python tools/recipe/sensor_pro_release_tests.py doctor
-    python tools/recipe/sensor_pro_release_tests.py fetch       # the v1.0.0 archive of this host and MuJoCo, SHA-256 checked
+    python tools/recipe/sensor_pro_release_tests.py fetch       # the v1.1.0 archive of this host and MuJoCo, SHA-256 checked
     python tools/recipe/sensor_pro_release_tests.py check       # the plugin finds every library it needs
     python tools/recipe/sensor_pro_release_tests.py test        # the release tests against the archive
 
@@ -36,28 +36,28 @@ CATALOG = ROOT / "catalog/components/hakoniwa-sensor-pro.yaml"
 WORK = recipe_root(ROOT, RECIPE_ID)
 RUNTIME = WORK / "runtime"            # the native runtime root of the catalog profile: archive/, mujoco/, MUJOCO_VERSION.txt
 FOUNDATION = foundation_install(ROOT)
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 RELEASE = f"https://github.com/hakoniwalab/hakoniwa-sensor-pro/releases/download/v{VERSION}"
-MUJOCO = "3.16.0"
+MUJOCO = "4.2.0"
 MUJOCO_RELEASE = f"https://github.com/google-deepmind/mujoco/releases/download/{MUJOCO}"
 HOSTS = {
     ("Darwin", "arm64"): {
         "platform": "macos-arm64",
-        "archive_sha256": "d4c65f2231ad25320df88a7251fae0b2c7552c5b3dac63db97aa729f57b6237a",
-        "mujoco": f"mujoco-{MUJOCO}-macos-universal2.dmg",
-        "mujoco_sha256": "e31ab79c0a5e4280649329f9812b6a402f3c3e416cee04f2f658e5ee26a4d85f",
+        "archive_sha256": "ea7dc3ecade708c5fc8ada35251befcf9b0faa43aabc7b246d6b05fc901c7a0c",
+        "mujoco": f"mujoco-{MUJOCO}-macos-arm64.dmg",
+        "mujoco_sha256": "88957351b58ed052e06d1c905083f745796ea2b61119800ff3b32c311047f5bf",
     },
     ("Linux", "x86_64"): {
         "platform": "linux-x64",
-        "archive_sha256": "f43ff95d0c637ab47b184065829a7abacb9e2551903501984bbee65885fe31b9",
+        "archive_sha256": "d664a0b6fc61f6a87c9db256d0c2f1c7849a2e2e6363207e320eda623e8a43aa",
         "mujoco": f"mujoco-{MUJOCO}-linux-x86_64.tar.gz",
-        "mujoco_sha256": "139577c541d43716a63992ab698cbc7b09788b1d547fb82b682d59b40ef49b9d",
+        "mujoco_sha256": "dcee29be206ff8a6505e976c92276943eefc5b7dc74a5ff3cd2522ef03df3152",
     },
     ("Windows", "AMD64"): {
         "platform": "windows-x64",
-        "archive_sha256": "91ba5170c566bf6625c0525e91a81225c61c0578f639ef9462b7548eb59bee2e",
+        "archive_sha256": "b6c104534a93ce8da4655f67c5212661d0bdc5ff14b01617af0408ea81c9591b",
         "mujoco": f"mujoco-{MUJOCO}-windows-x86_64.zip",
-        "mujoco_sha256": "0e25e6fc21fa8d6d214481d9d8a50e2649a7f1fba39c0176be4b8198cc6d84c3",
+        "mujoco_sha256": "3e423ba77687a34cdca54d25db443542708c746a46373e7e0673006c699872ff",
     },
 }
 WINDOWS = platform.system() == "Windows"
