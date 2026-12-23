@@ -79,12 +79,15 @@ def find_mujoco_library(mujoco_root: Path) -> Path:
     candidates: list[Path] = []
     if sys.platform == "darwin":
         if version:
+            # Bundled beside the Drone binaries since v4.2.0, then the older separate install.
+            candidates.append(root / "mac" / f"libmujoco.{version}.dylib")
             candidates.append(root / "vendor" / "mujoco" / "lib" / f"libmujoco.{version}.dylib")
         candidates.extend(sorted((root / "vendor" / "mujoco" / "lib").glob("libmujoco*.dylib")))
     elif sys.platform.startswith("linux"):
         if version:
             candidates.extend(
                 (
+                    root / "lnx" / f"libmujoco.so.{version}",
                     root / "vendor" / "mujoco" / "lib" / f"libmujoco.so.{version}",
                     root / "vendor" / "mujoco" / "lib" / "libmujoco.so",
                 )
@@ -93,6 +96,7 @@ def find_mujoco_library(mujoco_root: Path) -> Path:
     elif os.name == "nt":
         candidates.extend(
             (
+                root / "win" / "mujoco.dll",
                 root / "vendor" / "mujoco" / "bin" / "mujoco.dll",
                 root / "vendor" / "mujoco" / "lib" / "mujoco.dll",
             )

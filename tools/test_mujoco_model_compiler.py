@@ -49,7 +49,10 @@ class MujocoModelCompilerTest(unittest.TestCase):
             self.assertTrue(mjb.is_file())
             self.assertGreater(mjb.stat().st_size, 0)
             self.assertEqual(receipt["reload_validation"], "passed")
-            self.assertEqual(receipt["mujoco_version"], "3.9.0")
+            self.assertEqual(
+                receipt["mujoco_version"],
+                (drone_root / "MUJOCO_VERSION.txt").read_text(encoding="utf-8").strip(),
+            )
             self.assertEqual(receipt["source_xml_sha256"], compiler._sha256(xml))
             self.assertEqual(receipt["output_mjb_sha256"], compiler._sha256(mjb))
 
