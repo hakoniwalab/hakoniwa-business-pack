@@ -651,7 +651,9 @@ def prepare_native_distribution(
         )
     profile = PUBLIC_DRONE_ARCHIVES.get(system_name)
     if profile is None:
-        raise RecipeError(f"unsupported native operating system: {system_name}")
+        raise RecipeError(
+            f"Drone Core {PUBLIC_DRONE_RELEASE} has no native archive for {system_name}"
+        )
     workspace_evidence = prepare_drone_workspace(drone_root)
 
     archive_name, expected_sha256 = profile
