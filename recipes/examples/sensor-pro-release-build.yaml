@@ -19,8 +19,18 @@ feasibility:
     - The plugin links the Foundation's Hakoniwa core; MuJoCo is the release pinned in config/mujoco.json (SHA-256 checked).
 validation:
   status: verified
-  summary: The Recipe steps on macOS arm64, Linux x86_64 (WSL2) and Windows x64 (MSVC) at implementation fbc849c; every release test passes on the three.
+  summary: The Recipe steps on macOS arm64, Linux x86_64 (WSL2) and Windows x64 (MSVC) at implementation 947611f (1.1.0) and fbc849c (1.0.0); every release test passes on the three.
   steps:
+    - id: v1_1_0_three_platforms
+      status: verified
+      evidence:
+        - source: local-foundation-e2e
+          date: 2026-12-23
+      notes:
+        - "1.1.0 (MuJoCo 4.2.0, hakoniwa-core-pro 1.4.2) at implementation 947611f; every step rc 0 and 317 of 317 passed on each platform."
+        - "macOS arm64 (Apple clang 21): configure 3 s (Foundation already built), build 16 s, install 1 s, test 13 s, package 1 s; 0 warnings; hakoniwa-sensor-pro-1.1.0-macos-arm64.zip, sha256 ea7dc3ec..."
+        - "Ubuntu 24.04 on WSL2 (GCC 13.3): configure 127 s (with the Foundation core), build 26 s, test 35 s, package 1 s; 0 compiler warnings; hakoniwa-sensor-pro-1.1.0-linux-x64.zip, sha256 d664a0b6..."
+        - "Windows 11 (MSVC 19.44, Ninja): configure 287 s (with the Foundation core), build 51 s, install 4 s, test 122 s, smoke 2 s, package 3 s; C4819 three times in the Foundation header pdu_primitive_ctypes.h; hakoniwa-sensor-pro-1.1.0-windows-x64.zip, sha256 b6c10453... build needs the x64 Native Tools environment (vcvars64)."
     - id: macos_recipe_e2e
       status: verified
       evidence:
