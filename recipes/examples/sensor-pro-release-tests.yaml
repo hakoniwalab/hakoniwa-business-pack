@@ -19,7 +19,7 @@ feasibility:
 validation:
   status: verified
   verified_at: 2026-12-23
-  summary: The Recipe steps from an empty directory on macOS arm64, Linux x86_64 (WSL2, Ubuntu 24.04) and Windows x64 (MSVC), against the published v1.1.0 archives and the v1.0.0 archives. With v1.1.0 on Windows the test step passed on its second run; the first stopped in test discovery (see the notes).
+  summary: The Recipe steps from an empty directory on macOS arm64, Linux x86_64 (WSL2, Ubuntu 24.04) and Windows x64 (MSVC), against the published v1.1.0 archives and the v1.0.0 archives. The first v1.1.0 run on Windows stopped in test discovery; with the tests pinned now it passes on the first run (see the notes).
   steps:
     - id: v1_1_0_published_release
       status: verified
@@ -30,7 +30,8 @@ validation:
         - "macOS arm64 from the published release v1.1.0 (fetch without --archive), empty directory, this branch at cf5a569: configure 135 s, fetch 8 s, check 1 s, test 21 s; archive ea7dc3ec... and MuJoCo 4.2.0 matched, MANIFEST matched, 317 of 317 passed."
         - "Ubuntu 24.04 on WSL2 (GCC 13.3.0, Python 3.12.3) from the published release, empty directory, 80f4b56: configure 156 s, fetch 10 s, check 1 s, test 42 s, every step rc 0; archive d664a0b6... and MuJoCo matched, MANIFEST matched, 317 of 317 passed."
         - "Windows 11 (MSVC 19.44, Python 3.12.10, vcvars64) from the published release, empty directory, 80f4b56: configure 415 s, fetch 9 s, check 2 s, rc 0; archive b6c10453... and MuJoCo matched, MANIFEST matched. The first test step stopped before any test ran (rc 1): ctest's test discovery timed out on test_mujoco_mount.exe. The test step alone, run again in the same folder with nothing changed: rc 0, 90 s, 317 of 317 passed."
-        - "On that PC, listing the tests of test_mujoco_mount.exe took 6.35 s; CMake's discovery timeout is 5 s by default and the tests set no other. Why the program starts slowly was not examined. If the test step stops with \"Process terminated due to timeout\" during discovery, run it again."
+        - "On that PC, listing the tests of test_mujoco_mount.exe took 6.35 s; CMake's discovery timeout is 5 s by default and the tests set no other then. Why the program starts slowly was not examined."
+        - "hakoniwa-sensor-pro 5d180fc, pinned since 5632073, allows 60 s. With it and the same published archives, each from a new empty directory: Windows 11 (MSVC 19.44, Python 3.12.10) configure 386 s, fetch 9 s, check 1 s, test 110 s, the test step passed on its first run; macOS arm64 configure 170 s, fetch 22 s, test 23 s; 317 of 317 passed on both."
     - id: macos_v1_0_0_local_archive
       status: verified
       evidence:
@@ -132,7 +133,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/hakoniwa-sensor-pro.git
-      revision: fda32491f876dec4c7baee08517b460208b360ee
+      revision: 5d180fc6c98921c57acb5f516b3f41d910d9870a
     required_artifacts:
       - path: tools/run-tests.py
         kind: file
@@ -267,5 +268,5 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/hakoniwa-sensor-pro
     path: docs/running-tests.md
-    revision: fda32491f876dec4c7baee08517b460208b360ee
+    revision: 5d180fc6c98921c57acb5f516b3f41d910d9870a
     description: The release-test procedure this Recipe automates.
