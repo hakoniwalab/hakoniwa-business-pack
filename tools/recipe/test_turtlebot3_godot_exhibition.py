@@ -64,7 +64,7 @@ class TurtleBot3GodotExhibitionTest(unittest.TestCase):
 
     def test_runtime_requirements_pin_pygame(self):
         self.assertTrue(recipe.RUNTIME_REQUIREMENTS.is_file())
-        self.assertIn("pygame==2.6.1", recipe.RUNTIME_REQUIREMENTS.read_text(encoding="utf-8"))
+        self.assertIn("pygame-ce==2.5.8", recipe.RUNTIME_REQUIREMENTS.read_text(encoding="utf-8"))
 
     def test_godot_ready_marker_waits_for_hakoniwa_sync(self):
         self.assertIn("simulation_ready.connect", recipe.MONITOR_GD)

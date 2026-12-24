@@ -120,6 +120,18 @@ class PythonPackageTest(unittest.TestCase):
         self.assertEqual(self.remove("mujoco-core==4.2.0", {}), [])
         self.assertEqual(self.remove("scipy", old), [])
 
+    def test_pygame_and_pygame_ce_replace_each_other(self):
+        old, new = {"pygame": "2.6.1"}, {"pygame-ce": "2.5.8"}
+        self.assertEqual(self.remove("pygame-ce==2.5.8", old), ["pygame"])
+        self.assertEqual(self.remove("pygame==2.6.1", new), ["pygame-ce"])
+        self.assertEqual(self.remove("pygame-ce==2.5.8", new), [])
+        self.assertEqual(self.remove("pygame-ce==2.5.8", {**old, **new}), ["pygame", "pygame-ce"])
+
+    def test_a_family_that_is_right_stays(self):
+        both = "mujoco-core==4.2.0\npygame-ce==2.5.8"
+        self.assertEqual(self.remove(both, {"mujoco-core": "4.2.0", "pygame": "2.6.1"}), ["pygame"])
+        self.assertEqual(self.remove(both, {"mujoco": "3.16.0", "pygame-ce": "2.5.8"}), ["mujoco"])
+
 
 class RecipeTest(unittest.TestCase):
     def test_the_recipe_names_the_version_file_and_the_purposes(self):
