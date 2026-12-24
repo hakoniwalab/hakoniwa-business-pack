@@ -462,7 +462,7 @@ artifacts:
 missing_pieces:
   - Re-verify browser wind and rotor-fault injection after regenerating the Recipe workspace.
   - Native Linux runtime validation.
-  - Native Windows runtime validation and confirmation of distributed executable names.
+  - Native Windows is not available. Hakoniwa Drone no longer provides Windows binaries (withdrawn 2026-12-24); use WSL2.
 
 demo:
   profiles:

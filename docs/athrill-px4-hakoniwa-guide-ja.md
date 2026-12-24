@@ -210,7 +210,7 @@ Gazebo 版では、まれに途中で止まる現象を 1 回確認していま�
 ## 制限
 
 - macOS では箱庭ドローン v5.2.0 の mac 用ライブラリが macOS 27.2 以降を必要とします。それより前の macOS では動きません。
-- Windows ネイティブは対象外です（WSL2 の Ubuntu を使います）。Windows ネイティブで Hawkeye だけを使う別の Recipe が [こちら](athrill-px4-hawkeye-guide-ja.md) にあります（未検証）。WSL2 では、検証した PC で RTF 約 0.9 と実時間をわずかに下回りました。Windows 側からの見方は [WSL2 から Windows 側の Hawkeye / QGC に送る](#wsl2-から-windows-側の-hawkeye--qgc-に送る) を参照してください。
+- Windows ネイティブは対象外です（WSL2 の Ubuntu を使います）。箱庭ドローンの Windows 用バイナリは提供していません。WSL2 では、検証した PC で RTF 約 0.9 と実時間をわずかに下回りました。Windows 側からの見方は [WSL2 から Windows 側の Hawkeye / QGC に送る](#wsl2-から-windows-側の-hawkeye--qgc-に送る) を参照してください。
 - 模擬ボードは Pixhawk 4 です。モーターは FMU 出力の PWM で駆動します。DShot の ESC やモーター停止の模擬は、athrill-target-stm32 の [docs/dshot.md](https://github.com/hakoniwalab/athrill-target-stm32/blob/main/docs/dshot.md) と Athrill Studio の Recipe（`athrill-studio-px4-motor-fault`）にあります。
 - この手順で観察するのはソフトウェア上の飛行です。実機の性能を保証するものではありません。
 - 箱庭ドローンの機体はプロセスの中にあるので、MuJoCo のビューアや、別のプロセスの箱庭アセットとしての機体は使いません。2 アセット構成（箱庭ドローンの機体サービスを別プロセスで動かす）は Recipe `athrill-pixhawk-px4-hakoniwa-x500` です。

@@ -654,8 +654,6 @@ def prepare_native_distribution(
         raise RecipeError(
             f"Drone Core {PUBLIC_DRONE_RELEASE} has no native archive for {system_name}"
         )
-    workspace_evidence = prepare_drone_workspace(drone_root)
-
     archive_name, expected_sha256 = profile
     url = (
         "https://github.com/toppers/hakoniwa-drone-core/releases/download/"
@@ -663,6 +661,12 @@ def prepare_native_distribution(
     )
     resolved_cache_root = cache_root or work_dir(ROOT) / "downloads"
     archive = resolved_cache_root / "hakoniwa-drone-core" / PUBLIC_DRONE_RELEASE / archive_name
+    if system_name == "Windows" and not archive.is_file():
+        raise RecipeError(
+            "Hakoniwa Drone no longer provides Windows binaries (win.zip); "
+            "run this Recipe in Ubuntu 24.04 on WSL2"
+        )
+    workspace_evidence = prepare_drone_workspace(drone_root)
     try:
         native_mode = _verified_download(url, archive, expected_sha256)
         _safe_extract(archive, drone_root)

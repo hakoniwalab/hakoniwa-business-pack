@@ -96,7 +96,8 @@ target_environment:
       - hakoniwa-pdu-endpoint
       - hakoniwa-pdu-bridge-core
   notes:
-    - The same experiment YAML and Python operator are used on macOS, Linux, and Windows.
+    - The same experiment YAML and Python operator are used on macOS and Linux.
+    - Hakoniwa Drone no longer provides Windows binaries (withdrawn 2026-12-24); on Windows use Ubuntu 24.04 on WSL2.
     - Platform differences are limited to native executable names and dynamic-library search paths.
     - The single-host Recipe does not install or launch the distributed Hakoniwa Conductor Server/Client package.
 
@@ -395,7 +396,7 @@ connections:
         - Only drone-service-2..N receive --disable-conductor.
       validation_notes:
         - Native macOS E2E completed with 26 drones in one and two processes and with 200 drones in four processes.
-        - Linux and Windows native E2E remain to be revalidated with the v4.1.1 distribution.
+        - Linux native E2E remains to be revalidated with the v4.1.1 distribution.
   - from: hakoniwa-pdu-python
     to: hakoniwa-drone-core
     interface: api

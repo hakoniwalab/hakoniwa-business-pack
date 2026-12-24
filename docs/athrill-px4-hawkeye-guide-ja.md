@@ -1,5 +1,7 @@
 # Windows ネイティブの Athrill 上の PX4 で x500 を飛ばし、Hawkeye で見る
 
+> **この手順は今は使えません。** 箱庭ドローンの Windows 用バイナリ（`win.zip`）の提供を 2026-12-24 に終了したため、`build` が止まります。Windows では、WSL2 の Ubuntu 24.04 で [箱庭ドローン版のガイド](athrill-px4-hakoniwa-guide-ja.md) を使ってください。以下は提供していたときの手順です。
+
 > **このページは Windows x64 ネイティブ専用で、未検証です。** macOS と Linux（WSL2 を含む）では、Hawkeye は次の二つの Recipe の `start ... --udp` で使えます。ブラウザの 3D ビューと並べて見られます。
 > [箱庭ドローン版のガイド](athrill-px4-hakoniwa-guide-ja.md) ・ [Gazebo 版のガイド](athrill-px4-gazebo-guide-ja.md)
 

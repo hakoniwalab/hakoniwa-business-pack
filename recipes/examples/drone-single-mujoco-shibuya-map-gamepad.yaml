@@ -530,7 +530,7 @@ missing_pieces:
   - Component-owned machine-readable release manifest; this Recipe currently pins the v0.0.1 URL and SHA-256 directly.
   - Live collision and complete operator-lifecycle validation.
   - Native Linux validation.
-  - Native Windows validation.
+  - Native Windows is not available. Hakoniwa Drone no longer provides Windows binaries (withdrawn 2026-12-24); use WSL2.
 
 demo:
   profiles:

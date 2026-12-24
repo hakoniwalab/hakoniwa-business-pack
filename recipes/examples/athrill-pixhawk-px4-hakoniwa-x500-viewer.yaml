@@ -421,7 +421,7 @@ artifacts:
     path: work/recipes/athrill-pixhawk-px4-hakoniwa-x500-viewer/drone-core-bin
     platforms: [macos-arm64, linux-x86_64]
 missing_pieces:
-  - Native Windows is not covered here; athrill-pixhawk-px4-hakoniwa-x500-hawkeye is the native Windows Recipe (Hawkeye only, not tested).
+  - Native Windows is not covered here; use WSL2. The native Windows Recipe athrill-pixhawk-px4-hakoniwa-x500-hawkeye cannot run any more, because the Drone win.zip was withdrawn.
 demo:
   steps:
     - id: configure

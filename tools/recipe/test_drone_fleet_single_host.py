@@ -522,6 +522,20 @@ profiles:
             )
             self.assertEqual(experiment.drone_count, 200)
 
+    def test_prepare_native_on_windows_stops_before_any_download(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            with mock.patch.object(recipe, "prepare_drone_workspace") as workspace, mock.patch.object(
+                recipe.urllib.request, "urlopen"
+            ) as urlopen, self.assertRaisesRegex(
+                recipe.RecipeError, "no longer provides Windows binaries"
+            ):
+                recipe.prepare_native_distribution(
+                    root / "drone", "Windows", cache_root=root / "downloads"
+                )
+            workspace.assert_not_called()
+            urlopen.assert_not_called()
+
     def test_prepare_native_downloads_verifies_and_extracts_linux_release(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

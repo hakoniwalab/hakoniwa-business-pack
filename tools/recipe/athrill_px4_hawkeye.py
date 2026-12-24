@@ -10,7 +10,6 @@ import argparse
 import importlib.util
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +23,7 @@ from athrill_pixhawk import (
     extract_drone_archive,
     host_release,
     must,
+    require_drone_archive,
     run,
     sha256,
     verify_sha256,
@@ -34,7 +34,8 @@ RECIPE = ROOT / "recipes/examples" / f"{RECIPE_ID}.yaml"
 EXAMPLE = Path("examples/px4-hakoniwa")
 FIRMWARE = "px4_fmu-v5_default.elf"
 FIRMWARE_URL = f"https://github.com/hakoniwalab/athrill-target-stm32/releases/download/v1.1.0/{FIRMWARE}"
-DRONE_URL = "https://github.com/toppers/hakoniwa-drone-core/releases/download/v5.2.0"
+# The v5.2.0 win.zip with the C++ import library (published 2026-12-13, withdrawn 2026-12-24).
+DRONE_SHA256 = "6c3cc1df69dbda2964058f109ec5125391b27a2373423be18ea78ad0e82e830b"
 ELF_SHA256 = PROFILES["px4-hakoniwa"]["firmware_sha256"]
 WINDOWS_DEVICE_REVISION = "ce3c5c8548ae5ca3be533c546f3f826232d6709d"  # athrill-device with PR #195 (merged)
 
@@ -83,19 +84,13 @@ def require_windows(host: dict[str, str]) -> None:
 
 
 def prepare_drone(inputs: Path, drone_source: Path) -> Path:
-    # The Windows asset was republished to add the C++ import library.
-    sidecar = inputs / "win.zip.sha256"
-    download(f"{DRONE_URL}/{sidecar.name}", sidecar)
-    line = sidecar.read_text(encoding="utf-8").split()
-    if not line or not re.fullmatch(r"[0-9a-fA-F]{64}", line[0]):
-        raise RecipeError("Invalid published win.zip SHA-256")
-
     archive_path = inputs / "win.zip"
-    checked_download(f"{DRONE_URL}/win.zip", archive_path, line[0].lower())
+    require_drone_archive(archive_path)
+    verify_sha256(archive_path, DRONE_SHA256, archive_path.name)
     drone = inputs / "hakoniwa-drone-core"
     extract_drone_archive(archive_path, drone)
     if not (drone / "win/hako_service_c.lib").is_file():
-        raise RecipeError("Windows needs the republished Drone v5.2.0 win.zip with hako_service_c.lib")
+        raise RecipeError("the Drone v5.2.0 win.zip has no hako_service_c.lib")
     shutil.copytree(drone_source / "include", drone / "include")
     return drone
 
@@ -127,6 +122,7 @@ def build(work: Path, roots: dict[str, Path]) -> None:
     build_dir = work / "build"
     inputs.mkdir(parents=True, exist_ok=True)
     build_dir.mkdir(parents=True, exist_ok=True)
+    require_drone_archive(inputs / "win.zip")
     checked_download(FIRMWARE_URL, inputs / FIRMWARE, ELF_SHA256)
     drone = prepare_drone(inputs, roots["hakoniwa-drone-core"])
     core = roots["hakoniwa-core-pro"]
