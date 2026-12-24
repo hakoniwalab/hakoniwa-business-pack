@@ -292,7 +292,7 @@ dependencies:
       notes: Produces PLATEAU City Worlds through the Business Pack City World Web UI and the mjcf_colliders2glb.py collider view; tools/route_surface_preview.py imports its city_pipeline.
     - name: Game controller
       type: runtime
-      notes: PS5 or PS4 controller for rc control (pygame 2.6.1).
+      notes: PS5 or PS4 controller for rc control (pygame-ce 2.5.8).
 
 platforms:
   supported:

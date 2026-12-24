@@ -180,8 +180,8 @@ runtime_dependencies:
     interpreter: work/foundation/install/python
     requirements: recipes/requirements/drone-single-mujoco-threejs-gamepad.txt
     packages:
-      - name: pygame
-        version: 2.6.1
+      - name: pygame-ce
+        version: 2.5.8
         purpose: Read PS4/PS5 controller events from rc-custom.py.
 
 agency_boundary:

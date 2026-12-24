@@ -224,21 +224,25 @@ def install(version: str, work_root: Path, purposes: tuple[str, ...] = ("physics
     return target
 
 
-PYTHON_PACKAGES = ("mujoco", "mujoco-core")
+# Python packages that write the same folder (mujoco/, pygame/); only one of a family may be installed.
+PYTHON_PACKAGE_FAMILIES = (("mujoco", "mujoco-core"), ("pygame", "pygame-ce"))
 
 
 def python_packages_to_remove(python: Path, requirements: Path) -> list[str]:
-    """The MuJoCo Python packages to uninstall before pip installs the requirements.
+    """The Python packages to uninstall before pip installs the requirements.
 
     Up to 3.x `mujoco` holds the files itself; from 4.0 they are in `mujoco-core`. Both write
     the same mujoco/ folder and pip does not know it: one over the other leaves plugins of
-    both versions, and `import mujoco` fails."""
+    both versions, and `import mujoco` fails. `pygame-ce` replaces `pygame` in pygame/ the
+    same way. Only families that the requirements pin are looked at."""
+    names = "|".join(re.escape(name) for family in PYTHON_PACKAGE_FAMILIES for name in family)
     wanted = {}
     for line in requirements.read_text(encoding="utf-8").splitlines():
-        match = re.match(r"(mujoco|mujoco-core)==([^\s;#]+)", line.strip())
+        match = re.match(rf"({names})==([^\s;#]+)", line.strip())
         if match:
             wanted[match[1]] = match[2]
-    if not wanted:
+    families = [family for family in PYTHON_PACKAGE_FAMILIES if wanted.keys() & set(family)]
+    if not families:
         return []
     result = subprocess.run(
         [str(python), "-c",
@@ -247,12 +251,15 @@ def python_packages_to_remove(python: Path, requirements: Path) -> list[str]:
          "for name in sys.argv[1:]:\n"
          "    try: found[name] = m.version(name)\n"
          "    except m.PackageNotFoundError: pass\n"
-         "print(json.dumps(found))", *PYTHON_PACKAGES],
+         "print(json.dumps(found))", *(name for family in families for name in family)],
         text=True, encoding="utf-8", capture_output=True, check=True)
     installed = json.loads(result.stdout)
-    if all(wanted.get(name) == version for name, version in installed.items()):
-        return []
-    return list(installed)
+    remove = []
+    for family in families:
+        present = [name for name in family if name in installed]
+        if any(wanted.get(name) != installed[name] for name in present):
+            remove += present
+    return remove
 
 
 def main() -> int:
