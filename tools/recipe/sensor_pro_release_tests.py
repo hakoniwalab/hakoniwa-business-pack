@@ -169,6 +169,11 @@ def fetch(local_archive: str | None = None) -> int:
             raise RecipeError(f"{source.name}: SHA-256 {sha256(archive)} is not the pinned {h['archive_sha256']}")
         print(f"{archive.name}: OK (local, sha256 {h['archive_sha256'][:12]}...)")
     else:
+        if WINDOWS and not (downloads / f"{name}.zip").is_file():
+            raise RecipeError(
+                "Hakoniwa Sensor PRO no longer provides Windows binaries; run this Recipe in Ubuntu 24.04 on WSL2, "
+                "or pass an archive you already have with --archive"
+            )
         archive = download_checked(f"{RELEASE}/{name}.zip", downloads / f"{name}.zip", h["archive_sha256"])
     package = download_checked(f"{MUJOCO_RELEASE}/{h['mujoco']}", downloads / h["mujoco"], h["mujoco_sha256"])
     if RUNTIME.exists():

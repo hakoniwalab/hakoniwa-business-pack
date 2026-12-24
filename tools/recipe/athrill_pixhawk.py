@@ -312,12 +312,25 @@ def _fetch_firmware(profile: dict) -> Path:
     return destination
 
 
+def require_drone_archive(archive_path: Path) -> None:
+    """Hakoniwa Drone publishes no Windows binaries; only an archive already in place can be used."""
+    if archive_path.name == "win.zip" and not archive_path.is_file():
+        raise RecipeError(
+            "Hakoniwa Drone no longer provides Windows binaries (win.zip); "
+            "run this Recipe in Ubuntu 24.04 on WSL2"
+        )
+
+
+def drone_archive_path(profile: dict) -> Path:
+    inputs = workspace(profile) / "inputs" / f"hakoniwa-drone-core-{profile['drone_release']}"
+    return inputs / host_release()["archive"]
+
+
 def _fetch_drone(profile: dict) -> Path:
-    contract = host_release()
-    archive_name = contract["archive"]
     release = profile["drone_release"]
-    inputs = workspace(profile) / "inputs" / f"hakoniwa-drone-core-{release}"
-    archive_path = inputs / archive_name
+    archive_path = drone_archive_path(profile)
+    archive_name = archive_path.name
+    require_drone_archive(archive_path)
     base = f"https://github.com/toppers/hakoniwa-drone-core/releases/download/{release}"
     if not archive_path.is_file():
         download(f"{base}/{archive_name}", archive_path)
@@ -390,6 +403,8 @@ def fetch(profile: dict) -> int:
     if profile.get("inproc"):
         require_inproc_host()
         checkout = Path(load_variables(profile)["HAKO_DRONE_CHECKOUT"])
+    if profile.get("drone_release"):
+        require_drone_archive(drone_archive_path(profile))
     _fetch_firmware(profile)
     if profile.get("drone_release"):
         _fetch_drone(profile)

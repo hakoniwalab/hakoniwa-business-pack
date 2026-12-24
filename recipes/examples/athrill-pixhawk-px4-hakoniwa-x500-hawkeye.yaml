@@ -13,11 +13,12 @@ goal:
     viewer choice (start --udp) of athrill-pixhawk-px4-hakoniwa-x500-viewer and
     athrill-pixhawk-px4-gazebo-x500-viewer, which also draw the physics in a browser.
 feasibility:
-  status: partially_feasible
+  status: not_feasible
   confidence: medium
   rationale:
     - The pinned quickstart defines the software-only build, staging and launch contracts.
-    - Native Windows needs the athrill-device PR 195 source and the v5.2.0 win.zip with the C++ import library.
+    - Hakoniwa Drone no longer provides Windows binaries (withdrawn 2026-12-24), so the v5.2.0 win.zip this Recipe needs cannot be downloaded. Use athrill-pixhawk-px4-hakoniwa-x500-viewer in Ubuntu 24.04 on WSL2.
+    - Someone who already has that win.zip can place it in the Recipe inputs directory; the source build with MSVC is unchanged.
 validation:
   status: not_tested
   summary: The composed Recipe and flight have yet to be run on native Windows.
@@ -194,7 +195,7 @@ artifacts:
 platform_notes:
   windows:
     - Native Windows x64 is not_tested. The build uses athrill-device ce3c5c8, which includes PR 195.
-    - Requires Visual Studio 2022 C++, vcpkg and the republished Drone v5.2.0 win.zip with hako_service_c.lib.
+    - Requires Visual Studio 2022 C++, vcpkg and the withdrawn Drone v5.2.0 win.zip with hako_service_c.lib.
 missing_pieces:
   - Record a clean build, launch, telemetry reception, takeoff, landing and shutdown on native Windows.
   - The browser view of the physics and the --udp option of athrill_pixhawk.py are not available on native Windows.

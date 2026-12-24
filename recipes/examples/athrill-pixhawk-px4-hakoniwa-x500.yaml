@@ -14,7 +14,7 @@ feasibility:
   confidence: high
   rationale:
     - athrill-target-stm32 documents the two-asset Hakoniwa link and supplies the first-boot, route-flight, SD extraction and ULog analysis tools.
-    - Hakoniwa Drone v5.2.0 publishes native x500 aircraft-service archives for macOS arm64, Linux x86_64 and Windows x64.
+    - Hakoniwa Drone v5.2.0 publishes native x500 aircraft-service archives for macOS arm64 and Linux x86_64. The Windows archive was withdrawn on 2026-12-24.
     - Foundation builds athrill3 with JIT and tick skip from pinned source on each host rather than relying on a release executable; the Hakoniwa link is the sensor device plugin.
     - The Recipe keeps firmware state, native builds, release archives, Launcher state and logs inside the Business Pack workspace.
 validation:
@@ -306,7 +306,8 @@ platform_notes:
   linux:
     - Native x86_64; Foundation lib is prepended to LD_LIBRARY_PATH for both assets because lnx.zip omits Core libraries.
   windows:
-    - Native Windows x64 status is not tested.
+    - Hakoniwa Drone no longer provides Windows binaries (withdrawn 2026-12-24), so fetch stops on native Windows. Use Ubuntu 24.04 on WSL2.
+    - Native Windows x64 status is not tested. The steps below apply only with a win.zip that is already in the Recipe inputs directory.
     - Install the Visual Studio Desktop development with C++ workload and Ninja.
     - Register vcpkg with tools/foundation.py toolchain before configure.
     - Install Git for Windows; the helper discovers Program Files/Git/bin/sh.exe or Program Files/Git/usr/bin/sh.exe.

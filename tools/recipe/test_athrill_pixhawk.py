@@ -32,6 +32,15 @@ class AthrillPixhawkRecipeTest(unittest.TestCase):
         with self.assertRaisesRegex(recipe.RecipeError, "unsupported host"):
             recipe.host_release("Linux", "aarch64")
 
+    def test_windows_drone_archive_is_not_downloaded(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            archive = Path(temporary) / "win.zip"
+            with self.assertRaisesRegex(recipe.RecipeError, "no longer provides Windows binaries"):
+                recipe.require_drone_archive(archive)
+            archive.write_bytes(b"already here")
+            recipe.require_drone_archive(archive)
+            recipe.require_drone_archive(Path(temporary) / "lnx.zip")
+
     def test_sha256_check_accepts_match_and_rejects_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "archive.zip"

@@ -88,7 +88,7 @@ repositories.
 
 - [Athrill Pixhawk 4 PX4 with the Gazebo x500 in process, QGroundControl and a browser view](examples/athrill-pixhawk-px4-gazebo-x500-viewer.yaml) runs the stock PX4 ELF with gz-sim 10 inside the Athrill process (not PX4 SITL), flown from QGroundControl at real time and drawn in the browser. `start --udp` adds PX4 Hawkeye as a second viewer (the firmware's MAVLink estimate next to the physics truth in the browser). [日本語ガイド](../docs/athrill-px4-gazebo-guide-ja.md)
 - [Athrill Pixhawk 4 PX4 with the Hakoniwa Drone x500 in process, QGroundControl and a browser view](examples/athrill-pixhawk-px4-hakoniwa-x500-viewer.yaml) is the same flight with the other physics: Hakoniwa Drone v5.2.0's x500 (MuJoCo, non-commercial license) inside the Athrill process, flown from QGroundControl and drawn in the browser. `start --udp` adds PX4 Hawkeye as a second viewer (the firmware's MAVLink estimate next to the physics truth in the browser). [日本語ガイド](../docs/athrill-px4-hakoniwa-guide-ja.md)
-- [Athrill Pixhawk 4 PX4 with in-process Hakoniwa x500 and Hawkeye on native Windows](examples/athrill-pixhawk-px4-hakoniwa-x500-hawkeye.yaml) is for native Windows x64 only (not tested, no browser view); on macOS, Linux and WSL2 use `start --udp` of the two Recipes above. [日本語ガイド](../docs/athrill-px4-hawkeye-guide-ja.md)
+- [Athrill Pixhawk 4 PX4 with in-process Hakoniwa x500 and Hawkeye on native Windows](examples/athrill-pixhawk-px4-hakoniwa-x500-hawkeye.yaml) no longer runs, because the Windows binaries of Hakoniwa Drone were withdrawn; on macOS, Linux and WSL2 use `start --udp` of the two Recipes above. [日本語ガイド](../docs/athrill-px4-hawkeye-guide-ja.md)
 
 ## Generate The Human-Facing Recipe Guide
 
