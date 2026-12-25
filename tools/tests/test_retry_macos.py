@@ -31,6 +31,7 @@ class RetryMacTest(unittest.TestCase):
                              head_repository=dict(id=9, owner=dict(login="fork")),
                              html_url="https://github.com/org/project/actions/runs/12")
         self.main_sha = "abc"
+        self.active = []
         self.latest = [self.run_data.copy()]
         self.head = dict(repo=dict(id=9), ref="ci/a+b", sha="abc")
         self.pulls = [dict(number=5, base=dict(ref="main"), head=self.head)]
@@ -66,6 +67,9 @@ class RetryMacTest(unittest.TestCase):
             rows = self.prior
         elif path == f"{ROOT}/actions/workflows/42/runs?event=pull_request&head_sha=abc&per_page=100":
             rows = self.latest
+        elif path.startswith(f"{ROOT}/actions/workflows/42/runs?branch=main&status="):
+            status = parse_qs(urlparse(path).query)["status"][0]
+            rows = [r for r in self.active if r["status"] == status]
         elif path in (f"{CHECKS}/901/annotations?per_page=100", f"{CHECKS}/902/annotations?per_page=100"):
             rows = self.annotations
         else:
@@ -114,6 +118,20 @@ class RetryMacTest(unittest.TestCase):
         self.latest.pop()
         self.inspect()
         self.post.assert_not_called()
+
+    def test_older_active_main_attempt_blocks_push_retry(self):
+        self.main_push()
+        for status in ("requested", "waiting", "pending", "queued", "in_progress"):
+            for event in ("push", "workflow_dispatch"):
+                with self.subTest(status=status, event=event):
+                    self.active = [dict(self.run_data, id=9, event=event, status=status,
+                                        run_attempt=2, head_sha="older")]
+                    self.inspect()
+                    self.post.assert_not_called()
+        self.active = [dict(self.run_data, id=8, event="pull_request", status="in_progress"),
+                       dict(self.run_data, id=9, head_repository=None, status="queued")]
+        self.inspect()
+        self.post.assert_called_once()
 
     def test_newer_manual_main_run_blocks_push_retry(self):
         self.main_push()

@@ -78,14 +78,24 @@ def latest_pr_run(root, run, path):
 def latest_main_run(root, path):
     # A fork PR can also have head_branch=main. Only push and dispatch
     # runs from this repository share the main ref's concurrency group.
+    def on_main(candidate):
+        repo = (candidate["head_repository"] or {}).get("full_name")
+        return (candidate["event"] in ("push", "workflow_dispatch")
+                and candidate["head_branch"] == "main" and root == f"repos/{repo}")
+
+    # Reruns retain the original run ID and creation date. Check active
+    # attempts separately so a retry cannot cancel an older manual rerun.
+    for status in ("requested", "waiting", "pending", "queued", "in_progress"):
+        url = f"{path}?branch=main&status={status}&per_page=100"
+        if any(on_main(candidate) for candidate in pages(url, "workflow_runs")):
+            return None
+
     page = 1
     while True:
         url = f"{path}?branch=main&per_page=100&page={page}"
         runs = json.loads(subprocess.check_output(["gh", "api", url], text=True))["workflow_runs"]
         for candidate in runs:
-            repo = (candidate["head_repository"] or {}).get("full_name")
-            if (candidate["event"] in ("push", "workflow_dispatch")
-                    and candidate["head_branch"] == "main" and root == f"repos/{repo}"):
+            if on_main(candidate):
                 return candidate
         if len(runs) < 100:
             return None
