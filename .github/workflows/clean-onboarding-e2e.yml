@@ -176,11 +176,29 @@ jobs:
           ${{ env.RECIPE_WORK }}/config/foundation-requirements.yaml
 
       - name: Materialize Recipe Foundation through the supported entry point
-        run: >-
-          python tools/workspace.py run --
-          python tools/recipe.py configure --recipe ${{ env.RECIPE }}
-          --foundation-requirements
-          ${{ env.RECIPE_WORK }}/config/foundation-requirements.yaml
+        shell: bash
+        run: |
+          HAKO_FOUNDATION_TIMING_REPORT="$RUNNER_TEMP/foundation-timings.md" \
+            python tools/workspace.py run -- \
+            python tools/recipe.py configure --recipe "$RECIPE" \
+            --foundation-requirements "$RECIPE_WORK/config/foundation-requirements.yaml"
+
+      - name: Publish Foundation timings even after a failed command
+        if: always() && !cancelled()
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/foundation-timings.md"
+          if [[ ! -s "$report" ]]; then
+            echo "::warning::No Foundation commands were recorded"
+            exit 0
+          fi
+          {
+            echo "### Foundation operations ($RUNNER_OS)"
+            echo
+            echo "| Component | Operation | Seconds | Exit code |"
+            echo "| --- | --- | ---: | ---: |"
+            cat "$report"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Validate Foundation-owned Workspace runtime
         run: python tools/workspace.py doctor

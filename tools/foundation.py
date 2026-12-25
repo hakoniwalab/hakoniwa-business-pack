@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 import re
 import runpy
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -130,6 +132,29 @@ from foundation_lib.build import (
 )
 
 
+def _run_component_command(
+    component: str, operation: str, command: list[str], source: Path
+) -> subprocess.CompletedProcess:
+    """Optionally stream per-operation timings, including failed commands."""
+    report = os.environ.get("HAKO_FOUNDATION_TIMING_REPORT")
+    if not report:
+        return subprocess.run(command, cwd=source, check=False)
+
+    started = time.monotonic()
+    status = "error"
+    try:
+        result = subprocess.run(command, cwd=source, check=False)
+        status = str(result.returncode)
+        return result
+    finally:
+        elapsed = time.monotonic() - started
+        try:
+            with Path(report).open("a", encoding="utf-8") as stream:
+                stream.write(f"| {component} | {operation} | {elapsed:.2f} | {status} |\n")
+        except OSError as exc:
+            print(f"Warning: cannot write Foundation timings: {exc}", file=sys.stderr)
+
+
 def execute_build_plan(plan: dict, paths: WorkspacePaths) -> dict:
     if plan["blocked"]:
         raise FoundationError(
@@ -168,21 +193,22 @@ def execute_build_plan(plan: dict, paths: WorkspacePaths) -> dict:
             from foundation_lib.update import clean_build_tree
 
             clean_build_tree(paths, action["component"])
-        for command in component_commands(
+        commands = component_commands(
             action["component"],
             source,
             action["operations"],
             paths,
             action.get("requirements"),
             action.get("local_sources", plan.get("local_sources")),
-        ):
+        )
+        for operation, command in zip(action["operations"], commands, strict=True):
             if Path(command[0]) != python:
                 raise FoundationError(
                     f"{action['component']}: component command does not use "
                     f"Foundation Python: {command[0]}"
                 )
             print(f"> {subprocess.list2cmdline(command)}", flush=True)
-            result = subprocess.run(command, cwd=source, check=False)
+            result = _run_component_command(action["component"], operation, command, source)
             if result.returncode != 0:
                 message = (
                     f"{action['component']} command failed "
@@ -208,7 +234,9 @@ def execute_build_plan(plan: dict, paths: WorkspacePaths) -> dict:
                     "-DCMAKE_POSITION_INDEPENDENT_CODE:BOOL=ON",
                 ]
                 print(f"> {subprocess.list2cmdline(configure_pic)}", flush=True)
-                if subprocess.run(configure_pic, cwd=source, check=False).returncode:
+                if _run_component_command(
+                    action["component"], "configure PIC", configure_pic, source
+                ).returncode:
                     raise FoundationError("hakoniwa-pdu-endpoint PIC configuration failed")
             if action["component"] == "hakoniwa-core-pro":
                 normalize_core_config_for_windows(
