@@ -1,4 +1,4 @@
-"""Exercise retry decisions offline, including PRs from forks."""
+"""Exercise retry decisions offline for fork PRs and main pushes."""
 
 from contextlib import redirect_stdout
 import io
@@ -30,10 +30,14 @@ class RetryMacTest(unittest.TestCase):
                              head_branch="ci/a+b", pull_requests=[],
                              head_repository=dict(id=9, owner=dict(login="fork")),
                              html_url="https://github.com/org/project/actions/runs/12")
+        self.main_sha = "abc"
+        self.active = []
         self.latest = [self.run_data.copy()]
         self.head = dict(repo=dict(id=9), ref="ci/a+b", sha="abc")
-        self.jobs = [dict(id=84, status="completed", conclusion="cancelled", labels=["macos-15"],
+        self.pulls = [dict(number=5, base=dict(ref="main"), head=self.head)]
+        self.jobs = [dict(id=84, name="Mac", status="completed", conclusion="cancelled", labels=["macos-15"],
                           steps=[], runner_id=0, runner_name="", check_run_url=f"{CHECKS}/901")]
+        self.prior = self.jobs.copy()
         self.annotations = [
             dict(path=".github", annotation_level="failure", message=retry.NO_RUNNER),
             dict(path=".github", annotation_level="notice", message=retry.CAPACITY),
@@ -51,18 +55,29 @@ class RetryMacTest(unittest.TestCase):
         self.assertEqual(args[:2], ["gh", "api"])
         self.assertTrue(text)
         if args[2] != "--paginate":
-            self.assertEqual(args[2], f"{ROOT}/actions/workflows/42/runs?event=pull_request&head_sha=abc&per_page=1")
-            return json.dumps(dict(workflow_runs=self.latest))
+            if args[2] == f"{ROOT}/git/ref/heads/main":
+                return json.dumps({"object": {"sha": self.main_sha}})
+            page = int(parse_qs(urlparse(args[2]).query)["page"][0])
+            self.assertEqual(args[2], f"{ROOT}/actions/workflows/42/runs?branch=main&per_page=100&page={page}")
+            return json.dumps(dict(workflow_runs=self.latest[(page - 1) * 100:page * 100]))
         path = args[3]
         if path == f"{RUN}/attempts/{self.run_data['run_attempt']}/jobs?per_page=100":
             rows = self.jobs
+        elif path == f"{RUN}/attempts/1/jobs?per_page=100":
+            rows = self.prior
+        elif path == f"{ROOT}/actions/workflows/42/runs?event=pull_request&head_sha=abc&per_page=100":
+            rows = self.latest
+        elif path.startswith((f"{ROOT}/actions/workflows/42/runs?branch=main&status=",
+                              f"{ROOT}/actions/workflows/42/runs?event=pull_request&status=")):
+            status = parse_qs(urlparse(path).query)["status"][0]
+            rows = [r for r in self.active if r["status"] == status]
         elif path in (f"{CHECKS}/901/annotations?per_page=100", f"{CHECKS}/902/annotations?per_page=100"):
             rows = self.annotations
         else:
             self.assertEqual(path.split("?")[0], f"{ROOT}/pulls")
             self.assertEqual(parse_qs(urlparse(path).query),
-                             dict(state=["open"], base=["main"], head=["fork:ci/a+b"]))
-            rows = [dict(head=self.head)]
+                             dict(state=["open"], head=["fork:ci/a+b"]))
+            rows = self.pulls
         return "\n".join(map(json.dumps, rows))
 
     def inspect(self, **options):
@@ -70,9 +85,123 @@ class RetryMacTest(unittest.TestCase):
             message = retry.summarize(ROOT, self.run_data, **options)
         return output.getvalue() + message
 
+    def main_push(self):
+        self.run_data.update(event="push", head_branch="main", head_repository={"full_name": "org/project"},
+                             path=".github/workflows/validate-business-pack.yml")
+        self.latest = [self.run_data.copy()]
+
+    def test_main_push_retries_only_current_attempt(self):
+        self.main_push()
+        for path in retry.WORKFLOWS:
+            self.run_data["path"] = self.latest[0]["path"] = path
+            self.inspect()
+            self.post.assert_called_once_with(
+                ["gh", "api", "--method", "POST", "--silent", f"{RUN}/rerun-failed-jobs"], check=True)
+            self.post.reset_mock()
+        for change in (dict(id=13), dict(status="queued"), dict(run_attempt=2)):
+            with mock.patch.dict(self.latest[0], change):
+                self.inspect()
+                self.post.assert_not_called()
+        self.main_sha = "newer"
+        self.inspect()
+        self.post.assert_not_called()
+
+    def test_main_push_skips_unrelated_runs_across_pages(self):
+        self.main_push()
+        self.latest[:0] = [dict(self.run_data, id=15, event="pull_request",
+                                head_repository={"full_name": "fork/project"})] * 100 + [
+            dict(self.run_data, id=14, event="pull_request"),
+            dict(self.run_data, id=13, head_repository={"full_name": "other/project"}),
+        ]
+        self.inspect()
+        self.post.assert_called_once()
+        self.post.reset_mock()
+        self.latest.pop()
+        self.inspect()
+        self.post.assert_not_called()
+
+    def test_active_older_pr_attempt_blocks_retry_across_commits(self):
+        older = dict(self.run_data, id=9, head_sha="older", run_attempt=2)
+        for status in ("requested", "waiting", "pending", "queued", "in_progress"):
+            for links in ([], [dict(number=5)]):
+                self.active = [dict(older, status=status, pull_requests=links)]
+                self.inspect()
+                self.post.assert_not_called()
+        self.active = [dict(older, status="queued", pull_requests=[dict(number=8)]),
+                       dict(older, status="in_progress", head_branch="other"),
+                       dict(older, status="waiting", head_repository=dict(id=10))]
+        self.inspect()
+        self.post.assert_called_once()
+
+    def test_older_active_main_attempt_blocks_push_retry(self):
+        self.main_push()
+        for status in ("requested", "waiting", "pending", "queued", "in_progress"):
+            for event in ("push", "workflow_dispatch"):
+                with self.subTest(status=status, event=event):
+                    self.active = [dict(self.run_data, id=9, event=event, status=status,
+                                        run_attempt=2, head_sha="older")]
+                    self.inspect()
+                    self.post.assert_not_called()
+        self.active = [dict(self.run_data, id=8, event="pull_request", status="in_progress"),
+                       dict(self.run_data, id=9, head_repository=None, status="queued")]
+        self.inspect()
+        self.post.assert_called_once()
+
+    def test_newer_manual_main_run_blocks_push_retry(self):
+        self.main_push()
+        self.latest.insert(0, dict(self.run_data, id=13, event="workflow_dispatch", status="in_progress"))
+        self.inspect()
+        self.post.assert_not_called()
+
+    def test_same_sha_on_other_branches_or_forks_is_independent(self):
+        self.latest[:0] = [
+            dict(self.run_data, id=16, head_repository=None),
+            dict(self.run_data, id=15, head_repository=dict(id=99)),
+            dict(self.run_data, id=14, head_branch="other"),
+        ]
+        self.inspect()
+        self.post.assert_called_once()
+
+    def test_same_head_with_different_base_needs_the_matching_pr(self):
+        main = dict(number=5, base=dict(ref="main"))
+        other = dict(number=8, base=dict(ref="release"))
+        self.pulls.append(dict(other, head=self.head))
+        self.latest[0]["pull_requests"] = [main]
+        self.latest.insert(0, dict(self.run_data, id=23, pull_requests=[other]))
+        for links in ([], [other], [dict(main, number=9)], [main, other]):
+            with mock.patch.dict(self.run_data, pull_requests=links):
+                self.inspect()
+                self.post.assert_not_called()
+        self.run_data["pull_requests"] = [main]
+        self.inspect()
+        self.post.assert_called_once()
+
+    def test_partial_rerun_cannot_hide_an_earlier_failure(self):
+        self.run_data["run_attempt"] = self.latest[0]["run_attempt"] = 2
+        self.prior.append(dict(name="Windows", conclusion="failure"))
+        self.assertIn("earlier", self.inspect())
+        self.post.assert_not_called()
+        self.jobs.append(dict(name="Windows", conclusion="success"))
+        self.inspect()
+        self.post.assert_called_once()
+
+    def test_out_of_scope_push(self):
+        self.main_push()
+        for change in (dict(head_branch="feature"), dict(head_repository=None),
+                       dict(head_repository={"full_name": "fork/project"}), dict(run_attempt=3)):
+            with self.subTest(change=change), mock.patch.dict(self.run_data, change):
+                self.inspect()
+                self.post.assert_not_called()
+
+    def test_other_platforms_are_counted_only(self):
+        for platform in ("ubuntu", "windows"):
+            self.jobs[0]["labels"] = [platform + "-latest"]
+            self.assertIn(f"Cancelled before startup ({platform}): 1", self.inspect())
+            self.post.assert_not_called()
+
     def test_retries_only_failed_jobs_in_one_request(self):
         self.jobs += [dict(self.jobs[0], id=85, labels=["macos-latest"], check_run_url=f"{CHECKS}/902"),
-                      dict(conclusion="success"), dict(conclusion="skipped")]
+                      dict(name="Linux", conclusion="success"), dict(name="Other", conclusion="skipped")]
         for attempt in (1, 2):
             self.run_data["run_attempt"] = self.latest[0]["run_attempt"] = attempt
             self.assertIn("2 cancelled, 1 skipped, 1 success", self.inspect())
