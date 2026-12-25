@@ -67,7 +67,8 @@ class RetryMacTest(unittest.TestCase):
             rows = self.prior
         elif path == f"{ROOT}/actions/workflows/42/runs?event=pull_request&head_sha=abc&per_page=100":
             rows = self.latest
-        elif path.startswith(f"{ROOT}/actions/workflows/42/runs?branch=main&status="):
+        elif path.startswith((f"{ROOT}/actions/workflows/42/runs?branch=main&status=",
+                              f"{ROOT}/actions/workflows/42/runs?event=pull_request&status=")):
             status = parse_qs(urlparse(path).query)["status"][0]
             rows = [r for r in self.active if r["status"] == status]
         elif path in (f"{CHECKS}/901/annotations?per_page=100", f"{CHECKS}/902/annotations?per_page=100"):
@@ -118,6 +119,19 @@ class RetryMacTest(unittest.TestCase):
         self.latest.pop()
         self.inspect()
         self.post.assert_not_called()
+
+    def test_active_older_pr_attempt_blocks_retry_across_commits(self):
+        older = dict(self.run_data, id=9, head_sha="older", run_attempt=2)
+        for status in ("requested", "waiting", "pending", "queued", "in_progress"):
+            for links in ([], [dict(number=5)]):
+                self.active = [dict(older, status=status, pull_requests=links)]
+                self.inspect()
+                self.post.assert_not_called()
+        self.active = [dict(older, status="queued", pull_requests=[dict(number=8)]),
+                       dict(older, status="in_progress", head_branch="other"),
+                       dict(older, status="waiting", head_repository=dict(id=10))]
+        self.inspect()
+        self.post.assert_called_once()
 
     def test_older_active_main_attempt_blocks_push_retry(self):
         self.main_push()

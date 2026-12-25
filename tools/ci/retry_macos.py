@@ -42,6 +42,12 @@ def unassigned_mac(root, job):
     return {("failure", NO_RUNNER), ("notice", CAPACITY)} <= messages
 
 
+def active_runs(path, scope):
+    # Reruns retain their creation order and may use an older SHA.
+    for status in ("requested", "waiting", "pending", "queued", "in_progress"):
+        yield from pages(f"{path}?{scope}&status={status}&per_page=100", "workflow_runs")
+
+
 def latest_pr_run(root, run, path):
     # Fork runs often lack pull_requests. Look across all bases so a
     # second PR from the exact same source cannot masquerade as main.
@@ -70,6 +76,17 @@ def latest_pr_run(root, run, path):
 
     if not matches(run):
         return None
+    # An older attempt can still own refs/pull/<number>/merge. For fork
+    # runs without links, conservatively protect the same source branch.
+    for active in active_runs(path, "event=pull_request"):
+        links = active.get("pull_requests") or []
+        if links:
+            if any(link["number"] == main[0] for link in links):
+                return None
+        elif (active["head_branch"] == run["head_branch"]
+              and (active["head_repository"] or {}).get("id") == repo["id"]):
+            return None
+
     query = urlencode({"event": "pull_request", "head_sha": run["head_sha"], "per_page": 100})
     runs = pages(f"{path}?{query}", "workflow_runs")
     return next((candidate for candidate in runs if matches(candidate)), None)
@@ -83,13 +100,8 @@ def latest_main_run(root, path):
         return (candidate["event"] in ("push", "workflow_dispatch")
                 and candidate["head_branch"] == "main" and root == f"repos/{repo}")
 
-    # Reruns retain the original run ID and creation date. Check active
-    # attempts separately so a retry cannot cancel an older manual rerun.
-    for status in ("requested", "waiting", "pending", "queued", "in_progress"):
-        url = f"{path}?branch=main&status={status}&per_page=100"
-        if any(on_main(candidate) for candidate in pages(url, "workflow_runs")):
-            return None
-
+    if any(on_main(candidate) for candidate in active_runs(path, "branch=main")):
+        return None
     page = 1
     while True:
         url = f"{path}?branch=main&per_page=100&page={page}"
