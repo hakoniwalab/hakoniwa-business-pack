@@ -3,6 +3,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import unittest
@@ -18,6 +19,7 @@ from ci import retry_macos as retry  # noqa: E402
 
 ROOT = "repos/org/project"
 RUN = f"{ROOT}/actions/runs/12"
+CHECKS = f"{os.environ.get('GITHUB_API_URL', 'https://api.github.com')}/{ROOT}/check-runs"
 
 
 class RetryMacTest(unittest.TestCase):
@@ -31,7 +33,7 @@ class RetryMacTest(unittest.TestCase):
         self.latest = [self.run_data.copy()]
         self.head = dict(repo=dict(id=9), ref="ci/a+b", sha="abc")
         self.jobs = [dict(id=84, status="completed", conclusion="cancelled", labels=["macos-15"],
-                          steps=[], runner_id=0, runner_name="")]
+                          steps=[], runner_id=0, runner_name="", check_run_url=f"{CHECKS}/901")]
         self.annotations = [
             dict(path=".github", annotation_level="failure", message=retry.NO_RUNNER),
             dict(path=".github", annotation_level="notice", message=retry.CAPACITY),
@@ -54,7 +56,7 @@ class RetryMacTest(unittest.TestCase):
         path = args[3]
         if path == f"{RUN}/attempts/{self.run_data['run_attempt']}/jobs?per_page=100":
             rows = self.jobs
-        elif path.startswith(f"{ROOT}/check-runs/"):
+        elif path in (f"{CHECKS}/901/annotations?per_page=100", f"{CHECKS}/902/annotations?per_page=100"):
             rows = self.annotations
         else:
             self.assertEqual(path.split("?")[0], f"{ROOT}/pulls")
@@ -69,14 +71,28 @@ class RetryMacTest(unittest.TestCase):
         return output.getvalue() + message
 
     def test_retries_only_failed_jobs_in_one_request(self):
-        self.jobs += [dict(self.jobs[0], id=85, labels=["macos-latest"]),
+        self.jobs += [dict(self.jobs[0], id=85, labels=["macos-latest"], check_run_url=f"{CHECKS}/902"),
                       dict(conclusion="success"), dict(conclusion="skipped")]
         for attempt in (1, 2):
             self.run_data["run_attempt"] = self.latest[0]["run_attempt"] = attempt
             self.assertIn("2 cancelled, 1 skipped, 1 success", self.inspect())
+            paths = [call.args[0][3] for call in self.get.call_args_list if "--paginate" in call.args[0]]
+            for check in (901, 902):
+                self.assertIn(f"{CHECKS}/{check}/annotations?per_page=100", paths)
             self.post.assert_called_once_with(
                 ["gh", "api", "--method", "POST", "--silent", f"{RUN}/rerun-failed-jobs"], check=True)
             self.post.reset_mock()
+            self.get.reset_mock()
+
+    def test_missing_or_foreign_check_url_stops_before_annotation_lookup(self):
+        for url in (None, f"{CHECKS}/invalid", f"{CHECKS}/901?redirect=1",
+                    "https://api.github.com/repos/org/another/check-runs/901",
+                    f"https://example.org/{ROOT}/check-runs/901"):
+            with self.subTest(url=url), mock.patch.dict(self.jobs[0], check_run_url=url):
+                self.inspect()
+                self.get.assert_called_once()
+                self.post.assert_not_called()
+                self.get.reset_mock()
 
     def test_other_events_and_manual_or_exhausted_runs(self):
         for change in (dict(event="push"), dict(event="workflow_dispatch"), dict(path="other.yml"),

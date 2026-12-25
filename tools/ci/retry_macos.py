@@ -31,7 +31,13 @@ def unassigned_mac(root, job):
         and job["steps"] == [] and job["runner_id"] == 0 and not job["runner_name"]
     ):
         return False
-    annotations = pages(f'{root}/check-runs/{job["id"]}/annotations?per_page=100')
+    # A job ID is not a check-run ID. Only use a check URL for this repository.
+    api = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+    prefix = f"{api}/{root}/check-runs/"
+    url = job.get("check_run_url") or ""
+    if not url.startswith(prefix) or not url[len(prefix):].isdecimal():
+        return False
+    annotations = pages(f"{url}/annotations?per_page=100")
     messages = {(a["annotation_level"], a["message"]) for a in annotations if a["path"] == ".github"}
     return {("failure", NO_RUNNER), ("notice", CAPACITY)} <= messages
 
