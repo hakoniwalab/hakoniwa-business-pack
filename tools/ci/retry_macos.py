@@ -1,4 +1,4 @@
-"""Summarize PR checks and retry only jobs that never acquired a hosted Mac."""
+"""Summarize PR and main push checks and retry only jobs that never acquired a hosted Mac."""
 
 from collections import Counter
 import json
@@ -42,7 +42,7 @@ def unassigned_mac(root, job):
     return {("failure", NO_RUNNER), ("notice", CAPACITY)} <= messages
 
 
-def still_current(root, run):
+def open_pr(root, run):
     # Fork runs can have an empty pull_requests array. Match the exact source
     # repository and branch as well as the SHA against open PRs targeting main.
     repo = run["head_repository"]
@@ -51,15 +51,27 @@ def still_current(root, run):
     query = urlencode({"state": "open", "base": "main",
                        "head": f'{repo["owner"]["login"]}:{run["head_branch"]}'})
     pulls = pages(f"{root}/pulls?{query}")
-    if not any(
+    return any(
         (p["head"]["repo"] or {}).get("id") == repo["id"]
         and p["head"]["ref"] == run["head_branch"] and p["head"]["sha"] == run["head_sha"]
         for p in pulls
-    ):
-        return False
+    )
+
+
+def still_current(root, run):
+    if run["event"] == "push":
+        # A newer commit may have skipped this workflow due to path filters.
+        ref = json.loads(subprocess.check_output(["gh", "api", f"{root}/git/ref/heads/main"], text=True))
+        if ref["object"]["sha"] != run["head_sha"]:
+            return False
+        query = {"event": "push", "branch": "main"}
+    else:
+        if not open_pr(root, run):
+            return False
+        query = {"event": "pull_request", "head_sha": run["head_sha"]}
     # Other workflows on the same commit finish independently. Check this
     # workflow last, including the attempt in case someone already retried it.
-    params = urlencode({"event": "pull_request", "head_sha": run["head_sha"], "per_page": 1})
+    params = urlencode({**query, "per_page": 1})
     path = f'{root}/actions/workflows/{run["workflow_id"]}/runs?{params}'
     latest = json.loads(subprocess.check_output(["gh", "api", path], text=True))["workflow_runs"]
     return bool(latest) and all(latest[0][key] == run[key] for key in (
@@ -68,14 +80,30 @@ def still_current(root, run):
 
 
 def summarize(root, run, *, dry_run=False):
-    if run["event"] != "pull_request" or run["path"] not in WORKFLOWS or run["status"] != "completed":
-        return "Outside the monitored PR workflows."
+    if run["path"] not in WORKFLOWS or run["status"] != "completed":
+        return "Outside the monitored workflows."
+    if run["event"] == "push":
+        repo = (run["head_repository"] or {}).get("full_name")
+        if run["head_branch"] != "main" or root != f"repos/{repo}":
+            return "Outside this repository's main branch."
+    elif run["event"] != "pull_request":
+        return "Outside the monitored events."
     attempt = run["run_attempt"]
     api = f'{root}/actions/runs/{run["id"]}'
     jobs = pages(f"{api}/attempts/{attempt}/jobs?per_page=100", "jobs")
     counts = Counter(j["conclusion"] or j["status"] for j in jobs)
     print(f'### [{run["path"]} · attempt {attempt}]({run["html_url"]}/attempts/{attempt})\n')
     print(", ".join(f"{n} {result}" for result, n in sorted(counts.items())) or "No jobs.")
+
+    # Show unstarted cancellations by OS without assuming a capacity incident.
+    for os_name in ("macos", "windows", "ubuntu"):
+        count = sum(
+            j["conclusion"] == "cancelled" and not j.get("runner_id") and not j.get("steps")
+            and any(label.startswith(os_name + "-") for label in j.get("labels", []))
+            for j in jobs
+        )
+        if count:
+            print(f"\nCancelled before startup ({os_name}): {count}")
 
     if run["conclusion"] != "failure":
         return "No retry needed." if run["conclusion"] == "success" else "Run ineligible for retry."
