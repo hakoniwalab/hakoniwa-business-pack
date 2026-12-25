@@ -1,0 +1,110 @@
+id: simulation-motion-validation-requires-simulation-time
+title: Measure simulated trajectory progress on the controller clock and bound waits in wall time
+status: candidate
+
+knowledge_type:
+  - known_pitfall
+  - validation_rule
+
+summary: >
+  When the controller and the observed JointState use the same simulation
+  clock, measure the trajectory budget from the change in header.stamp.
+  Keep a monotonic wall-clock watchdog for missing samples or stalled time
+  and an overall deadline for very slow progress. Report both elapsed times,
+  the sample count and the joints that have yet to meet their motion criteria.
+
+observation:
+  context: >
+    The SO-101 ROS 2 smoke test in Robot Arm sometimes timed out before it
+    observed the expected excursions of shoulder_pan and wrist_roll.
+  details:
+    - >-
+      Robot Runtime interpolates the trajectory using simulation_time_usec
+      and writes the joint sample time into the outgoing JointState header.
+    - >-
+      The original probe allowed 9.5 seconds for the trajectory and 5 seconds
+      of margin on the host clock. At 0.2x speed this allowed only 2.9 seconds
+      of simulated motion. Even ideal 50 Hz tracking first met the two joint
+      criteria at 3.38 and 3.34 simulated seconds respectively.
+    - >-
+      A controlled Jazzy and MuJoCo 3.16.0 run paced the simulator at 0.2x.
+      The original check missed both joints. With the same trajectory and
+      thresholds, all six joints passed after 76 samples, 3.400 simulated
+      seconds and 16.994 wall seconds.
+    - >-
+      The revised probe measures from the initial sample, limits time without
+      timestamp progress and bounds the whole motion wait at 45 wall seconds.
+      These limits depend on the probe and its enclosing process timeout.
+
+sources:
+  repositories:
+    - repository: hakoniwalab/hakoniwa-robot-runtime
+      path: src/runtime/controller/joint_trajectory_controller.cpp
+      revision: 62a5dd4387e4d745f8dfafbc7a234cff18cbaf2c
+    - repository: hakoniwalab/hakoniwa-robot-runtime
+      path: src/adapters/endpoint/joint_state_pdu_writer.cpp
+      revision: 62a5dd4387e4d745f8dfafbc7a234cff18cbaf2c
+    - repository: teras-project/hakoniwa-robot-arm
+      path: tools/control/ros2_motion.py
+      revision: d099a1539e37c5325dadc6b33ce2fab00d90a84a
+    - repository: teras-project/hakoniwa-robot-arm
+      path: tools/tests/test_ros2_trajectory.py
+      revision: d099a1539e37c5325dadc6b33ce2fab00d90a84a
+  runtime_evidence:
+    - description: SO-101 trajectory interpolation and original CI symptoms
+      url: https://github.com/teras-project/hakoniwa-robot-arm/issues/143#issuecomment-8030593815
+    - description: Controlled comparison of the original and revised probes
+      url: https://github.com/teras-project/hakoniwa-robot-arm/issues/143#issuecomment-8031253795
+
+confidence: high
+contradictions: []
+
+validation:
+  status: partially_verified
+  required:
+    - Before reuse, verify that the publisher and controller share a clock and epoch.
+    - Check clock reset behavior and the enclosing wall deadline in a second Recipe.
+  notes:
+    - The original CI log lacked sample timestamps. Its actual slowdown remains unknown.
+    - Keep wall-time limits for discovery, shutdown and real-time latency requirements.
+
+tracking:
+  implementation_status: resolved
+  issues:
+    - repository: teras-project/hakoniwa-robot-arm
+      number: 143
+      relation: fix
+      status: closed
+
+promotion_targets:
+  catalog: []
+  runtime_primer: true
+  base_ecosystem_guide: false
+  component_asset_guide: false
+  recipes: []
+  executable_guardrails:
+    - repository: teras-project/hakoniwa-robot-arm
+      kind: test
+      path: tools/tests/test_ros2_trajectory.py
+      mode: detect-only
+
+promotion_rationale:
+  - The choice of clock can guide other simulation probes once their timestamp contracts are known.
+  - The consumer owns the joint criteria and watchdog budgets. Its regression tests can exercise both clocks deterministically.
+
+resolution:
+  status: fixed
+  fixed_by:
+    - repository: teras-project/hakoniwa-robot-arm
+      issue: 143
+      pull_request: 146
+      revision: d099a1539e37c5325dadc6b33ce2fab00d90a84a
+  verified: true
+  promoted_to: []
+  executable_guardrails:
+    - https://github.com/teras-project/hakoniwa-robot-arm/blob/d099a1539e37c5325dadc6b33ce2fab00d90a84a/tools/tests/test_ros2_trajectory.py
+  notes:
+    - >-
+      The merged Robot Arm regression tests cover a slow trajectory, missing
+      samples, frozen timestamps, a stationary joint and the outer deadline.
+      Verification applies to the consumer fix. Broader reuse remains a candidate.
