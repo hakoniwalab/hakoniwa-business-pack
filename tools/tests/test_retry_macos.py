@@ -1,0 +1,124 @@
+"""Exercise retry decisions offline, including PRs from forks."""
+
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import sys
+import unittest
+from unittest import mock
+from urllib.parse import parse_qs, urlparse
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from workspace_test_isolation import isolate_from_active_workspace  # noqa: E402
+
+isolate_from_active_workspace()
+
+from ci import retry_macos as retry  # noqa: E402
+
+ROOT = "repos/org/project"
+RUN = f"{ROOT}/actions/runs/12"
+
+
+class RetryMacTest(unittest.TestCase):
+    def setUp(self):
+        self.run_data = dict(id=12, event="pull_request", workflow_id=42,
+                             path=".github/workflows/validate-business-pack.yml", status="completed",
+                             conclusion="failure", run_attempt=1, head_sha="abc",
+                             head_branch="ci/a+b", pull_requests=[],
+                             head_repository=dict(id=9, owner=dict(login="fork")),
+                             html_url="https://github.com/org/project/actions/runs/12")
+        self.latest = [self.run_data.copy()]
+        self.head = dict(repo=dict(id=9), ref="ci/a+b", sha="abc")
+        self.jobs = [dict(id=84, status="completed", conclusion="cancelled", labels=["macos-15"],
+                          steps=[], runner_id=0, runner_name="")]
+        self.annotations = [
+            dict(path=".github", annotation_level="failure", message=retry.NO_RUNNER),
+            dict(path=".github", annotation_level="notice", message=retry.CAPACITY),
+        ]
+        self.post = self.enter_mock("run")
+        self.get = self.enter_mock("check_output")
+        self.get.side_effect = self.api
+
+    def enter_mock(self, method):
+        patch = mock.patch.object(retry.subprocess, method)
+        self.addCleanup(patch.stop)
+        return patch.start()
+
+    def api(self, args, *, text):
+        self.assertEqual(args[:2], ["gh", "api"])
+        self.assertTrue(text)
+        if args[2] != "--paginate":
+            self.assertEqual(args[2], f"{ROOT}/actions/workflows/42/runs?event=pull_request&head_sha=abc&per_page=1")
+            return json.dumps(dict(workflow_runs=self.latest))
+        path = args[3]
+        if path == f"{RUN}/attempts/{self.run_data['run_attempt']}/jobs?per_page=100":
+            rows = self.jobs
+        elif path.startswith(f"{ROOT}/check-runs/"):
+            rows = self.annotations
+        else:
+            self.assertEqual(path.split("?")[0], f"{ROOT}/pulls")
+            self.assertEqual(parse_qs(urlparse(path).query),
+                             dict(state=["open"], base=["main"], head=["fork:ci/a+b"]))
+            rows = [dict(head=self.head)]
+        return "\n".join(map(json.dumps, rows))
+
+    def inspect(self, **options):
+        with redirect_stdout(io.StringIO()) as output:
+            message = retry.summarize(ROOT, self.run_data, **options)
+        return output.getvalue() + message
+
+    def test_retries_only_failed_jobs_in_one_request(self):
+        self.jobs += [dict(self.jobs[0], id=85, labels=["macos-latest"]),
+                      dict(conclusion="success"), dict(conclusion="skipped")]
+        for attempt in (1, 2):
+            self.run_data["run_attempt"] = self.latest[0]["run_attempt"] = attempt
+            self.assertIn("2 cancelled, 1 skipped, 1 success", self.inspect())
+            self.post.assert_called_once_with(
+                ["gh", "api", "--method", "POST", "--silent", f"{RUN}/rerun-failed-jobs"], check=True)
+            self.post.reset_mock()
+
+    def test_other_events_and_manual_or_exhausted_runs(self):
+        for change in (dict(event="push"), dict(event="workflow_dispatch"), dict(path="other.yml"),
+                       dict(status="queued"), dict(run_attempt=3), dict(conclusion="cancelled"),
+                       dict(conclusion="action_required"), dict(head_repository=None)):
+            with self.subTest(change=change), mock.patch.dict(self.run_data, change):
+                self.inspect()
+                self.post.assert_not_called()
+
+    def test_any_other_failure_vetoes_retry(self):
+        for change in (dict(labels=["ubuntu-latest"]), dict(labels=["self-hosted", "macos-15"]),
+                       dict(steps=[{}]), dict(runner_id=1), dict(runner_name="Mac"),
+                       dict(conclusion="failure"), dict(conclusion="timed_out"),
+                       dict(status="in_progress", conclusion=None)):
+            with self.subTest(change=change):
+                self.jobs[1:] = [dict(self.jobs[0], id=85, **change)]
+                self.inspect()
+                self.post.assert_not_called()
+
+    def test_both_github_annotations_required(self):
+        for annotation in self.annotations:
+            with mock.patch.dict(annotation, path="test.py"):
+                self.inspect()
+                self.post.assert_not_called()
+
+    def test_pr_updated_or_fork_deleted(self):
+        for change in (dict(sha="new"), dict(repo=None), dict(repo=dict(id=8)), dict(ref="other")):
+            with mock.patch.dict(self.head, change):
+                self.inspect()
+                self.post.assert_not_called()
+
+    def test_superseded_run_or_manual_retry(self):
+        for change in (dict(id=13), dict(run_attempt=2), dict(status="queued")):
+            with mock.patch.dict(self.latest[0], change):
+                self.inspect()
+                self.post.assert_not_called()
+
+    def test_success_empty_run_and_dry_run(self):
+        self.assertIn("Would retry", self.inspect(dry_run=True))
+        self.jobs.clear()
+        self.assertIn("No jobs", self.inspect())
+        self.run_data["conclusion"] = "success"
+        self.jobs.append(dict(conclusion="success"))
+        self.assertIn("1 success", self.inspect())
+        self.post.assert_not_called()
