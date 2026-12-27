@@ -4,7 +4,7 @@ recipe_version: 0.2
 goal:
   user_request: Rebuild and reproducibly validate the Athrill STM32 emulator on a supported host.
   description: >
-    Materialize the four pinned sibling source repositories, then build,
+    Materialize the five pinned sibling source repositories, then build,
     behaviorally smoke-test, and install athrill3 through the component-owned
     cross-platform hako.py lifecycle while preserving a Component Receipt.
 feasibility:
@@ -29,7 +29,6 @@ validation:
 constraints:
   - supported-host-cmake-toolchain
   - sibling-sources-pinned-to-versions-txt
-  - native-windows-msvc-port-pending
 target_environment:
   required_for: build-and-smoke
   status: specified
@@ -78,6 +77,7 @@ foundation_requirements:
       jit: true
       tick_skip: true
       hakoniwa: false
+      libyaml_source: true
 recipe_local_requirements_schema_version: 1
 recipe_local_requirements:
   athrill:
@@ -88,7 +88,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/toppers/athrill.git
-      revision: f9ecc3642bba7dc18008684eb16a4f64c6fb3d3c
+      revision: 94b7bc863d58d08f4bdafc982b347fa9bf0ad25b
     required_artifacts:
       - path: cmake/AthrillCore.cmake
         kind: file
@@ -100,7 +100,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-arm-common.git
-      revision: fbfc3c9062afe6fcc51efa83b545dd11a6eb3e1d
+      revision: 1225e7d270e16dab9670965c62f49321e17a3b3e
     required_artifacts:
       - path: include/arm_common/arm_helpers.h
         kind: file
@@ -112,7 +112,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-device.git
-      revision: a4134eac198d4a4a9a9234765ebaf74869c1af8f
+      revision: 67e9eef90fec4d6982b09e58a98795b396c66399
     required_artifacts:
       - path: include/athrill_device_if.h
         kind: file
@@ -129,6 +129,18 @@ recipe_local_requirements:
       revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
     required_artifacts:
       - path: sljit_src/sljitLir.c
+        kind: file
+  libyaml:
+    root:
+      default_path: ../libyaml
+      override_env: LIBYAML_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/yaml/libyaml.git
+      revision: 1ebd83d894d4fc476a23977e85a2164c28aadf6b
+    required_artifacts:
+      - path: include/yaml.h
         kind: file
 components:
   - id: athrill-target-stm32
@@ -153,31 +165,27 @@ artifacts:
     platforms: [windows]
 platform_notes:
   windows:
-    - Select an explicit vcpkg root with tools/foundation.py toolchain before configure; vcpkg supplies libyaml and pkgconf.
-    - The native MSVC port is pending; GDB RSP remains disabled because the current server uses POSIX sockets.
+    - Builds with Zig (0.17.1 tried) and Ninja, both on PATH. Visual Studio and vcpkg are not needed.
+    - The path of the workspace must have ASCII letters only.
+    - GDB RSP is not available; the current server uses POSIX sockets.
   macos:
-    - Uses the host AppleClang toolchain and does not require vcpkg.
-    - Needs libyaml and pkg-config for athrill-device (brew install libyaml pkg-config).
+    - Uses the host AppleClang toolchain. libyaml is built from its pinned sources.
   linux:
-    - Uses the host GCC or Clang toolchain and does not require vcpkg.
-    - Needs libyaml and pkg-config for athrill-device (Ubuntu - sudo apt-get install -y libyaml-dev pkg-config).
+    - Uses the host GCC or Clang toolchain. libyaml is built from its pinned sources.
 missing_pieces:
-  - Native Windows build and behavioral smoke verification remain pending the MSVC port.
+  - The native Windows build of this Recipe has not been run from an empty directory yet.
 demo:
-  prerequisites:
-    - id: windows_select_vcpkg
-      command: python tools/foundation.py toolchain --recipe-id athrill-stm32-build --vcpkg-root C:\project\vcpkg
-      expected: Windows only; persist the explicit vcpkg root under the managed Foundation configuration. Skip this step on macOS and Linux.
+  prerequisites: []
   steps:
     - id: inspect_plan
       command: python tools/recipe.py plan --recipe recipes/examples/athrill-stm32-build.yaml
-      expected: Show the target Foundation component and all four pinned sibling source repositories in one materialization plan.
+      expected: Show the target Foundation component and all five pinned sibling source repositories in one materialization plan.
     - id: build_foundation
       command: python tools/recipe.py configure --recipe recipes/examples/athrill-stm32-build.yaml
       expected: Materialize the pinned sources, then build, install, behaviorally smoke-test, and verify the target Receipt with the host toolchain.
     - id: inspect_install
       command: python tools/recipe.py doctor --recipe recipes/examples/athrill-stm32-build.yaml
-      expected: Report athrill-target-stm32 and all four pinned sibling source dependencies as SATISFIED.
+      expected: Report athrill-target-stm32 and all five pinned sibling source dependencies as SATISFIED.
   cleanup:
     expected_behavior:
       - No background process is left by the build or behavioral smoke test.
@@ -195,17 +203,21 @@ source_catalogs:
 source_artifacts:
   - repository: toppers/athrill
     path: cmake/AthrillCore.cmake
-    revision: f9ecc3642bba7dc18008684eb16a4f64c6fb3d3c
+    revision: 94b7bc863d58d08f4bdafc982b347fa9bf0ad25b
     description: Common Athrill source, JIT, GDB RSP, and optional Hakoniwa CMake contract consumed by the target.
   - repository: hakoniwalab/athrill-arm-common
     path: include/arm_common/arm_helpers.h
-    revision: fbfc3c9062afe6fcc51efa83b545dd11a6eb3e1d
+    revision: 1225e7d270e16dab9670965c62f49321e17a3b3e
     description: Shared Armv7-M execution support consumed by the STM32 target.
   - repository: hakoniwalab/athrill-device
     path: CMakeLists.txt
-    revision: a4134eac198d4a4a9a9234765ebaf74869c1af8f
+    revision: 67e9eef90fec4d6982b09e58a98795b396c66399
     description: Devicetree device framework and tick-skip CMake contract consumed by the target.
   - repository: zherczeg/sljit
     path: sljit_src/sljitLir.c
     revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
     description: JIT code-generation source selected by ATHRILL_SLJIT_DIR.
+  - repository: yaml/libyaml
+    path: include/yaml.h
+    revision: 1ebd83d894d4fc476a23977e85a2164c28aadf6b
+    description: YAML reader of athrill-device, built from source and linked statically.

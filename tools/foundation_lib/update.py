@@ -27,7 +27,8 @@ PROFILE_FLAGS = {
     "hakoniwa-pdu-bridge-core": {"hakoniwa_app", "standalone_app", "monitor"},
     "athrill-device": {"hakotime_shared", "hakopdu_ev3"},
     "athrill-target-v850e2m": {"exdev"},
-    "athrill-target-stm32": {"exdev", "jit", "tick_skip", "gdb_rsp", "hakoniwa"},
+    "athrill-target-stm32": {"exdev", "jit", "tick_skip", "gdb_rsp", "hakoniwa", "libyaml_source"},
+    "athrill-target-armv8a": {"jit"},
 }
 CORE_DLL_NAMES = {"shakoc.dll", "hako.dll", "assets.dll"}
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
@@ -131,6 +132,12 @@ def previous_local_sources(paths: WorkspacePaths, name: str, required: bool = Tr
         "athrill-target-stm32": {
             "athrill_root": "ATHRILL_ROOT", "athrill_device_root": "ATHRILL_DEVICE_ROOT",
             "athrill_arm_common_root": "ATHRILL_ARM_COMMON_ROOT", "sljit_root": "SLJIT_ROOT",
+            "libyaml_root": "LIBYAML_ROOT",
+        },
+        "athrill-target-armv8a": {
+            "athrill_root": "ATHRILL_ROOT", "athrill_device_root": "ATHRILL_DEVICE_ROOT",
+            "athrill_arm_common_root": "ATHRILL_ARM_COMMON_ROOT", "sljit_root": "SLJIT_ROOT",
+            "libyaml_root": "LIBYAML_ROOT",
         },
         "hakoniwa-zenoh-topology-viewer": {
             "pdu_registry_root": "HAKONIWA_PDU_REGISTRY_ROOT",
@@ -139,6 +146,8 @@ def previous_local_sources(paths: WorkspacePaths, name: str, required: bool = Tr
     }.get(name)
     if not fields:
         return {}
+    # Empty in a manifest that links the host's libyaml.
+    optional = {"LIBYAML_ROOT"} if name == "athrill-target-stm32" else set()
     manifest = paths.foundation_build / f"{name}.yaml"
     result = {}
     if manifest.is_file():
@@ -149,10 +158,12 @@ def previous_local_sources(paths: WorkspacePaths, name: str, required: bool = Tr
                     value = json.loads(raw)
                 except ValueError as exc:
                     raise FoundationError(f"invalid {key} in {manifest}") from exc
+                if value == "" and fields[key] in optional:
+                    continue
                 if not isinstance(value, str) or not Path(value).is_absolute():
                     raise FoundationError(f"invalid {key} in {manifest}")
                 result[fields[key]] = value
-    if result.keys() != set(fields.values()):
+    if set(fields.values()) - optional - result.keys():
         if not required:
             # Without a source root the sibling defaults still apply, as before.
             return {}

@@ -341,12 +341,16 @@ paths:
             "gdb_rsp", platform.system() != "Windows"
         ) is True
         hakoniwa_enabled = required_capabilities.get("hakoniwa", False) is True
+        libyaml_source = required_capabilities.get("libyaml_source", False) is True
+        toolchain_name = "zig" if libyaml_source and platform.system() == "Windows" else "auto"
+        libyaml_root = str(local_source("libyaml")) if libyaml_source else ""
         content = f"""version: 1
 
 build:
   type: Release
   dir: {_yaml_string(build_dir)}
   parallel: 0
+  toolchain: {toolchain_name}
 
 features:
   exdev: {str(exdev_enabled).lower()}
@@ -363,7 +367,30 @@ paths:
   athrill_arm_common_root: {_yaml_string(local_source("athrill-arm-common"))}
   athrill_device_root: {_yaml_string(local_source("athrill-device"))}
   sljit_root: {_yaml_string(local_source("sljit"))}
-  vcpkg_root: {_yaml_string(vcpkg_root)}
+  libyaml_root: {_yaml_string(libyaml_root)}
+  vcpkg_root: {_yaml_string("" if libyaml_source else vcpkg_root)}
+"""
+    elif component_id == "athrill-target-armv8a":
+        jit_enabled = required_capabilities.get("jit", True) is True
+        content = f"""version: 1
+
+build:
+  type: Release
+  dir: {_yaml_string(build_dir)}
+  parallel: 0
+
+features:
+  jit: {str(jit_enabled).lower()}
+
+validation:
+  tests: true
+
+paths:
+  athrill_root: {_yaml_string(local_source("athrill"))}
+  athrill_arm_common_root: {_yaml_string(local_source("athrill-arm-common"))}
+  athrill_device_root: {_yaml_string(local_source("athrill-device"))}
+  sljit_root: {_yaml_string(local_source("sljit"))}
+  libyaml_root: {_yaml_string(local_source("libyaml"))}
 """
     elif component_id == "athrill-device":
         athrill_source = local_source("athrill")

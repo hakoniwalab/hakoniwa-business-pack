@@ -820,6 +820,7 @@ class RecipeGuideTest(unittest.TestCase):
 
     ATHRILL_MANIFEST_CASES = (
         ("athrill-stm32-build.yaml", "athrill-target-stm32"),
+        ("athrill-armv8a-build.yaml", "athrill-target-armv8a"),
         ("athrill-pixhawk-px4-hakoniwa-x500.yaml", "athrill-target-stm32"),
         ("athrill-v850e2m-build.yaml", "athrill-target-v850e2m"),
         ("athrill-v850e2m-baremetal-hello.yaml", "athrill-target-v850e2m"),

@@ -139,7 +139,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/toppers/athrill.git
-      revision: f9ecc3642bba7dc18008684eb16a4f64c6fb3d3c
+      revision: 94b7bc863d58d08f4bdafc982b347fa9bf0ad25b
     required_artifacts:
       - path: src/inc/athrill_exdev.h
         kind: file
@@ -151,7 +151,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-arm-common.git
-      revision: fbfc3c9062afe6fcc51efa83b545dd11a6eb3e1d
+      revision: 1225e7d270e16dab9670965c62f49321e17a3b3e
     required_artifacts:
       - path: include/arm_common/arm_helpers.h
         kind: file
@@ -163,7 +163,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-device.git
-      revision: a4134eac198d4a4a9a9234765ebaf74869c1af8f
+      revision: 67e9eef90fec4d6982b09e58a98795b396c66399
     required_artifacts:
       - path: board/common/CMakeLists.txt
         kind: file
@@ -383,11 +383,11 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/athrill-target-stm32
     path: examples/px4-hakoniwa
-    revision: 5c60dd9cbf419f735f57518a85670e55a044a4ac
+    revision: ada234867f8d2e3bb4e496883ce8791b8044ee0c
     description: Hakoniwa-link run kit, Foundation core revision, SD extraction and first-boot contract.
   - repository: hakoniwalab/athrill-target-stm32
     path: examples/px4-sih/verify
-    revision: 5c60dd9cbf419f735f57518a85670e55a044a4ac
+    revision: ada234867f8d2e3bb4e496883ce8791b8044ee0c
     description: Scripted route flight and ULog oracle reused without modification.
   - repository: toppers/hakoniwa-drone-core
     path: config/drone/x500-athrill-px4

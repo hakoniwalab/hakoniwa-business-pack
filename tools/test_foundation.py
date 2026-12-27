@@ -1969,6 +1969,38 @@ class FoundationInspectorTest(unittest.TestCase):
                 f"  {key}: {json.dumps(str(source.parent / sibling))}", content
             )
 
+    def test_athrill_libyaml_source_builds_with_zig_on_windows_and_needs_no_vcpkg(self) -> None:
+        paths = foundation.resolve_workspace(self.root, "test")
+        from foundation_lib import build, runtime
+
+        for component, wanted in (("athrill-target-stm32", {"libyaml_source": True}), ("athrill-target-armv8a", {})):
+            source = self.root / component
+            source.mkdir()
+            required = {component: {"capabilities": wanted}}
+            for system, toolchain in (("Windows", "zig"), ("Darwin", "auto"), ("Linux", "auto")):
+                with self.subTest(component=component, system=system), \
+                        mock.patch.object(build.platform, "system", return_value=system), \
+                        mock.patch.object(build, "load_foundation_toolchain", return_value={}):
+                    content = foundation.write_component_manifest(
+                        component, source, paths, required[component]
+                    ).read_text(encoding="utf-8")
+                    self.assertIn(f"  libyaml_root: {json.dumps(str(self.root / 'libyaml'))}", content)
+                    if component == "athrill-target-stm32":
+                        self.assertIn(f"  toolchain: {toolchain}\n", content)
+                        self.assertIn('  vcpkg_root: ""', content)
+                    self.assertIsNone(runtime.inspect_foundation_toolchain(
+                        self.root / "recipe.yaml", self.root / "install", required
+                    ))
+
+    def test_athrill_stm32_without_libyaml_source_still_needs_vcpkg_on_windows(self) -> None:
+        from foundation_lib import runtime
+
+        with mock.patch.object(runtime.platform, "system", return_value="Windows"):
+            found = runtime.inspect_foundation_toolchain(
+                self.root / "recipe.yaml", self.root / "install", {"athrill-target-stm32": {"capabilities": {"jit": True}}}
+            )
+        self.assertEqual((found["status"], found["required_by"]), ("MISSING", ["athrill-target-stm32"]))
+
     def test_athrill_device_manifest_resolves_core_and_component_split(self) -> None:
         paths = foundation.resolve_workspace(self.root, "test")
         source = self.root / "athrill-device"
