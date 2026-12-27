@@ -169,6 +169,7 @@ class RecipeTest(unittest.TestCase):
             self.assertIn(f"{schema}:/schema:ro", command.call_args.args)
             self.assertIn("official AUTOSAR", self.output.getvalue())
 
+    @unittest.skipIf(os.name == "nt", "the demo and its shell scripts are for macOS and Linux")
     def test_docker_builds(self):
         recipe.DOWNLOADS.mkdir()
         for name in recipe.ARCHIVES:
