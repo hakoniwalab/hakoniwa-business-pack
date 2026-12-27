@@ -9,21 +9,41 @@ goal:
     view the publisher and subscriber on the emulated display with rqt_graph.
 feasibility:
   status: feasible
-  confidence: medium
+  confidence: high
   rationale:
     - All machines use one revision of the Athrill core, 94b7bc8. The RH850 target's own checks and the athrill-armv8a-build Recipe use the same one. athrill-device is newer than in that Recipe because it needs the CAN bus.
     - The RH850 target builds athrill3 with RH850_ENABLE_DEVICE_BUS_CAN and the shared CAN frame code.
     - The Armv8-A module runs Linux on the Raspberry Pi 4 board. The board description connects its MCP2515 controller to the same can0 bus as the ECUs.
     - The example checks the three console records and compares repeated runs byte for byte.
 validation:
-  status: not_tested
+  status: partially_verified
+  summary: All steps from an empty folder on macOS arm64. On Linux arm64 the host part only, with the guest programs built on the Mac.
   steps:
     - id: macos_demo
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-27
+      notes:
+        - Two runs gave the same three records. ECU 1 sent 30 counts, ECU 2 read 29, ROS 2 read 23 from the 8th on.
+    - id: linux_host_part
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-27
+      notes:
+        - Ubuntu 24.04 arm64 in a container. configure, build athrill and two runs passed with the guest programs built on the Mac, and the records equal those of macOS.
+    - id: linux_docker_builds
       status: not_tested
-    - id: linux_demo
+    - id: linux_x86_64
       status: not_tested
     - id: screen
-      status: not_tested
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-27
+      notes:
+        - rqt_graph drew both nodes and the topic on macOS arm64.
 constraints:
   - native-macos-or-linux
   - pinned-sibling-sources
@@ -218,19 +238,19 @@ connections:
     to: hakoniwalab-athrill-device
     interface: Shared CAN device bus in athrill3
     contract:
-      status: not_tested
+      status: verified
       requires: [src/can_frame.c, RH850_ENABLE_DEVICE_BUS_CAN]
   - from: hakoniwalab-athrill-device
     to: athrill-target-armv8a
     interface: can0 through the emulated MCP2515 controller
     contract:
-      status: not_tested
+      status: verified
       requires: [athrill_device_bus.so, board.dtb, buses.json]
   - from: athrill
     to: athrill-target-armv8a
     interface: Armv8-A processor module for the third machine
     contract:
-      status: not_tested
+      status: verified
       requires: [athrill-cpu-armv8a.so, linux.elf, board.dtb]
 data_flow:
   - ECU 1 sends a four-byte count with CAN identifier 0x002 on can0. ECU 2 reads and prints it.

@@ -36,4 +36,5 @@ INDEX=opt/ros/jazzy/share/ament_index/resource_index
 mkdir -p "$ROOT/$INDEX"
 cp -r "/$INDEX/rmw_typesupport" "/$INDEX/packages" "$ROOT/$INDEX/"
 find "$ROOT" -type f \( -name '*.so*' -o -path '*/demo/bin/*' \) -exec strip --strip-unneeded {} +
+chown -R --reference=/work "$ROOT"
 du -sm "$ROOT"

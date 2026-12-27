@@ -9,17 +9,24 @@ goal:
     CMake project and the four sibling checkouts below.
 feasibility:
   status: feasible
-  confidence: medium
+  confidence: high
   rationale:
     - The RH850 target builds athrill3 with RH850_ENABLE_DEVICE_BUS_CAN and the shared CAN frame code.
     - The helper supplies the core, device and sljit source paths directly to CMake.
 validation:
-  status: not_tested
+  status: verified
+  summary: Built from pinned sources on macOS arm64 and Ubuntu 24.04 arm64. x86_64 was not tried.
   steps:
     - id: macos_build
-      status: not_tested
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-27
     - id: linux_build
-      status: not_tested
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-27
 constraints:
   - native-macos-or-linux
   - pinned-sibling-sources
@@ -135,7 +142,7 @@ connections:
     to: hakoniwalab-athrill-device
     interface: RH850 CAN support compiled into athrill3
     contract:
-      status: not_tested
+      status: verified
       requires: [src/can_frame.c, RH850_ENABLE_DEVICE_BUS_CAN]
 data_flow:
   - The RH850 target combines the core, sljit and CAN frame code into the host executable athrill3.

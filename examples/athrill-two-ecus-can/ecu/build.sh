@@ -28,4 +28,5 @@ for ecu in ecu1 ecu2; do
 done
 for ecu in ecu1 ecu2; do
     cp "$ecu/atk2-sc1" "/parts/$ecu.elf"
+    chown --reference=/parts "/parts/$ecu.elf"
 done

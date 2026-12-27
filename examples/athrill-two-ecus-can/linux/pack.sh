@@ -42,3 +42,4 @@ $CC -c -o /tmp/firmware.o /test/interrupt/firmware.S -DUART=0xfe201000
 $CC -c -o /tmp/screen.o /linux/screen.S -DDEVICETREE='"/tmp/board.dtb"' -DROOTFS='"/tmp/rootfs.cpio"' -DUART=0xfe201000 \
 	-I/test/linux -Wa,-I/b/o/arch/arm64/boot
 $CC -nostdlib -static -Wl,--build-id=none,--no-warn-rwx-segments,--defsym=RAM=0 -T /test/linux/boot.ld -o linux.elf /tmp/firmware.o /tmp/screen.o
+chown --reference=. linux.elf

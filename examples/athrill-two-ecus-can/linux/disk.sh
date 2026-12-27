@@ -17,3 +17,4 @@ mb=$((size * 115 / 102400 + 64))
 cd /work
 mke2fs -t ext4 -O ^has_journal -U 5e4761b2-5226-4a25-8400-7e1e8836e025 \
     -E hash_seed=2ec1ab33-3f5e-4adf-b30d-d05ad5e66157 -m 0 -d /tmp/root root.img "${mb}M"
+chown --reference=. root.img

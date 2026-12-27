@@ -19,14 +19,14 @@
 - macOS または Linux のパソコン。初回はソースやパッケージを取得するためのインターネット接続が必要です。
 - Git、Python 3.12 以降、Ruby、CMake 3.25 以降、C と C++ のコンパイラ。ターミナルで `python3`、`ruby`、`git`、`cmake`、`cc`、`c++` を使えるようにします。
 - Docker。macOS では Docker Desktop を起動します。Linux では現在の利用者が Docker を使えるようにします。どちらも `linux/amd64` と `linux/arm64` の両方のコンテナを実行できる必要があります。
-- パソコンと Docker の内部にそれぞれ 10 GB 以上の空き容量。これは事前検査の基準です。実際の使用量はパソコン側が【要確認】、Docker 側が【要確認】です。
+- パソコンと Docker の内部にそれぞれ 10 GB 以上の空き容量。これは事前検査の基準です。実際に使った量は、パソコン側が約 1.1 GB（画面を足すと約 3 GB）、Docker 側が約 6 GB でした。
 - 画面を見る場合は、別の画面を表示する VNC（Virtual Network Computing）クライアントと、空いているポート 5987。macOS では標準の「画面共有」を使えます。
 
 ## 何をどこから取得するか
 
 最初に GitHub から [hakoniwa-business-pack](https://github.com/hakoniwalab/hakoniwa-business-pack) を取得します。ここに手順、実行用のスクリプト、ROS 2 のノードが入っています。ライセンスは MIT です。
 
-次に `recipe.py configure` が、同じ親フォルダーの下に次の 8 つのソースを置きます。取得する版は [デモの手順書（Recipe）](../recipes/examples/athrill-rh850-two-ecus-can.yaml) の `recipe_local_requirements` で指定しています。Git で取得する 9 件の合計は【要確認】です。
+次に `recipe.py configure` が、同じ親フォルダーの下に次の 8 つのソースを置きます。取得する版は [デモの手順書（Recipe）](../recipes/examples/athrill-rh850-two-ecus-can.yaml) の `recipe_local_requirements` で指定しています。Git で取得する 9 件は、合わせて約 0.4 GB です。
 
 | GitHub の取得元 | 用途 | ライセンス・確認先 |
 | --- | --- | --- |
@@ -48,7 +48,7 @@
 | Linux の基本コマンド集 BusyBox 1.36.1 | [busybox.net](https://busybox.net/downloads/busybox-1.36.1.tar.bz2) | 2,525,473 バイト | GPL 2.0 |
 | Raspberry Pi 用 Linux のソース `linux.git` | [GitHub の raspberrypi/linux](https://github.com/raspberrypi/linux.git) | 約 275 MB | GPL 2.0 |
 
-Docker は `doctor` で Ubuntu 24.04 のイメージを、`build` で Ubuntu 24.04 と ROS 2 Jazzy のイメージを取得します。イメージはコンテナの実行に使うファイル一式です。ビルド中に Ubuntu と ROS 2 の配布元から `apt` でコンパイラやライブラリも取得します。標準の実行までの転送量は【要確認】、画面表示用のパッケージを追加する分は【要確認】です。ROS 2 には Apache 2.0 や BSD など、Ubuntu のパッケージにはそれぞれのライセンスが適用されます。
+Docker は `doctor` で Ubuntu 24.04 のイメージを、`build` で Ubuntu 24.04 と ROS 2 Jazzy のイメージを取得します。イメージはコンテナの実行に使うファイル一式です。ビルド中に Ubuntu と ROS 2 の配布元から `apt` でコンパイラやライブラリも取得します。転送量は、標準の実行までが約 0.6 GB、画面表示用のパッケージを追加する分が約 0.15 GB です。ROS 2 には Apache 2.0 や BSD など、Ubuntu のパッケージにはそれぞれのライセンスが適用されます。
 
 ## 空のフォルダーから実行する
 
@@ -94,7 +94,7 @@ python3 tools/recipe/athrill_two_ecus_can.py build
 ls work/recipes/athrill-two-ecus-can/parts
 ```
 
-初回の所要時間は【要確認】です。`parts` に次の 7 個のファイルがあれば、実行に必要な部品がそろっています。
+初回は、Apple シリコンの Mac で約 14 分かかりました。`parts` に次の 7 個のファイルがあれば、実行に必要な部品がそろっています。
 
 - `athrill3` は RH850 対応のエミュレーターです。`athrill-cpu-armv8a.so` と `athrill_device_bus.so` は Raspberry Pi 4 のプロセッサと共通のバスを追加します。
 - `ecu1.elf` と `ecu2.elf` は 2 台の ECU で動くプログラムです。
@@ -108,11 +108,11 @@ RH850 用の `athrill3` だけを作り直すときは `build rh850`、プロセ
 python3 tools/recipe/athrill_two_ecus_can.py run --runs 2
 ```
 
-各回は仮想時間で 15 秒間動き、自動で終了します。実際の所要時間は【要確認】です。最後に `PASS: 2 runs, all the same` と出れば、数値の順序と 3 台分の記録の一致を確認できました。各回の `Run:` に続くフォルダー名を控えておきます。
+各回は仮想時間で 15 秒間動き、自動で終了します。2 回で約 15 秒かかりました。最後に `PASS: 2 runs, all the same` と出れば、数値の順序と 3 台分の記録の一致を確認できました。各回の `Run:` に続くフォルダー名を控えておきます。
 
 ## Raspberry Pi 4 の画面を見る
 
-画面を見たいときだけ、追加のディスクイメージ `parts/root.img` を作ります。所要時間は【要確認】です。
+画面を見たいときだけ、追加のディスクイメージ `parts/root.img` を作ります。Apple シリコンの Mac で約 1 分半かかりました。
 
 ```sh
 python3 tools/recipe/athrill_two_ecus_can.py build screen
@@ -149,6 +149,9 @@ Linux では VNC クライアントで `localhost:5987` に接続します。起
 - **`apt` が `At least one invalid signature was encountered` と表示する**。Docker 内の空き容量不足でもこのエラーが出ます。`doctor` で空きを確認し、Docker Desktop のディスク上限を増やすか、不要と判断したイメージやビルドのキャッシュを自分で削除します。`doctor` は検査だけを行います。
 - **取得したファイルの大きさや照合値が違う**。`downloads/` の該当ファイルを別の場所に移し、`fetch` をやり直します。ソースの版が違う場合は、専用の空フォルダーからやり直すか、正しい版の場所を Recipe にある環境変数で指定します。
 - **ECU のビルドで定義ファイルが見つからない**。`downloads/schema/` がある場合は 2 ファイルとも必要です。代替ファイルを使う場合は、手元のファイルを保管したうえでフォルダーごと別の場所に移します。
+- **組み立て中に `unable to open primary document entity` と出る**。設定を変換する `cfg` が、公式の AUTOSAR 定義ファイルを見つけられないという知らせです。標準の手順では入れないので、そのまま進みます。
+- **組み立て中に `Architecture mismatch with previous modules` と出る**。コンパイラに付属するライブラリが、古い世代の同じ系列のプロセッサ向けに作られているためです。動作に影響はありません。
+- **`athrill.txt` に `search_region:not found error:addr=0xfe00b000` が 1 行ある**。Linux の起動中に、周辺機器だけの区画を普通のメモリとして読めるか調べた跡です。動作に影響はありません。
 - **`FAILED` が出る**。最初に `athrill.txt` のエラーを確認し、次に `ecu1.txt`、`ecu2.txt`、`linux.txt` の順でどこまで値が届いたかを見ます。Linux の起動に時間がかかる場合は `python3 tools/recipe/athrill_two_ecus_can.py run --seconds 30 --runs 2` で仮想時間を延ばします。
 - **画面が出ない**。ポート 5987 を使っている別のプログラムがないか確認します。実行が終わった場合は再実行して、起動中に接続します。`linux.txt` で `rqt_graph:` と `/can0/ecu1/count -> /raspi4/count_display` を探します。画面の準備が間に合わない場合は `python3 tools/recipe/athrill_two_ecus_can.py run --screen --real-time --seconds 90` で時間を延ばします。
 
