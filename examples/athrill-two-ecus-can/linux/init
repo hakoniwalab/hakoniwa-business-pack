@@ -1,0 +1,19 @@
+#!/bin/sh
+/bin/busybox mount -t proc proc /proc
+/bin/busybox mount -t sysfs sysfs /sys
+/bin/busybox mount -t devtmpfs devtmpfs /dev
+/bin/busybox --install -s
+mkdir -p /dev/shm /mnt; mount -t tmpfs -o mode=1777 tmpfs /dev/shm; mount -t tmpfs -o mode=1777 tmpfs /tmp
+ifconfig lo 127.0.0.1 up
+export HOME=/root PS1='athrill# ' PATH=/demo/bin:/bin:/sbin:/usr/bin:/usr/sbin
+export LD_LIBRARY_PATH=/opt/ros/jazzy/lib AMENT_PREFIX_PATH=/opt/ros/jazzy ROS_HOME=/tmp
+export RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+cd /root
+can_up can0 500000 && { count_display & can_receiver & }
+if mount -t ext4 -o ro /dev/vda /mnt 2> /dev/null; then
+	for directory in dev proc sys tmp; do mount --bind /$directory /mnt/$directory; done
+	mount --bind /dev/shm /mnt/dev/shm
+	cp /demo/screen.sh /demo/screen.py /tmp/
+	chroot /mnt /bin/bash /tmp/screen.sh &
+fi
+exec setsid -c sh
