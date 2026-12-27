@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>two_ecus_can</name>
+  <version>1.0.0</version>
+  <description>Shows on ROS 2 what an ECU sends on CAN</description>
+  <maintainer email="none@example.com">none</maintainer>
+  <license>MIT</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>std_msgs</depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

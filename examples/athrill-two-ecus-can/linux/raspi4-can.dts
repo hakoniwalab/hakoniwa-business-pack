@@ -1,0 +1,50 @@
+/*
+ * For Linux: the Raspberry Pi 4 of athrill-target-armv8a's test/linux, with 1 GB, an MCP2515 on chip select 1 of the
+ * SPI bus with its interrupt on GPIO 24, the firmware's screen, and a disk. board.py makes the same board for Athrill.
+ */
+#include "raspi4.dts"
+
+&{/memory@0} {
+	reg = <0 0 0x3c000000>;	/* the rest is the firmware's */
+};
+
+/ {
+	can_osc: can-clock {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <16000000>;
+	};
+	disk@fd581000 {
+		compatible = "virtio,mmio";
+		reg = <0 0xfd581000 0x200>;
+		interrupts = <0 158 4>;
+	};
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <1>;
+		ranges;
+		framebuffer@3c000000 {
+			compatible = "simple-framebuffer";
+			reg = <0 0x3c000000 0x384000>;
+			width = <1280>;
+			height = <720>;
+			stride = <5120>;
+			format = "x8r8g8b8";
+			status = "okay";
+		};
+	};
+};
+
+/delete-node/ &spidev1;
+
+&spi {
+	cs-gpios = <&gpio 8 1>, <&gpio 7 1>;
+	can@1 {
+		compatible = "microchip,mcp2515";
+		reg = <1>;
+		spi-max-frequency = <10000000>;
+		clocks = <&can_osc>;
+		interrupt-parent = <&gpio>;
+		interrupts = <24 8>;
+	};
+};
