@@ -303,6 +303,15 @@ City World Web UIの起動方法と操作手順を説明します。
 City Worldの用途ごとに正しいRecipeを選ぶときは、まず
 [`docs/city-world-recipes-ja.md`](docs/city-world-recipes-ja.md)を参照してください。
 
+### Athrill RH850 と CAN 通信
+
+| Recipe | できること |
+| --- | --- |
+| [RH850/F1x 版のビルド](recipes/examples/athrill-rh850-build.yaml) | macOS または Linux で、CAN 通信に対応する Athrill3 を作ります。 |
+| [2 台の電子制御ユニットと Raspberry Pi 4](recipes/examples/athrill-rh850-two-ecus-can.yaml) | 同じ CAN バスで受け取った数値を ROS 2 に渡し、2 回の実行結果を比較します。 |
+
+準備から画面の見方までを [日本語ガイド](docs/athrill-two-ecus-can-guide-ja.md) にまとめています。
+
 ### Athrill PX4 Guides
 
 Athrill 上の PX4 で x500 を飛ばし、ブラウザの 3D ビューと、必要なら並べて Hawkeye で見る手順です。

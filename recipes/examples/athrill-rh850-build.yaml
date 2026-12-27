@@ -1,0 +1,201 @@
+id: athrill-rh850-build
+title: Athrill3 RH850/F1x Build with CAN
+recipe_version: 0.1
+goal:
+  user_request: Build the RH850/F1x emulator with CAN support from pinned public sources on macOS or Linux.
+  description: >
+    Build the host-native athrill3 executable with multiple machines and
+    Controller Area Network (CAN) support enabled. Use the RH850 target's
+    CMake project and the four sibling checkouts below.
+feasibility:
+  status: feasible
+  confidence: medium
+  rationale:
+    - The RH850 target builds athrill3 with RH850_ENABLE_DEVICE_BUS_CAN and the shared CAN frame code.
+    - The helper supplies the core, device and sljit source paths directly to CMake.
+validation:
+  status: not_tested
+  steps:
+    - id: macos_build
+      status: not_tested
+    - id: linux_build
+      status: not_tested
+constraints:
+  - native-macos-or-linux
+  - pinned-sibling-sources
+target_environment:
+  required_for: build
+  status: specified
+  os: macOS | Linux
+  architecture: arm64 | x86_64
+  execution_mode: native
+  runtimes:
+    - name: Python
+      required: true
+      version: "3.12"
+      path: host
+    - name: Git, Ruby and C/C++ compilers
+      required: true
+      version: current
+      path: host
+    - name: CMake
+      required: true
+      version: "3.25+"
+      path: host
+execution_environment:
+  required_for: build
+  status: specified
+  os: macOS | Linux
+  architecture: arm64 | x86_64
+  execution_mode: native
+  gui:
+    required: false
+    status: disabled
+  shared_memory:
+    required: false
+    access: not-used
+  notes:
+    - Run the commands from the Business Pack root with host Python.
+foundation_contract:
+  mode: not_required
+  reason: The helper builds the RH850 target directly with CMake and disables Hakoniwa integration.
+recipe_local_requirements_schema_version: 1
+recipe_local_requirements:
+  athrill:
+    root:
+      default_path: ../athrill
+      override_env: ATHRILL_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/athrill.git
+      revision: 94b7bc863d58d08f4bdafc982b347fa9bf0ad25b
+    required_artifacts:
+      - path: cmake/AthrillCore.cmake
+        kind: file
+  athrill-device:
+    root:
+      default_path: ../athrill-device
+      override_env: ATHRILL_DEVICE_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-device.git
+      revision: faae96b9f9ee930e34b2cf1f907a005fb9ea4529
+    required_artifacts:
+      - path: src/can_frame.c
+        kind: file
+  athrill-target-rh850f1x:
+    root:
+      default_path: ../athrill-target-rh850f1x
+      override_env: ATHRILL_TARGET_RH850F1X_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/athrill-target-rh850f1x.git
+      revision: ca00ccf1afc891d13974dc266d226c999fd139f9
+    required_artifacts:
+      - path: CMakeLists.txt
+        kind: file
+  sljit:
+    root:
+      default_path: ../sljit
+      override_env: SLJIT_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/zherczeg/sljit.git
+      revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
+    required_artifacts:
+      - path: sljit_src/sljitLir.c
+        kind: file
+agency_boundary:
+  agent_actions:
+    - id: build
+      description: Prepare the four pinned sources and build the host executable.
+      autonomous: true
+      preconditions: [user_requested_execution]
+  human_decisions:
+    - id: redistribution
+      description: Check the terms of the included software before sharing built files.
+      required_before: [redistribution]
+  human_actions: []
+  required_permissions:
+    - id: downloads
+      description: Allow access to the public source repositories.
+      status: required
+      required_before: [configure]
+components:
+  - id: athrill
+    roles: [simulation_core]
+  - id: hakoniwalab-athrill-device
+    roles: [integration_boundary]
+connections:
+  - from: athrill
+    to: hakoniwalab-athrill-device
+    interface: RH850 CAN support compiled into athrill3
+    contract:
+      status: not_tested
+      requires: [src/can_frame.c, RH850_ENABLE_DEVICE_BUS_CAN]
+data_flow:
+  - The RH850 target combines the core, sljit and CAN frame code into the host executable athrill3.
+time_model:
+  mode: build-only
+  notes:
+    - The build produces an emulator without starting a virtual machine.
+artifact_sets: {}
+artifacts:
+  - id: athrill3
+    kind: executable
+    path: work/recipes/athrill-two-ecus-can/parts/athrill3
+    platforms: [macos, linux]
+missing_pieces:
+  - The RH850/F1x target is a pinned source dependency without a separate Catalog entry.
+demo:
+  prerequisites: []
+  steps:
+    - id: configure
+      command: python tools/recipe.py configure --recipe recipes/examples/athrill-rh850-build.yaml
+      expected: Resolve the four pinned sibling checkouts and check their source files.
+    - id: build_rh850
+      command: python tools/recipe/athrill_two_ecus_can.py build rh850
+      expected: Build the athrill3 target and copy it to parts/athrill3.
+  observability:
+    success_signals:
+      - CMake finishes the athrill3 target and the executable exists in parts.
+    failure_signals:
+      - A missing checkout, failed CMake command or missing executable.
+  cleanup:
+    expected_behavior:
+      - The build exits after copying athrill3.
+    verification_checks:
+      - Check the executable in parts/athrill3.
+    cautions:
+      - The build shares its output directory with the two-ECU demo.
+expected_result: >
+  The host executable work/recipes/athrill-two-ecus-can/parts/athrill3
+  is ready for the RH850/F1x machines in the two-ECU demo.
+source_catalogs:
+  - component_id: athrill
+  - component_id: hakoniwalab-athrill-device
+source_artifacts:
+  - repository: toppers/athrill
+    path: cmake/AthrillCore.cmake
+    revision: 94b7bc863d58d08f4bdafc982b347fa9bf0ad25b
+    description: Shared emulator core and host build options.
+  - repository: hakoniwalab/athrill-device
+    path: src/can_frame.c
+    revision: faae96b9f9ee930e34b2cf1f907a005fb9ea4529
+    description: CAN frame representation and device bus.
+  - repository: toppers/athrill-target-rh850f1x
+    path: CMakeLists.txt
+    revision: ca00ccf1afc891d13974dc266d226c999fd139f9
+    description: RH850/F1x target with CAN support.
+  - repository: zherczeg/sljit
+    path: sljit_src/sljitLir.c
+    revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
+    description: Native code generation for the emulator.
+  - repository: hakoniwalab/hakoniwa-business-pack
+    path: tools/recipe/athrill_two_ecus_can.py
+    revision: local-working-tree
+    description: Host build options and output path for the RH850 target.

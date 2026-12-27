@@ -1,0 +1,353 @@
+id: athrill-rh850-two-ecus-can
+title: Two RH850 ECUs and a Raspberry Pi 4 on one CAN bus with ROS 2
+recipe_version: 0.1
+goal:
+  user_request: Check that a count sent by one controller reaches a second controller and a ROS 2 subscriber without physical boards.
+  description: >
+    Run two TOPPERS/ATK2 electronic control units (ECUs) and a Raspberry Pi 4
+    with Linux and ROS 2 in one Athrill process. Compare two runs and optionally
+    view the publisher and subscriber on the emulated display with rqt_graph.
+feasibility:
+  status: feasible
+  confidence: medium
+  rationale:
+    - All machines use one revision of the Athrill core, 94b7bc8. The RH850 target's own checks and the athrill-armv8a-build Recipe use the same one. athrill-device is newer than in that Recipe because it needs the CAN bus.
+    - The RH850 target builds athrill3 with RH850_ENABLE_DEVICE_BUS_CAN and the shared CAN frame code.
+    - The Armv8-A module runs Linux on the Raspberry Pi 4 board. The board description connects its MCP2515 controller to the same can0 bus as the ECUs.
+    - The example checks the three console records and compares repeated runs byte for byte.
+validation:
+  status: not_tested
+  steps:
+    - id: macos_demo
+      status: not_tested
+    - id: linux_demo
+      status: not_tested
+    - id: screen
+      status: not_tested
+constraints:
+  - native-macos-or-linux
+  - pinned-sibling-sources
+  - docker-linux-amd64-and-arm64
+  - software-only-emulation
+  - local-vnc-port-5987-for-screen
+target_environment:
+  required_for: executable-demo
+  status: specified
+  os: macOS | Linux
+  architecture: arm64 | x86_64
+  execution_mode: native
+  runtimes:
+    - name: Python
+      required: true
+      version: "3.12"
+      path: host
+    - name: Git, Ruby and C/C++ compilers
+      required: true
+      version: current
+      path: host
+    - name: CMake
+      required: true
+      version: "3.25+"
+      path: host
+    - name: Docker
+      required: true
+      version: linux/amd64 and linux/arm64 container support
+      path: host
+execution_environment:
+  required_for: executable-demo
+  status: specified
+  os: macOS | Linux
+  architecture: arm64 | x86_64
+  execution_mode: native
+  gui:
+    required: false
+    status: optional-vnc
+  shared_memory:
+    required: false
+    access: not-used
+  notes:
+    - Run the commands from the Business Pack root with host Python.
+    - Allow at least 10 GB free on the host and inside Docker. The optional screen uses TCP port 5987.
+    - Docker builds the guest programs. Athrill runs them on the host.
+foundation_contract:
+  mode: not_required
+  reason: The helper builds with CMake and Docker. Athrill owns virtual time and the in-process bus.
+recipe_local_requirements_schema_version: 1
+recipe_local_requirements:
+  athrill:
+    root:
+      default_path: ../athrill
+      override_env: ATHRILL_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/athrill.git
+      revision: 94b7bc863d58d08f4bdafc982b347fa9bf0ad25b
+    required_artifacts:
+      - path: cmake/AthrillCore.cmake
+        kind: file
+  athrill-arm-common:
+    root:
+      default_path: ../athrill-arm-common
+      override_env: ATHRILL_ARM_COMMON_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-arm-common.git
+      revision: 1225e7d270e16dab9670965c62f49321e17a3b3e
+    required_artifacts:
+      - path: include/arm_common/a64_profile.h
+        kind: file
+  athrill-device:
+    root:
+      default_path: ../athrill-device
+      override_env: ATHRILL_DEVICE_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-device.git
+      revision: faae96b9f9ee930e34b2cf1f907a005fb9ea4529
+    required_artifacts:
+      - path: src/can_frame.c
+        kind: file
+      - path: CMakeLists.txt
+        kind: file
+  athrill-target-armv8a:
+    root:
+      default_path: ../athrill-target-armv8a
+      override_env: ATHRILL_TARGET_ARMV8A_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-target-armv8a.git
+      revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+    required_artifacts:
+      - path: CMakeLists.txt
+        kind: file
+      - path: tools/generate_test_dtb.py
+        kind: file
+      - path: test/linux/linux.config
+        kind: file
+      - path: test/linux/root.list
+        kind: file
+      - path: test/interrupt/firmware.S
+        kind: file
+  athrill-target-rh850f1x:
+    root:
+      default_path: ../athrill-target-rh850f1x
+      override_env: ATHRILL_TARGET_RH850F1X_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/athrill-target-rh850f1x.git
+      revision: ca00ccf1afc891d13974dc266d226c999fd139f9
+    required_artifacts:
+      - path: CMakeLists.txt
+        kind: file
+  sljit:
+    root:
+      default_path: ../sljit
+      override_env: SLJIT_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/zherczeg/sljit.git
+      revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
+    required_artifacts:
+      - path: sljit_src/sljitLir.c
+        kind: file
+  libyaml:
+    root:
+      default_path: ../libyaml
+      override_env: LIBYAML_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/yaml/libyaml.git
+      revision: 1ebd83d894d4fc476a23977e85a2164c28aadf6b
+    required_artifacts:
+      - path: include/yaml.h
+        kind: file
+  hakoniwa-ecu-multiplay:
+    root:
+      default_path: ../hakoniwa-ecu-multiplay
+      override_env: HAKONIWA_ECU_MULTIPLAY_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/hakoniwa-ecu-multiplay
+      revision: ba5c8744ccbeb7ac1437b92c31f8a7585db84d60
+    required_artifacts:
+      - path: a-rtegen/sample/sc1/HelloAutosarWithCom/hsbrh850f1k_gcc
+        kind: directory
+      - path: atk2-sc1
+        kind: directory
+      - path: a-comstack
+        kind: directory
+      - path: a-rtegen/bin
+        kind: directory
+agency_boundary:
+  agent_actions:
+    - id: build_and_run
+      description: Prepare the pinned sources, build the guest programs and compare the simulation records.
+      autonomous: true
+      preconditions: [user_requested_execution]
+  human_decisions:
+    - id: redistribution
+      description: Check the terms of the included software before sharing built files.
+      required_before: [redistribution]
+  human_actions: []
+  required_permissions:
+    - id: downloads
+      description: Allow access to the public source repositories, archives, Docker images and package servers.
+      status: required
+      required_before: [configure, fetch, build]
+    - id: autosar_schema
+      description: Obtain permission to use the official schema files if supplying them.
+      status: required
+      required_before: [official_schema_validation]
+components:
+  - id: athrill
+    roles: [simulation_core, time_sync]
+  - id: hakoniwalab-athrill-device
+    roles: [integration_boundary]
+  - id: athrill-target-armv8a
+    roles: [simulation_core]
+connections:
+  - from: athrill
+    to: hakoniwalab-athrill-device
+    interface: Shared CAN device bus in athrill3
+    contract:
+      status: not_tested
+      requires: [src/can_frame.c, RH850_ENABLE_DEVICE_BUS_CAN]
+  - from: hakoniwalab-athrill-device
+    to: athrill-target-armv8a
+    interface: can0 through the emulated MCP2515 controller
+    contract:
+      status: not_tested
+      requires: [athrill_device_bus.so, board.dtb, buses.json]
+  - from: athrill
+    to: athrill-target-armv8a
+    interface: Armv8-A processor module for the third machine
+    contract:
+      status: not_tested
+      requires: [athrill-cpu-armv8a.so, linux.elf, board.dtb]
+data_flow:
+  - ECU 1 sends a four-byte count with CAN identifier 0x002 on can0. ECU 2 reads and prints it.
+  - Linux receives the same frames on can0. The can_receiver node publishes the count as std_msgs/msg/UInt32 on /can0/ecu1/count.
+  - The count_display node prints each value. The optional rqt_graph view shows both nodes and the topic.
+time_model:
+  mode: athrill-owned-virtual-time
+  notes:
+    - Athrill advances all three machines on one virtual clock. The bus uses a 40 microsecond cycle and zero configured delay.
+    - The default run lasts 15 simulated seconds. The optional screen run lasts 45 seconds and can follow wall time.
+    - ECU 1 sends a count every 0.5 simulated seconds.
+artifact_sets: {}
+artifacts:
+  - id: athrill3
+    kind: executable
+    path: work/recipes/athrill-two-ecus-can/parts/athrill3
+    platforms: [macos, linux]
+  - id: guest_programs
+    kind: directory
+    path: work/recipes/athrill-two-ecus-can/parts
+    platforms: [macos, linux]
+  - id: records
+    kind: directory
+    path: work/recipes/athrill-two-ecus-can/runs
+    platforms: [macos, linux]
+missing_pieces:
+  - The RH850/F1x target is a pinned source dependency without a separate Catalog entry.
+  - The default stand-in accepts all content. Official AUTOSAR schema checks require both schema files supplied by the user.
+  - The example covers functional communication. Hardware timing, CAN bit timing and bus errors remain outside its scope.
+demo:
+  prerequisites: []
+  steps:
+    - id: configure
+      command: python tools/recipe.py configure --recipe recipes/examples/athrill-rh850-two-ecus-can.yaml
+      expected: Resolve the eight pinned sibling checkouts and check their source files.
+    - id: doctor
+      command: python tools/recipe/athrill_two_ecus_can.py doctor
+      expected: Both container platforms, host tools, disk checks and port 5987 report OK.
+    - id: fetch
+      command: python tools/recipe/athrill_two_ecus_can.py fetch
+      expected: Check three archives by size and SHA-256 and the Raspberry Pi Linux source by commit.
+    - id: build
+      command: python tools/recipe/athrill_two_ecus_can.py build
+      expected: Produce athrill3, both shared modules, ecu1.elf, ecu2.elf, linux.elf and board.dtb in parts.
+    - id: compare_runs
+      command: python tools/recipe/athrill_two_ecus_can.py run --runs 2
+      expected: "PASS: 2 runs, all the same"
+    - id: build_screen
+      command: python tools/recipe/athrill_two_ecus_can.py build screen
+      expected: Optionally build the read-only root.img with ROS 2 Jazzy and rqt_graph.
+    - id: show_graph
+      command: python tools/recipe/athrill_two_ecus_can.py run --screen --real-time
+      expected: Optionally view the graph on VNC port 5987 and save graph.png in the run directory.
+  observability:
+    success_signals:
+      - ECU 2 reads the sent sequence. Linux receives a contiguous tail after startup and the topic follows it.
+      - The two runs have identical ecu1.txt, ecu2.txt and linux.txt records.
+      - The optional graph shows /raspi4/can_receiver and /raspi4/count_display connected through /can0/ecu1/count.
+    failure_signals:
+      - A failed archive check, a missing part, a FAILED result or a missing graph in screen mode.
+  cleanup:
+    expected_behavior:
+      - Athrill exits at the clock limit. The helper waits for the optional screen capture and checks the records.
+    verification_checks:
+      - Check the final result and retain the run directories printed by the helper.
+    cautions:
+      - The clean command removes the demo images, volume, build and parts. Adding --downloads also removes supplied schema files.
+expected_result: >
+  The two ECUs and the Raspberry Pi 4 exchange the count on one bus.
+  The checker reports identical console records across two default runs.
+  The optional screen run saves the ROS 2 graph.
+source_catalogs:
+  - component_id: athrill
+  - component_id: hakoniwalab-athrill-device
+  - component_id: athrill-target-armv8a
+source_artifacts:
+  - repository: toppers/athrill
+    path: cmake/AthrillCore.cmake
+    revision: 94b7bc863d58d08f4bdafc982b347fa9bf0ad25b
+    description: Shared emulator core and host build options.
+  - repository: hakoniwalab/athrill-arm-common
+    path: include/arm_common/a64_profile.h
+    revision: 1225e7d270e16dab9670965c62f49321e17a3b3e
+    description: Common Armv8-A instruction support.
+  - repository: hakoniwalab/athrill-device
+    path: src/can_frame.c
+    revision: faae96b9f9ee930e34b2cf1f907a005fb9ea4529
+    description: CAN frame representation and device bus.
+  - repository: hakoniwalab/athrill-target-armv8a
+    path: CMakeLists.txt
+    revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+    description: Armv8-A processor module and Raspberry Pi 4 board support.
+  - repository: toppers/athrill-target-rh850f1x
+    path: CMakeLists.txt
+    revision: ca00ccf1afc891d13974dc266d226c999fd139f9
+    description: RH850/F1x target with CAN support.
+  - repository: zherczeg/sljit
+    path: sljit_src/sljitLir.c
+    revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
+    description: Native code generation for the emulator.
+  - repository: yaml/libyaml
+    path: include/yaml.h
+    revision: 1ebd83d894d4fc476a23977e85a2164c28aadf6b
+    description: YAML reader for the device framework.
+  - repository: toppers/hakoniwa-ecu-multiplay
+    path: a-rtegen/sample/sc1/HelloAutosarWithCom/hsbrh850f1k_gcc
+    revision: ba5c8744ccbeb7ac1437b92c31f8a7585db84d60
+    description: TOPPERS/ATK2 sample and configuration for both ECUs.
+  - repository: hakoniwalab/hakoniwa-business-pack
+    path: tools/recipe/athrill_two_ecus_can.py
+    revision: local-working-tree
+    description: Build, run and compare the two-ECU example.
+  - repository: hakoniwalab/hakoniwa-business-pack
+    path: examples/athrill-two-ecus-can
+    revision: local-working-tree
+    description: Guest builds, machine configuration, ROS 2 nodes, screen capture and log checks.
+  - repository: raspberrypi/linux
+    path: arch/arm64
+    revision: 73f9ff1d14b6117a23b9e089aa1481598ac8eb66
+    description: Raspberry Pi Linux kernel source.
