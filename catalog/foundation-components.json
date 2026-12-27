@@ -72,10 +72,18 @@
     "athrill-target-stm32": {
       "source": "../athrill-target-stm32",
       "repository": "https://github.com/hakoniwalab/athrill-target-stm32.git",
-      "revision": "5c60dd9cbf419f735f57518a85670e55a044a4ac",
+      "revision": "ada234867f8d2e3bb4e496883ce8791b8044ee0c",
       "dependencies": [],
       "operations": ["doctor", "configure", "build", "install", "smoke"],
       "receipt": "share/hakoniwa/receipts/athrill-target-stm32.yaml"
+    },
+    "athrill-target-armv8a": {
+      "source": "../athrill-target-armv8a",
+      "repository": "https://github.com/hakoniwalab/athrill-target-armv8a.git",
+      "revision": "643ded0c15c7c966e91a7519621ed9199afa7fb2",
+      "dependencies": [],
+      "operations": ["doctor", "configure", "build", "install", "smoke"],
+      "receipt": "share/hakoniwa/receipts/athrill-target-armv8a.yaml"
     },
     "athrill-device": {
       "source": "../athrill-device",

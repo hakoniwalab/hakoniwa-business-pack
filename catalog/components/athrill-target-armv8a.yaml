@@ -1,0 +1,200 @@
+id: athrill-target-armv8a
+name: Athrill Armv8-A Target
+repository:
+  owner: hakoniwalab
+  name: athrill-target-armv8a
+  url: https://github.com/hakoniwalab/athrill-target-armv8a
+  visibility: public
+distribution:
+  channel: oss
+  notes:
+    - The repository is MIT; the parts of others in it name their own licences.
+    - The Athrill core dependency is distributed under the TOPPERS License.
+verification:
+  verified_at: 2026-12-27
+  source_revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+  source_ref: main
+summary: Armv8-A (AArch64) target of Athrill that runs bare-metal programs and the Linux of a Raspberry Pi 4 on a Devicetree-defined board.
+category:
+  primary: simulation-core
+  secondary:
+    - simulator
+    - integration
+
+status:
+  maturity: active
+  catalog_confidence: high
+  notes:
+    - Cataloged from the README, the design and testing documents, and a build and smoke run on macOS.
+    - Execution is functional, not cycle-accurate.
+
+capabilities:
+  - name: Armv8-A program execution
+    description: Runs 64-bit Arm ELFs with exceptions, virtual memory, interrupts and timers, floating point and SIMD; up to four cores.
+    evidence:
+      - repository: hakoniwalab/athrill-target-armv8a
+        path: docs/testing.md
+        revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+  - name: Linux on a Raspberry Pi 4 board
+    description: Boots Raspberry Pi's Linux 6.12 to a shell on a board made from a Devicetree.
+    evidence:
+      - repository: hakoniwalab/athrill-target-armv8a
+        path: README.md
+        revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+  - name: Business Pack build lifecycle
+    description: Provides manifest-driven doctor, configure, build, test, install, and smoke operations plus a Component Receipt; Windows builds with Zig.
+    evidence:
+      - repository: hakoniwalab/athrill-target-armv8a
+        path: tools/hako.py
+        revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+
+limitations:
+  - Functional models are not cycle-accurate or electrically accurate substitutes for hardware.
+  - The smoke test covers a bare-metal program only; it does not start Linux.
+
+interfaces:
+  inputs:
+    - name: AArch64 ELF program
+      kind: file
+      description: Bare-metal program or Linux image loaded by the emulator.
+    - name: Board Devicetree blob
+      kind: file
+      description: DTB that defines the board and selects its device models.
+    - name: Memory and device configuration
+      kind: config
+      description: Memory map, CPU frequency, board DTB, and options such as the JIT.
+  outputs:
+    - name: athrill3-armv8a executable
+      kind: command
+      description: Host-native Armv8-A emulator, installed under this name beside the athrill3 of the STM32 target.
+  protocols: []
+  configuration:
+    - path: hakoniwa-build.yaml
+      description: Business Pack build, feature, validation, and dependency-root manifest.
+
+dependencies:
+  required:
+    - name: Athrill core
+      type: repository
+      notes: Supplies common CPU execution, loader, and host runtime infrastructure under the TOPPERS License.
+    - name: Athrill Arm Common
+      type: repository
+      notes: Supplies the shared Arm pseudo-code and the interrupt controller.
+    - name: Hakoniwalab Athrill Devicetree device framework
+      type: repository
+      notes: Supplies Devicetree boards, device models, and the Zig toolchain file for Windows.
+    - name: sljit
+      type: repository
+      notes: Code generator of the JIT.
+    - name: libyaml
+      type: repository
+      notes: Built from source and linked statically.
+    - name: CMake and a C/C++ compiler
+      type: tool
+      notes: Zig and Ninja on Windows; the host's compiler on macOS and Linux.
+  optional: []
+
+platforms:
+  supported:
+    - macOS
+    - Linux
+    - Windows
+  notes:
+    - The Recipe athrill-armv8a-build says which hosts it was run on.
+
+connects_to:
+  - component_id: athrill
+    direction: uses
+    interface: CPU-independent emulator core / loader / bus
+    notes: The target composes Athrill core sources with A64 execution.
+  - component_id: hakoniwalab-athrill-device
+    direction: uses
+    interface: board DTB / device model framework
+    notes: The target builds its board from athrill-device.
+
+recipe_roles:
+  - role: simulation_core
+    description: Emulates the instruction execution and devices of a 64-bit Arm computer.
+
+typical_usecases:
+  - Run and debug 64-bit Arm programs without the board.
+  - Build the emulator the same way on macOS, Linux, and native Windows.
+
+anti_usecases:
+  - Cycle-accurate, electrical, or safety validation.
+
+demo_candidates:
+  - name: Armv8-A hello
+    description: Build athrill3 and compare the output of a bare-metal program with QEMU's.
+    required_components:
+      - athrill-target-armv8a
+    source_examples:
+      - repository: hakoniwalab/athrill-target-armv8a
+        path: test/hello
+        revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+
+operations:
+  build:
+    commands:
+      - python tools/hako.py doctor
+      - python tools/hako.py build
+    notes:
+      - Expects athrill, athrill-arm-common, athrill-device, sljit and libyaml next to the repository.
+  test:
+    commands:
+      - python tools/hako.py smoke
+    notes:
+      - Runs the hello program with the JIT and compares its output with QEMU's.
+
+runtime_checks:
+  - id: build-readiness
+    kind: doctor
+    platforms: [macos, linux, windows]
+    command: [python, tools/hako.py, doctor]
+    working_directory: repository
+    output: text
+  - id: hello-smoke
+    kind: smoke-test
+    platforms: [macos, linux, windows]
+    command: [python, tools/hako.py, smoke]
+    working_directory: repository
+    output: text
+
+hako_cli:
+  contract_version: "1.1"
+  path: tools/hako.py
+  common_options:
+    - --config
+  commands:
+    - doctor
+    - configure
+    - build
+    - test
+    - install
+    - smoke
+
+known_gaps:
+  - Component CI does not run the native Windows build.
+
+source_refs:
+  - repository: hakoniwalab/hakoniwa-business-pack
+    path: recipes/examples/athrill-armv8a-build.yaml
+    revision: main
+    description: Foundation Recipe for the pinned build, hello smoke, installation, and Component Receipt.
+  - repository: hakoniwalab/athrill-target-armv8a
+    path: README.md
+    revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+    description: Scope, status, build and options.
+  - repository: hakoniwalab/athrill-target-armv8a
+    path: docs/testing.md
+    revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+    description: How instructions, exceptions, translation, interrupts, cores and Linux are checked.
+
+tags:
+  - athrill
+  - armv8-a
+  - aarch64
+  - linux
+  - raspberry-pi
+  - emulator
+  - zig

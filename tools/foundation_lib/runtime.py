@@ -192,7 +192,12 @@ def inspect_foundation_toolchain(
     prefix: Path,
     requirements: dict[str, dict],
 ) -> dict | None:
-    required_by = sorted(set(requirements) & VCPKG_COMPONENTS)
+    # With libyaml_source a component builds libyaml itself, and with Zig on Windows.
+    required_by = sorted(
+        name
+        for name in set(requirements) & VCPKG_COMPONENTS
+        if (requirements[name] or {}).get("capabilities", {}).get("libyaml_source") is not True
+    )
     if platform.system() != "Windows" or not required_by:
         return None
     path = prefix.parent / "config" / "toolchain.json"

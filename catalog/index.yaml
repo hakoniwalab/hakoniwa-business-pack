@@ -60,6 +60,30 @@ components:
   - zephyr
   - nucleo
   catalog_path: components/athrill-studio.yaml
+- id: athrill-target-armv8a
+  name: Athrill Armv8-A Target
+  category: simulation-core
+  secondary_categories:
+  - simulator
+  - integration
+  maturity: active
+  distribution: oss
+  summary: Armv8-A (AArch64) target of Athrill that runs bare-metal programs and the
+    Linux of a Raspberry Pi 4 on a Devicetree-defined board.
+  recipe_roles:
+  - simulation_core
+  connects_to:
+  - athrill
+  - hakoniwalab-athrill-device
+  tags:
+  - athrill
+  - armv8-a
+  - aarch64
+  - linux
+  - raspberry-pi
+  - emulator
+  - zig
+  catalog_path: components/athrill-target-armv8a.yaml
 - id: athrill-target-stm32
   name: Athrill STM32 Target
   category: simulation-core
