@@ -7,6 +7,7 @@ import platform
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -325,6 +326,33 @@ def validate_foundation_python_probe(probe: dict, python_root: Path) -> None:
         )
 
 
+def python_for_venv(python: Path) -> Path:
+    """Return the interpreter to create the Foundation venv with.
+
+    A venv records the folder of the Python that made it. uv puts a link to its
+    Python in another folder; a venv made through that link cannot find the
+    standard library and never starts. Use the file behind the link then, and
+    only then: Homebrew's link works and outlives an upgrade, unlike its target.
+    """
+    resolved = python.resolve()
+    if resolved == python:
+        return python
+    with tempfile.TemporaryDirectory(prefix="hakoniwa-venv-") as directory:
+        trial = Path(directory) / "venv"
+        created = subprocess.run(
+            [str(python), "-m", "venv", "--without-pip", str(trial)],
+            check=False,
+            capture_output=True,
+        )
+        if created.returncode == 0:
+            try:
+                probe_python(foundation_python_executable(trial))
+                return python
+            except FoundationError:
+                pass
+    return resolved
+
+
 def ensure_foundation_python(paths: WorkspacePaths, recipe: Path) -> tuple[Path, dict]:
     executable = foundation_python_executable(paths.foundation_python)
     rerun = (
@@ -346,7 +374,12 @@ def ensure_foundation_python(paths: WorkspacePaths, recipe: Path) -> tuple[Path,
             )
         try:
             subprocess.run(
-                [sys.executable, "-m", "venv", str(paths.foundation_python)],
+                [
+                    str(python_for_venv(Path(sys.executable))),
+                    "-m",
+                    "venv",
+                    str(paths.foundation_python),
+                ],
                 check=True,
             )
         except subprocess.CalledProcessError as exc:
@@ -356,6 +389,14 @@ def ensure_foundation_python(paths: WorkspacePaths, recipe: Path) -> tuple[Path,
             ) from exc
     try:
         selected = probe_python(executable)
+    except FoundationError as exc:
+        # It cannot start, so telling the user to re-run with it would not help.
+        raise FoundationError(
+            f"{exc}\nThis Foundation Python cannot start. Leave the Workspace, move "
+            f"{paths.foundation_python} aside, enter the Workspace again, and "
+            "run the same command with CPython 3.12 or later"
+        ) from exc
+    try:
         validate_foundation_python_probe(selected, paths.foundation_python)
     except FoundationError as exc:
         raise FoundationError(f"{exc}. Re-run with: {rerun}") from exc
