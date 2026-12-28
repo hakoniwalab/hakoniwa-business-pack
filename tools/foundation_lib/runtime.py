@@ -26,6 +26,17 @@ VCPKG_COMPONENTS = frozenset(
         "athrill-target-stm32",
     }
 )
+# Components that the Foundation can build on Windows with Zig instead of
+# Visual Studio. Their C++ libraries cannot be linked with those of Visual Studio.
+ZIG_COMPONENTS = frozenset(
+    {
+        "hakoniwa-core-pro",
+        "hakoniwa-pdu-endpoint",
+        "hakoniwa-pdu-rpc",
+        "hakoniwa-pdu-bridge-core",
+    }
+)
+ZIG_TOOLCHAIN_FILE = Path("share/hakoniwa/cmake/zig/zig-windows.cmake")
 
 
 class FoundationError(RuntimeError):
@@ -133,6 +144,61 @@ def _vcpkg_required_paths(root: Path) -> tuple[Path, Path]:
     return executable, toolchain
 
 
+def _write_foundation_toolchain(paths: WorkspacePaths, data: dict) -> Path:
+    output = foundation_toolchain_path(paths)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(output)
+    return output
+
+
+def _require_same_compiler(paths: WorkspacePaths, zig: bool) -> None:
+    """One Foundation is built with one compiler from its first build on."""
+    for component in sorted(ZIG_COMPONENTS):
+        receipt = paths.install_prefix / f"share/hakoniwa/receipts/{component}.yaml"
+        if not receipt.is_file():
+            continue
+        built_with_zig = (
+            re.search(
+                r'^\s+toolchain:\s*"?zig"?\s*$',
+                receipt.read_text(encoding="utf-8"),
+                re.MULTILINE,
+            )
+            is not None
+        )
+        if built_with_zig != zig:
+            built, selected = ("Zig", "vcpkg") if built_with_zig else ("another compiler", "Zig")
+            raise FoundationError(
+                f"{component} in {paths.install_prefix} was built with {built}; "
+                f"use another Foundation for {selected}: "
+                "--install-dir <workdir>/<foundation-name>/install"
+            )
+
+
+def _boost_problem(include_dir: Path) -> str | None:
+    missing = [
+        name
+        for name in ("boost/asio.hpp", "boost/beast.hpp")
+        if not (include_dir / name).is_file()
+    ]
+    return f"{include_dir} does not hold {', '.join(missing)}" if missing else None
+
+
+def configure_foundation_zig(paths: WorkspacePaths, boost_include_dir: Path) -> Path:
+    if platform.system() != "Windows":
+        raise FoundationError("the Zig toolchain is for Windows")
+    boost = boost_include_dir.expanduser().resolve()
+    problem = _boost_problem(boost)
+    if problem:
+        raise FoundationError(f"invalid Boost include directory; {problem}")
+    _require_same_compiler(paths, zig=True)
+    return _write_foundation_toolchain(
+        paths,
+        {"schema_version": 2, "toolchain": "zig", "boost_include_dir": str(boost)},
+    )
+
+
 def configure_foundation_toolchain(paths: WorkspacePaths, vcpkg_root: Path) -> Path:
     root = vcpkg_root.expanduser().resolve()
     required_paths = _vcpkg_required_paths(root)
@@ -141,15 +207,19 @@ def configure_foundation_toolchain(paths: WorkspacePaths, vcpkg_root: Path) -> P
         raise FoundationError(
             "invalid vcpkg root; missing required files: " + ", ".join(missing)
         )
-    output = foundation_toolchain_path(paths)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    temporary = output.with_suffix(".json.tmp")
-    temporary.write_text(
-        json.dumps({"schema_version": 1, "vcpkg_root": str(root)}, indent=2) + "\n",
-        encoding="utf-8",
+    _require_same_compiler(paths, zig=False)
+    return _write_foundation_toolchain(
+        paths, {"schema_version": 1, "vcpkg_root": str(root)}
     )
-    temporary.replace(output)
-    return output
+
+
+def foundation_uses_zig(paths: WorkspacePaths) -> bool:
+    """Whether Zig is registered, without checking a registered vcpkg."""
+    try:
+        data = json.loads(foundation_toolchain_path(paths).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return isinstance(data, dict) and data.get("toolchain") == "zig"
 
 
 def load_foundation_toolchain(paths: WorkspacePaths) -> dict[str, str]:
@@ -157,6 +227,7 @@ def load_foundation_toolchain(paths: WorkspacePaths) -> dict[str, str]:
 
 
 def load_foundation_toolchain_file(path: Path) -> dict[str, str]:
+    """Return {}, {"vcpkg_root"}, or {"toolchain": "zig", "boost_include_dir"}."""
     if not path.is_file():
         return {}
     try:
@@ -165,6 +236,21 @@ def load_foundation_toolchain_file(path: Path) -> dict[str, str]:
         raise FoundationError(
             f"cannot read Foundation toolchain config {path}: {exc}"
         ) from exc
+    if isinstance(data, dict) and data.get("schema_version") == 2:
+        boost = data.get("boost_include_dir")
+        if (
+            set(data) != {"schema_version", "toolchain", "boost_include_dir"}
+            or data["toolchain"] != "zig"
+            or not isinstance(boost, str)
+            or not boost
+        ):
+            raise FoundationError(f"unsupported Foundation toolchain config: {path}")
+        problem = _boost_problem(Path(boost))
+        if problem:
+            raise FoundationError(
+                f"Foundation toolchain boost_include_dir is not usable; {problem}"
+            )
+        return {"toolchain": "zig", "boost_include_dir": boost}
     if (
         not isinstance(data, dict)
         or set(data) != {"schema_version", "vcpkg_root"}
@@ -186,6 +272,20 @@ def load_foundation_toolchain_file(path: Path) -> dict[str, str]:
             "missing required files: " + ", ".join(missing)
         )
     return {"vcpkg_root": str(root)}
+
+
+def _zig_problems(requirements: dict[str, dict], required_by: list[str]) -> list[str]:
+    problems = [
+        f"{name} cannot be built with Zig"
+        for name in required_by
+        if name not in ZIG_COMPONENTS
+    ]
+    endpoint = (requirements.get("hakoniwa-pdu-endpoint") or {}).get("capabilities", {})
+    if endpoint.get("core_free_runtime") is True or endpoint.get("hakoniwa_core") is False:
+        problems.append("hakoniwa-pdu-endpoint without Core cannot be built with Zig")
+    if endpoint.get("python_binding") is True:
+        problems.append("python_binding of hakoniwa-pdu-endpoint cannot be built with Zig")
+    return problems
 
 
 def inspect_foundation_toolchain(
@@ -229,6 +329,26 @@ def inspect_foundation_toolchain(
                 "python tools/foundation.py toolchain "
                 f"--recipe-id {recipe.stem} --install-dir {prefix} "
                 "--vcpkg-root <vcpkg-root>"
+            ),
+        }
+    if toolchain.get("toolchain") == "zig":
+        problems = _zig_problems(requirements, required_by)
+        return {
+            "status": "INCOMPATIBLE" if problems else "SATISFIED",
+            "path": str(path),
+            "toolchain": "zig",
+            "vcpkg_root": None,
+            "boost_include_dir": toolchain["boost_include_dir"],
+            "required_by": required_by,
+            "reason": "; ".join(problems) or None,
+            "remediation": (
+                "use another Foundation with Visual Studio and vcpkg: "
+                "python tools/foundation.py toolchain "
+                f"--recipe-id {recipe.stem} "
+                "--install-dir <workdir>/<foundation-name>/install "
+                "--vcpkg-root <vcpkg-root>"
+                if problems
+                else None
             ),
         }
     return {

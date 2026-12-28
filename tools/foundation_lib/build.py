@@ -11,9 +11,11 @@ from pathlib import Path
 from foundation_lib.plan import foundation_source_root
 from foundation_lib.runtime import (
     VCPKG_COMPONENTS,
+    ZIG_COMPONENTS,
     FoundationError,
     WorkspacePaths,
     foundation_python_executable,
+    foundation_uses_zig,
     load_foundation_toolchain,
 )
 
@@ -117,6 +119,7 @@ def _core_foundation_manifest(
     *,
     callback_assets_shared: bool = False,
     core_shared: bool = False,
+    zig: bool = False,
 ) -> str:
     if not source_manifest.is_file():
         raise FoundationError(
@@ -147,8 +150,24 @@ def _core_foundation_manifest(
     # that does not know the key is never handed it.
     if core_shared:
         lines = _set_manifest_boolean(lines, "features", "core_shared", True)
+    if zig:
+        if not (source_manifest.parent / "cmake/zig/zig-windows.cmake").is_file():
+            raise FoundationError(
+                "this hakoniwa-core-pro checkout cannot be built with Zig: "
+                f"{source_manifest.parent}"
+            )
+        lines = _set_manifest_string(lines, "build", "toolchain", "zig")
     lines = _set_manifest_boolean(lines, "validation", "tests", False)
     return "\n".join(lines) + "\n"
+
+
+def _endpoint_python_enabled(capabilities: dict, zig: bool) -> bool:
+    """The Endpoint's cffi extension needs Visual Studio, so Zig leaves it out."""
+    core_free = (
+        capabilities.get("core_free_runtime") is True
+        or capabilities.get("hakoniwa_core") is False
+    )
+    return bool(capabilities.get("python_binding", not core_free and not zig))
 
 
 def write_component_manifest(
@@ -167,6 +186,14 @@ def write_component_manifest(
         else {}
     )
     vcpkg_root = toolchain.get("vcpkg_root", "")
+    zig = component_id in ZIG_COMPONENTS and foundation_uses_zig(paths)
+    # Written only for Zig: older checkouts do not know these keys.
+    zig_build = "\n  toolchain: zig" if zig else ""
+    zig_paths = (
+        f"\n  boost_include_dir: {_yaml_string(toolchain.get('boost_include_dir', ''))}"
+        if zig
+        else ""
+    )
     def local_source(name: str) -> Path:
         key = name.upper().replace("-", "_") + "_ROOT"
         if local_sources and key in local_sources:
@@ -187,6 +214,7 @@ def write_component_manifest(
                 required_capabilities.get("callback_assets_shared") is True
             ),
             core_shared=(required_capabilities.get("core_shared") is True),
+            zig=zig,
         )
     elif component_id == "zenoh-c":
         content = f"""version: 1
@@ -210,16 +238,14 @@ validation:
             or required_capabilities.get("hakoniwa_core") is False
         )
         core_enabled = not core_free
-        python_enabled = required_capabilities.get(
-            "python_binding", core_enabled
-        )
+        python_enabled = _endpoint_python_enabled(required_capabilities, zig)
         content = f"""version: 1
 
 build:
   type: Release
   dir: {_yaml_string(build_dir)}
   shared: true
-  parallel: 0
+  parallel: 0{zig_build}
 
 bindings:
   python: {str(bool(python_enabled)).lower()}
@@ -238,7 +264,7 @@ validation:
 
 paths:
   hakoniwa_core_root: {_yaml_string(prefix) if core_enabled else '""'}
-  vcpkg_root: {_yaml_string(vcpkg_root)}
+  vcpkg_root: {_yaml_string(vcpkg_root)}{zig_paths}
 """
     elif component_id == "hakoniwa-pdu-rpc":
         content = f"""version: 1
@@ -246,11 +272,11 @@ paths:
 build:
   type: Release
   dir: {_yaml_string(build_dir)}
-  install_dir: {_yaml_string(prefix)}
+  install_dir: {_yaml_string(prefix)}{zig_build}
 
 paths:
   pdu_endpoint_root: {_yaml_string(prefix)}
-  vcpkg_root: {_yaml_string(vcpkg_root)}
+  vcpkg_root: {_yaml_string(vcpkg_root)}{zig_paths}
 """
     elif component_id == "hakoniwa-pdu-bridge-core":
         hakoniwa_app = required_capabilities.get("hakoniwa_app", True) is True
@@ -261,7 +287,7 @@ paths:
 build:
   type: Release
   dir: {_yaml_string(build_dir)}
-  parallel: 0
+  parallel: 0{zig_build}
 
 components:
   library: true
@@ -277,7 +303,7 @@ validation:
 paths:
   pdu_endpoint_root: {_yaml_string(prefix)}
   hakoniwa_core_root: {_yaml_string(prefix) if hakoniwa_app else '\"\"'}
-  vcpkg_root: {_yaml_string(vcpkg_root)}
+  vcpkg_root: {_yaml_string(vcpkg_root)}{zig_paths}
 """
     elif component_id == "hakoniwa-pdu-python":
         content = f"""version: 1
@@ -501,11 +527,7 @@ def component_commands(
                 )
             if component_id == "hakoniwa-pdu-endpoint":
                 capabilities = (required or {}).get("capabilities", {})
-                core_free = (
-                    capabilities.get("core_free_runtime") is True
-                    or capabilities.get("hakoniwa_core") is False
-                )
-                if capabilities.get("python_binding", not core_free):
+                if _endpoint_python_enabled(capabilities, foundation_uses_zig(paths)):
                     command.extend(
                         ["--python-venv", str(paths.foundation_python)]
                     )

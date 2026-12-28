@@ -157,6 +157,21 @@ Foundationが生成するEndpoint、RPC、Bridgeのcomponent manifestはこのpa
 component doctorは解決したvcpkg pathと必要headerを検証するため、ambientな別installを
 誤って選択した場合も出力から確認できます。
 
+Windowsでは、Visual Studioとvcpkgの代わりに、[Zig](https://ziglang.org)とNinjaでもFoundationを
+buildできます。どちらもPATHに置き、Boostのheaderがあるディレクトリを指定します。
+
+```powershell
+python tools/foundation.py toolchain --recipe-id <recipe-id> --zig --boost-include-dir C:/src/boost_1_90_0
+```
+
+- 対応するcomponentは`hakoniwa-core-pro`、`hakoniwa-pdu-endpoint`、`hakoniwa-pdu-rpc`、
+  `hakoniwa-pdu-bridge-core`です。Endpointの
+  `python_binding`とCoreなしの構成は、Zigではbuildできません。対応しないcomponentを使うRecipeは、
+  build前に`INCOMPATIBLE`で止まります。
+- ZigのC++ libraryは、Visual Studioのものとlinkできません。このため、1つのFoundationで
+  両方は使えません。切り替えるときは、`--install-dir <workdir>/<foundation-name>/install`で
+  別のFoundationを使います。
+
 Recipeの要求と現在のReceiptを比較するだけなら、`doctor`を使います。
 
 ```bash

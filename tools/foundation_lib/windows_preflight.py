@@ -55,17 +55,22 @@ def run_preflight(recipe: Path, prefix: Path, json_output: bool) -> int:
 
     errors = []
     warnings = []
+    zig = bool(toolchain) and toolchain.get("toolchain") == "zig"
     version = os.environ.get("VisualStudioVersion", "")
-    if not version or os.environ.get("VSCMD_ARG_TGT_ARCH", "").lower() != "x64":
+    if zig:
+        missing = [tool for tool in ("cmake", "zig", "ninja") if not shutil.which(tool)]
+        if missing:
+            errors.append(f"Missing on PATH: {', '.join(missing)}.")
+    elif not version or os.environ.get("VSCMD_ARG_TGT_ARCH", "").lower() != "x64":
         errors.append("Open an x64 Developer Command Prompt or run VsDevCmd.bat -arch=x64.")
     for tools, package in (
         (("cl.exe", "link.exe"), "Visual Studio Desktop development with C++"),
         (("rc.exe", "mt.exe"), "Windows SDK"),
-    ):
+    ) if not zig else ():
         missing = [tool for tool in tools if not shutil.which(tool)]
         if missing:
             errors.append(f"Missing on PATH: {', '.join(missing)}. Check {package} in the developer shell.")
-    problem = cmake_problem(version)
+    problem = None if zig else cmake_problem(version)
     if problem:
         errors.append(problem)
     if toolchain and toolchain["status"] != "SATISFIED":
