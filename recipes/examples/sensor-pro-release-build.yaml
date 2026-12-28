@@ -19,7 +19,7 @@ feasibility:
     - The plugin links the Foundation's Hakoniwa core; MuJoCo is the release pinned in config/mujoco.json (SHA-256 checked).
 validation:
   status: verified
-  summary: The Recipe steps on macOS arm64, Linux x86_64 (WSL2) and Windows x64 at implementation 16bda1f (1.2.0, Windows with Zig), 947611f (1.1.0) and fbc849c (1.0.0, both Windows with MSVC); every release test passes.
+  summary: The Recipe steps on macOS arm64, Linux x86_64 (WSL2) and Windows x64 at implementation 0d07b7d (1.2.0, Windows with Zig), 947611f (1.1.0) and fbc849c (1.0.0, both Windows with MSVC); every release test passes.
   steps:
     - id: v1_2_0_three_platforms
       status: verified
@@ -27,9 +27,10 @@ validation:
         - source: local-foundation-e2e
           date: 2026-12-28
       notes:
-        - "1.2.0 (MuJoCo 4.2.0, hakoniwa-core-pro 1.4.2) at implementation 16bda1f and interface f91c1bc, macOS arm64 (Apple clang 21): configure 179 s (with the Foundation core), build 141 s, install 7 s, test 36 s (319 of 319 passed, 0 compiler warnings), smoke 1 s, package 1 s; hakoniwa-sensor-pro-1.2.0-macos-arm64.zip, sha256 ee8c5fce..."
-        - "Ubuntu 24.04 on WSL2 (GCC 13.3): configure 369 s (with the Foundation core), build 81 s, install 1 s, test 41 s (319 of 319 passed, 0 compiler warnings), smoke, package; hakoniwa-sensor-pro-1.2.0-linux-x64.zip, sha256 96fd32b2... Made with hakoniwa-sensor-pro 4c4cfb0; the later changes to its tools and tests are for Windows."
-        - "Windows 11 (Zig 0.17.1, CMake 4.0.2, Ninja): configure 153 s (with the Foundation core), build 89 s, install 6 s, test 99 s (319 of 319 passed), smoke 2 s, package 2 s; hakoniwa-sensor-pro-1.2.0-windows-x64.zip, sha256 44995384... Warnings: lld-link 'libglfw3dll.a: skipping imported DllMain symbol' five times. The plugin takes the core from assets.dll and exports one function."
+        - "1.2.0 with the touch sensor (MuJoCo 4.2.0, hakoniwa-core-pro 1.4.2) at implementation 0d07b7d and interface 5404d9e; every step rc 0 and 329 of 329 passed on each platform. Foundation already built."
+        - "macOS arm64 (Apple clang 21): configure 6 s, build 17 s, install 1 s, test 17 s, smoke 1 s, package 1 s; hakoniwa-sensor-pro-1.2.0-macos-arm64.zip, sha256 fac686f5..."
+        - "Ubuntu 24.04 on WSL2 (GCC 13.3): configure 6 s, build 31 s, install 1 s, test 13 s, smoke, package; 0 warnings; hakoniwa-sensor-pro-1.2.0-linux-x64.zip, sha256 be6db779..."
+        - "Windows 11 (Zig 0.17.1, CMake 4.0.2, Ninja): configure 102 s, build 75 s, install 4 s, test 136 s, smoke 1 s, package 2 s; hakoniwa-sensor-pro-1.2.0-windows-x64.zip, sha256 d0945c38... Warnings: CMake's unused CMAKE_C_FLAGS_RELEASE once, and lld-link 'libglfw3dll.a: skipping imported DllMain symbol' five times. The plugin takes the core from assets.dll and exports one function."
         - "Not checked: the plugin writing PDUs into a running Hakoniwa simulation on Windows."
     - id: v1_1_0_three_platforms
       status: verified
