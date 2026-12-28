@@ -31,7 +31,8 @@ def cmake_consumer_context(
     Non-Windows consumers retain the existing behavior: only the Foundation
     install prefix is advertised. On Windows, when the Foundation has a persisted
     vcpkg toolchain selection, the matching installed package prefix, toolchain
-    file, and target triplet are exposed as additional consumer context.
+    file, and target triplet are exposed as additional consumer context. With a
+    Zig selection it is Core's Zig toolchain file, for a consumer that uses Ninja.
     """
 
     selected_platform = sys.platform if platform_name is None else platform_name
@@ -48,6 +49,17 @@ def cmake_consumer_context(
 
     toolchain = _foundation.load_foundation_toolchain(paths)
     if not toolchain:
+        return context
+
+    if toolchain.get("toolchain") == "zig":
+        # The toolchain file comes with the installed Core.
+        context["toolchain_file"] = (
+            paths.install_prefix / _foundation.ZIG_TOOLCHAIN_FILE
+        ).as_posix()
+        context["cache_variables"] = {
+            "HAKO_BOOST_INCLUDE_DIR": Path(toolchain["boost_include_dir"]).as_posix(),
+            "ZIG_DEF_PYTHON": Path(sys.executable).as_posix(),
+        }
         return context
 
     vcpkg_root = Path(toolchain["vcpkg_root"]).resolve()

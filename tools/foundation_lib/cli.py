@@ -30,7 +30,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     toolchain.add_argument("--recipe-id", required=True)
     toolchain.add_argument("--install-dir", default=None)
-    toolchain.add_argument("--vcpkg-root", required=True)
+    selection = toolchain.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--vcpkg-root")
+    selection.add_argument(
+        "--zig",
+        action="store_true",
+        help="build on Windows with Zig and Ninja, without Visual Studio and vcpkg",
+    )
+    toolchain.add_argument(
+        "--boost-include-dir",
+        help="with --zig: the directory that holds boost/asio.hpp",
+    )
 
     doctor = subparsers.add_parser(
         "doctor",
@@ -162,14 +172,21 @@ def run(argv: list[str] | None, api: ModuleType) -> int:
         else:
             paths = api.resolve_workspace(root, args.recipe_id)
         if args.command == "toolchain":
-            output = api.configure_foundation_toolchain(
-                paths, Path(args.vcpkg_root)
-            )
+            if args.zig != bool(args.boost_include_dir):
+                raise api.FoundationError(
+                    "--zig and --boost-include-dir are used together"
+                )
+            if args.zig:
+                output = api.configure_foundation_zig(
+                    paths, Path(args.boost_include_dir)
+                )
+            else:
+                output = api.configure_foundation_toolchain(
+                    paths, Path(args.vcpkg_root)
+                )
             print(f"Foundation toolchain: {output}")
-            print(
-                "vcpkg_root: "
-                f"{api.load_foundation_toolchain(paths)['vcpkg_root']}"
-            )
+            for key, value in api.load_foundation_toolchain(paths).items():
+                print(f"{key}: {value}")
             return 0
         if args.command == "prepare":
             api.prepare_workspace(paths)

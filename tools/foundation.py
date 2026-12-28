@@ -23,9 +23,11 @@ from foundation_lib.runtime import (
     FOUNDATION_PYTHON_IMPLEMENTATION,
     FOUNDATION_PYTHON_VERSION,
     VCPKG_COMPONENTS,
+    ZIG_TOOLCHAIN_FILE,
     FoundationError,
     WorkspacePaths,
     configure_foundation_toolchain,
+    configure_foundation_zig,
     ensure_foundation_python,
     foundation_python_executable,
     foundation_toolchain_path,
@@ -170,7 +172,7 @@ def execute_build_plan(plan: dict, paths: WorkspacePaths) -> dict:
     )
     if toolchain is not None and toolchain["status"] != "SATISFIED":
         raise FoundationError(
-            "Windows Foundation vcpkg toolchain must be registered before build: "
+            "Windows Foundation toolchain must be registered before build: "
             f"{toolchain['reason']}. {toolchain['remediation']}"
         )
     validate_build_plan_sources(plan)
@@ -333,8 +335,12 @@ def print_inspection(result: dict, json_output: bool) -> None:
     toolchain = result.get("toolchain")
     if isinstance(toolchain, dict):
         detail = (
-            f"vcpkg_root={toolchain.get('vcpkg_root')} "
-            f"path={toolchain.get('path')}"
+            (
+                f"zig boost_include_dir={toolchain.get('boost_include_dir')} "
+                if toolchain.get("toolchain") == "zig"
+                else f"vcpkg_root={toolchain.get('vcpkg_root')} "
+            )
+            + f"path={toolchain.get('path')}"
             if toolchain.get("status") == "SATISFIED"
             else f"{toolchain.get('reason')} path={toolchain.get('path')}"
         )
