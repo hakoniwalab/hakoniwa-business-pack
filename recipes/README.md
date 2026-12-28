@@ -86,6 +86,7 @@ Use the existing Recipe to recover:
 Prefer adapting an existing Recipe over rediscovering execution steps from source
 repositories.
 
+- [Athrill ARM926EJ-S build](examples/athrill-arm926-build.yaml) builds the emulator of the EV3's processor board from five pinned sources on macOS or Linux and runs a one-line program on it. Your own ELF or kernel image starts with the installed boot tool.
 - [Athrill RH850/F1x build](examples/athrill-rh850-build.yaml) builds the CAN-enabled athrill3 executable from four pinned sources on macOS or Linux.
 - [Two RH850 ECUs and a Raspberry Pi 4 on one CAN bus](examples/athrill-rh850-two-ecus-can.yaml) compares two runs of the three machines in one Athrill process and optionally shows the ROS 2 nodes with rqt_graph. [日本語ガイド](../docs/athrill-two-ecus-can-guide-ja.md)
 - [Athrill Pixhawk 4 PX4 with the Gazebo x500 in process, QGroundControl and a browser view](examples/athrill-pixhawk-px4-gazebo-x500-viewer.yaml) runs the stock PX4 ELF with gz-sim 10 inside the Athrill process (not PX4 SITL), flown from QGroundControl at real time and drawn in the browser. `start --udp` adds PX4 Hawkeye as a second viewer (the firmware's MAVLink estimate next to the physics truth in the browser). [日本語ガイド](../docs/athrill-px4-gazebo-guide-ja.md)

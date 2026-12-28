@@ -1,0 +1,208 @@
+id: athrill-target-arm926
+name: Athrill ARM926EJ-S Target
+repository:
+  owner: hakoniwalab
+  name: athrill-target-arm926
+  url: https://github.com/hakoniwalab/athrill-target-arm926
+  visibility: public
+distribution:
+  channel: oss
+  notes:
+    - The repository is MIT; the parts of others in it name their own licences.
+    - The Athrill core dependency is distributed under the TOPPERS License.
+verification:
+  verified_at: 2026-12-29
+  source_revision: d9713e06fb36b489470d0404243677e8c7ecb42d
+  source_ref: v0.1.0
+summary: ARM926EJ-S target of Athrill for A32 programs on the Devicetree-defined EV3 board, with a plugin to a simulated robot.
+category:
+  primary: simulation-core
+  secondary:
+    - simulator
+    - integration
+
+status:
+  maturity: experimental
+  catalog_confidence: medium
+  notes:
+    - Execution is functional, not cycle-accurate.
+
+capabilities:
+  - name: ARM926EJ-S program execution
+    description: Runs A32 ELFs with exceptions, CP15, virtual memory and interrupts on a single ARM926EJ-S per machine.
+    evidence:
+      - repository: hakoniwalab/athrill-target-arm926
+        path: README.md
+        revision: d9713e06fb36b489470d0404243677e8c7ecb42d
+  - name: EV3 board and kernel loading
+    description: Uses the AM1808 interrupt controller and UART1 on the EV3 board. The boot tool accepts ELF, raw binaries and uncompressed ARM kernel uImages.
+    evidence:
+      - repository: hakoniwalab/athrill-target-arm926
+        path: README.md
+        revision: d9713e06fb36b489470d0404243677e8c7ecb42d
+  - name: Robot on the EV3 board
+    description: With features.robot_runtime the build adds a plugin that connects motor and sensor ports to a robot of the Hakoniwa Robot Runtime.
+    evidence:
+      - repository: hakoniwalab/athrill-target-arm926
+        path: README.md
+        revision: d9713e06fb36b489470d0404243677e8c7ecb42d
+  - name: Business Pack build lifecycle
+    description: Provides manifest-driven doctor, configure, build, test, install, and smoke operations plus a Component Receipt on macOS and Linux.
+    evidence:
+      - repository: hakoniwalab/athrill-target-arm926
+        path: tools/hako.py
+        revision: d9713e06fb36b489470d0404243677e8c7ecb42d
+
+limitations:
+  - Functional models are not cycle-accurate or electrically accurate substitutes for hardware.
+  - The smoke test covers a bare-metal UART1 program. Thumb execution and a nonzero FCSE PID stop the emulator.
+
+interfaces:
+  inputs:
+    - name: A32 ELF or kernel image
+      kind: file
+      description: Bare-metal ELF, uncompressed ARM kernel uImage or raw image with a load address.
+    - name: Board Devicetree blob
+      kind: file
+      description: DTB that defines the board and selects its device models.
+    - name: Memory and device configuration
+      kind: config
+      description: Memory map, CPU frequency, board DTB and boot register values.
+  outputs:
+    - name: athrill3-arm926 executable
+      kind: command
+      description: Host-native ARM926EJ-S emulator, installed under this name beside the athrill3 of the STM32 target.
+    - name: athrill3-arm926-boot
+      kind: command
+      description: Converts a kernel image to a temporary ELF and starts the emulator passed as its first argument.
+  protocols: []
+  configuration:
+    - path: hakoniwa-build.yaml
+      description: Business Pack build, feature, validation, and dependency-root manifest.
+
+dependencies:
+  required:
+    - name: Athrill core
+      type: repository
+      notes: Supplies common CPU execution, loader, and host runtime infrastructure under the TOPPERS License.
+    - name: Athrill Arm Common
+      type: repository
+      notes: Supplies the shared Armv5 pseudo-code, system state and MMU.
+    - name: Hakoniwalab Athrill Devicetree device framework
+      type: repository
+      notes: Supplies the EV3 Devicetree and device models.
+    - name: libyaml
+      type: repository
+      notes: Built from source and linked statically.
+    - name: CMake and a C/C++ compiler
+      type: tool
+      notes: The host's compiler on macOS and Linux.
+  optional:
+    - name: Hakoniwa Robot Runtime
+      type: repository
+      notes: Needed only with features.robot_runtime. It must be installed in the same prefix first.
+
+platforms:
+  supported:
+    - macOS
+    - Linux
+  notes:
+    - The Recipe athrill-arm926-build says which hosts it was run on.
+
+connects_to:
+  - component_id: athrill
+    direction: uses
+    interface: CPU-independent emulator core / loader / bus
+    notes: The target composes Athrill core sources with A32 execution.
+  - component_id: hakoniwalab-athrill-device
+    direction: uses
+    interface: board DTB / device model framework
+    notes: The target builds its board from athrill-device.
+
+recipe_roles:
+  - role: simulation_core
+    description: Emulates the instruction execution and devices of an ARM926EJ-S computer.
+
+typical_usecases:
+  - Run and debug A32 programs without the board.
+  - Build the emulator the same way on macOS and Linux.
+
+anti_usecases:
+  - Cycle-accurate, electrical, or safety validation.
+
+demo_candidates:
+  - name: ARM926EJ-S hello
+    description: Build athrill3 and check the UART1 output of a bare-metal program on the EV3 board.
+    required_components:
+      - athrill-target-arm926
+    source_examples:
+      - repository: hakoniwalab/athrill-target-arm926
+        path: test/hello
+        revision: d9713e06fb36b489470d0404243677e8c7ecb42d
+
+operations:
+  build:
+    commands:
+      - python tools/hako.py doctor
+      - python tools/hako.py build
+    notes:
+      - Expects athrill, athrill-arm-common, athrill-device and libyaml next to the repository.
+  test:
+    commands:
+      - python tools/hako.py smoke
+    notes:
+      - Smoke checks the hello line and the clock limit.
+
+runtime_checks:
+  - id: build-readiness
+    kind: doctor
+    platforms: [macos, linux]
+    command: [python, tools/hako.py, doctor]
+    working_directory: repository
+    output: text
+  - id: hello-smoke
+    kind: smoke-test
+    platforms: [macos, linux]
+    command: [python, tools/hako.py, smoke]
+    working_directory: repository
+    output: text
+
+hako_cli:
+  contract_version: "1.1"
+  path: tools/hako.py
+  common_options:
+    - --config
+    - --build-dir
+    - --install-dir
+  commands:
+    - doctor
+    - configure
+    - build
+    - test
+    - install
+    - smoke
+
+known_gaps:
+  - Windows is not supported yet.
+
+source_refs:
+  - repository: hakoniwalab/hakoniwa-business-pack
+    path: recipes/examples/athrill-arm926-build.yaml
+    revision: main
+    description: Recipe for the pinned build, hello smoke, installation, and Component Receipt.
+  - repository: hakoniwalab/athrill-target-arm926
+    path: README.md
+    revision: d9713e06fb36b489470d0404243677e8c7ecb42d
+    description: Scope, status, build and options.
+  - repository: hakoniwalab/athrill-target-arm926
+    path: test/irq/boot.py
+    revision: d9713e06fb36b489470d0404243677e8c7ecb42d
+    description: How ELF, raw and uImage boots are checked on the EV3 board.
+
+tags:
+  - athrill
+  - arm926
+  - armv5te
+  - ev3
+  - am1808
+  - emulator

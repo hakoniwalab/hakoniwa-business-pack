@@ -1,0 +1,238 @@
+id: athrill-arm926-build
+title: Athrill ARM926EJ-S Portable Build
+recipe_version: 0.1
+goal:
+  user_request: Build and validate the Athrill ARM926EJ-S emulator for the EV3 board.
+  description: >
+    Materialize the five pinned source repositories, then build, install and
+    smoke-test athrill3-arm926 through the component-owned hako.py lifecycle
+    while preserving a Component Receipt.
+feasibility:
+  status: feasible
+  confidence: high
+  rationale:
+    - The component-owned CLI maps the CMake options and sibling paths on macOS and Linux.
+    - The hello guest writes a single line to UART1 on the EV3 board from athrill-device.
+validation:
+  status: verified
+  summary: All steps passed in new Workspaces on macOS arm64 and on Ubuntu 24.04 arm64 and x86_64.
+  steps:
+    - id: macos_build
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-29
+          description: Every step of the demo as written, from a directory with only the Business Pack. The sources came from GitHub. The installed emulator printed the hello line and reached the clock limit. An EV3RT 1.2 kernel image, given by the user, gave the same console and LCD pictures in three runs.
+    - id: linux_build
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-29
+          description: The same steps in Ubuntu 24.04 containers, native arm64 and emulated x86_64.
+constraints:
+  - supported-host-cmake-toolchain
+  - pinned-sibling-sources
+target_environment:
+  required_for: build-and-smoke
+  status: specified
+  os: macOS | Linux
+  os_version: current-supported-host
+  architecture: x64 | arm64
+  execution_mode: native
+  runtimes:
+    - name: Python
+      required: true
+      version: "3"
+      path: host
+    - name: CMake
+      required: true
+      version: "3.24+"
+      path: host
+execution_environment:
+  required_for: build-and-smoke
+  status: specified
+  os: macOS | Linux
+  os_version: current-supported-host
+  architecture: x64 | arm64
+  execution_mode: native
+  gui:
+    required: false
+    status: disabled
+  shared_memory:
+    required: false
+    access: not-used
+  notes:
+    - Run from the Business Pack root with the host's Python. The Recipe does not use the managed Workspace, so its commands print that the Workspace is not active. That is expected.
+    - The revisions are those of versions.txt in athrill-target-arm926 v0.1.0.
+    - test/hello/build.sh in the target checkout rebuilds hello.elf.
+foundation_contract:
+  mode: not_required
+  reason: The target builds with CMake as a Recipe-local dependency and uses no Hakoniwa runtime.
+recipe_local_requirements_schema_version: 2
+recipe_local_requirements:
+  athrill:
+    root:
+      default_path: ../athrill
+      override_env: ATHRILL_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/athrill.git
+      revision: d5cd84d58bdfded09b1f75a004dabce2e424046e
+    required_artifacts:
+      - path: cmake/AthrillCore.cmake
+        kind: file
+  athrill-arm-common:
+    root:
+      default_path: ../athrill-arm-common
+      override_env: ATHRILL_ARM_COMMON_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-arm-common.git
+      revision: 83a26b62db01d87c1fea5fba2ca4c30bc0903d7d
+    required_artifacts:
+      - path: include/arm_common/arm_v5_mmu.h
+        kind: file
+  athrill-device:
+    root:
+      default_path: ../athrill-device
+      override_env: ATHRILL_DEVICE_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-device.git
+      revision: d4ff4b17ddbd1f478d35c0ed96ebd67cae3dbe3f
+    required_artifacts:
+      - path: include/athrill_device_if.h
+        kind: file
+      - path: boards/lego-ev3/ev3.dtb
+        kind: file
+  libyaml:
+    root:
+      default_path: ../libyaml
+      override_env: LIBYAML_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/yaml/libyaml.git
+      revision: 1ebd83d894d4fc476a23977e85a2164c28aadf6b
+    required_artifacts:
+      - path: include/yaml.h
+        kind: file
+  athrill-target-arm926:
+    root:
+      default_path: ../athrill-target-arm926
+      override_env: ATHRILL_TARGET_ARM926_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-target-arm926.git
+      revision: d9713e06fb36b489470d0404243677e8c7ecb42d
+    build:
+      contract: hako_cli
+      config: hakoniwa-build.yaml
+    required_artifacts:
+      - path: hakoniwa-build.yaml
+        kind: file
+      - path: tools/boot.py
+        kind: file
+      - path: test/hello/build.sh
+        kind: file
+      - path: bin/athrill3-arm926
+        kind: executable
+        phase: installed
+      - path: bin/athrill3-arm926-boot
+        kind: executable
+        phase: installed
+      - path: share/hakoniwa/receipts/athrill-target-arm926.yaml
+        kind: file
+        phase: installed
+components:
+  - id: athrill-target-arm926
+    roles:
+      - simulation_core
+connections: []
+data_flow:
+  - Pinned sources -> resolved component manifest -> host CMake build -> athrill3-arm926, boot tool and Component Receipt
+time_model:
+  mode: instruction-emulation
+  notes:
+    - The behavioral smoke checks the hello line on UART1 and the 3000000-clock timeout.
+artifact_sets: {}
+artifacts:
+  - id: athrill3_arm926_posix
+    kind: executable
+    path: work/recipes/athrill-arm926-build/install/bin/athrill3-arm926
+    platforms: [macos, linux]
+  - id: athrill3_arm926_boot
+    kind: executable
+    path: work/recipes/athrill-arm926-build/install/bin/athrill3-arm926-boot
+    platforms: [macos, linux]
+platform_notes:
+  macos:
+    - Uses the host AppleClang toolchain. libyaml is built from its pinned sources.
+  linux:
+    - Uses the host GCC or Clang toolchain. libyaml is built from its pinned sources.
+missing_pieces:
+  - Windows support is pending.
+demo:
+  prerequisites:
+    - The configure step clones the sources beside the Business Pack. Export the *_ROOT variables of the dependencies to use checkouts in other places.
+  steps:
+    - id: prepare_python
+      command: python3 -m venv work/foundation/install/python
+      expected: Create the interpreter of the build. Not needed if a Foundation is already installed in this Workspace.
+    - id: inspect_plan
+      command: python tools/recipe.py plan --recipe recipes/examples/athrill-arm926-build.yaml
+      expected: Show all five pinned source repositories and the target build.
+    - id: configure
+      command: python tools/recipe.py configure --recipe recipes/examples/athrill-arm926-build.yaml
+      expected: Resolve the source paths and configure the target.
+    - id: build
+      command: python tools/recipe.py build --recipe recipes/examples/athrill-arm926-build.yaml
+      expected: Build athrill3 with the host toolchain.
+    - id: install
+      command: python tools/recipe.py install --recipe recipes/examples/athrill-arm926-build.yaml
+      expected: Install the emulator and boot tool and verify the Component and Recipe receipts.
+    - id: smoke
+      command: python ../athrill-target-arm926/tools/hako.py smoke --build-dir work/recipes/athrill-arm926-build/build/athrill-target-arm926 --install-dir work/recipes/athrill-arm926-build/install
+      expected: Print Hello from ARM926 on Athrill and PASS behavioral smoke.
+    - id: inspect_install
+      command: python tools/recipe.py doctor --recipe recipes/examples/athrill-arm926-build.yaml
+      expected: Report all five pinned sources as SATISFIED.
+  cleanup:
+    expected_behavior:
+      - No background process is left by the build or behavioral smoke test.
+    verification_checks:
+      - Confirm no athrill3 process remains after the clock-limit exit.
+      - Preserve the Recipe install and its receipts for inspection.
+    cautions:
+      - Removing the Recipe workspace discards the managed install and build evidence.
+expected_result: >
+  The platform-native athrill3-arm926 and athrill3-arm926-boot executables exist
+  under work/recipes/athrill-arm926-build/install, the behavioral smoke passes,
+  and the Recipe reports the installed dependency as SATISFIED.
+source_catalogs:
+  - component_id: athrill-target-arm926
+source_artifacts:
+  - repository: toppers/athrill
+    path: cmake/AthrillCore.cmake
+    revision: d5cd84d58bdfded09b1f75a004dabce2e424046e
+    description: Common Athrill source and CMake contract consumed by the target.
+  - repository: hakoniwalab/athrill-arm-common
+    path: include/arm_common/arm_v5_mmu.h
+    revision: 83a26b62db01d87c1fea5fba2ca4c30bc0903d7d
+    description: Shared Armv5 execution support consumed by the ARM926EJ-S target.
+  - repository: hakoniwalab/athrill-device
+    path: boards/lego-ev3/ev3.dtb
+    revision: d4ff4b17ddbd1f478d35c0ed96ebd67cae3dbe3f
+    description: EV3 board and Devicetree device framework.
+  - repository: hakoniwalab/athrill-target-arm926
+    path: CMakeLists.txt
+    revision: d9713e06fb36b489470d0404243677e8c7ecb42d
+    description: ARM926EJ-S target and EV3 board integration.
+  - repository: yaml/libyaml
+    path: include/yaml.h
+    revision: 1ebd83d894d4fc476a23977e85a2164c28aadf6b
+    description: YAML reader of athrill-device, built from source and linked statically.
