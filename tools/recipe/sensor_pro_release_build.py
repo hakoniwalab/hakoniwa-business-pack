@@ -6,7 +6,7 @@
     python tools/recipe/sensor_pro_release_build.py build       # the binary set (hako.py build)
     python tools/recipe/sensor_pro_release_build.py install     # into the Recipe install prefix, receipt (hako.py install)
     python tools/recipe/sensor_pro_release_build.py test        # the release tests on it; records them in the sensor-pro checkout
-    python tools/recipe/sensor_pro_release_build.py smoke       # the installed plugin loads
+    python tools/recipe/sensor_pro_release_build.py smoke       # the installed plugin and implementation library load
     python tools/recipe/sensor_pro_release_build.py package     # the release archive and its .sha256
 
 configure, build and install are the Business Pack Recipe flow (tools/recipe.py), which calls the
@@ -31,7 +31,7 @@ WORK = recipe_root(ROOT, RECIPE_ID)
 BUILD = WORK / "build/hakoniwa-sensor-pro"
 INSTALL = WORK / "install"
 FOUNDATION = foundation_install(ROOT)
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 class RecipeError(RuntimeError):
