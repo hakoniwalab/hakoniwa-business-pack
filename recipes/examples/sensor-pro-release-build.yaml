@@ -27,7 +27,7 @@ validation:
         - source: local-foundation-e2e
           date: 2026-12-28
       notes:
-        - "1.2.0 (MuJoCo 4.2.0, hakoniwa-core-pro 1.4.2) at implementation 16bda1f and interface f91c1bc, macOS arm64 (Apple clang 21): configure 179 s (with the Foundation core), build 20 s, install 1 s, test 16 s (319 of 319 passed, 0 compiler warnings), smoke 1 s, package 1 s; hakoniwa-sensor-pro-1.2.0-macos-arm64.zip, sha256 14719a9b..."
+        - "1.2.0 (MuJoCo 4.2.0, hakoniwa-core-pro 1.4.2) at implementation 16bda1f and interface f91c1bc, macOS arm64 (Apple clang 21): configure 179 s (with the Foundation core), build 141 s, install 7 s, test 36 s (319 of 319 passed, 0 compiler warnings), smoke 1 s, package 1 s; hakoniwa-sensor-pro-1.2.0-macos-arm64.zip, sha256 ee8c5fce..."
         - "Linux x86_64 and Windows x64 (now built with Zig) are not yet run at this version."
     - id: v1_1_0_three_platforms
       status: verified
@@ -109,7 +109,7 @@ execution_environment:
     hako_cmd_access: not-required
   notes:
     - Host tools are installed by the user before the Recipe (macOS brew install cmake googletest glfw; Ubuntu apt build-essential cmake ninja-build libgtest-dev libglfw3-dev libgl-dev nlohmann-json3-dev); the Recipe installs nothing outside the Workspace.
-    - Windows builds with Zig, without Visual Studio. The user puts Zig 0.17.1, Ninja, CMake and git on PATH, and before configure selects Zig for a Foundation that has no other compiler's components, "python tools/foundation.py toolchain --recipe-id sensor-pro-release-build --zig --boost-include-dir <Boost headers>". configure builds GLFW and GoogleTest from pinned sources. Running mujoco.dll needs the Microsoft Visual C++ Redistributable.
+    - Windows builds with Zig, without Visual Studio. The user puts Zig 0.17.1, Ninja, CMake, git and Ruby on PATH, and before configure selects Zig for a Foundation that has no other compiler's components, "python tools/foundation.py toolchain --recipe-id sensor-pro-release-build --zig --boost-include-dir <Boost headers>". configure builds GLFW and GoogleTest from pinned sources. Running mujoco.dll needs the Microsoft Visual C++ Redistributable.
     - The implementation hakoniwalab/hakoniwa-mujoco-sensors-pro is private; its checkout needs read access to that repository.
     - hakoniwa-drone-core is read only for the IMU, magnetometer, barometer and GNSS test design in the traceability record.
     - The tests build the interface from the hakoniwa-sensor-adapter checkout itself, so that checkout must be at the pinned revision (hako.py doctor checks it).
@@ -120,6 +120,10 @@ foundation_requirements:
   hakoniwa-core-pro:
     capabilities:
       shared_memory: true
+      # Windows: the core as DLLs (ignored on macOS and Linux). A static core inside the plugin would have a
+      # state of its own, not the host's: PDU output and services would fail, and its functions would show.
+      callback_assets_shared: true
+      core_shared: true
 recipe_local_requirements_schema_version: 2
 recipe_local_requirements:
   hakoniwa-sensor-adapter:
@@ -168,7 +172,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/hakoniwa-sensor-pro.git
-      revision: 4c4cfb07d8bdd39fda84328aa937c1feec6c5e8a
+      revision: 01b57df1c559159132f4f847357ad57834e0658e
     build:
       contract: hako_cli
       operations: [configure, build, install]
@@ -285,5 +289,5 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/hakoniwa-sensor-pro
     path: tools/hako.py
-    revision: 4c4cfb07d8bdd39fda84328aa937c1feec6c5e8a
+    revision: 01b57df1c559159132f4f847357ad57834e0658e
     description: The component operations this Recipe calls.
