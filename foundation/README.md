@@ -164,7 +164,8 @@ buildできます。どちらもPATHに置き、Boostのheaderがあるディレ
 python tools/foundation.py toolchain --recipe-id <recipe-id> --zig --boost-include-dir C:/src/boost_1_90_0
 ```
 
-- 対応するcomponentは`hakoniwa-core-pro`と`hakoniwa-pdu-endpoint`です。Endpointの
+- 対応するcomponentは`hakoniwa-core-pro`、`hakoniwa-pdu-endpoint`、`hakoniwa-pdu-rpc`、
+  `hakoniwa-pdu-bridge-core`です。Endpointの
   `python_binding`とCoreなしの構成は、Zigではbuildできません。対応しないcomponentを使うRecipeは、
   build前に`INCOMPATIBLE`で止まります。
 - ZigのC++ libraryは、Visual Studioのものとlinkできません。このため、1つのFoundationで

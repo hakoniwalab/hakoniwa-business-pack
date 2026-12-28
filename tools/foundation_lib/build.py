@@ -187,6 +187,13 @@ def write_component_manifest(
     )
     vcpkg_root = toolchain.get("vcpkg_root", "")
     zig = component_id in ZIG_COMPONENTS and foundation_uses_zig(paths)
+    # Written only for Zig: older checkouts do not know these keys.
+    zig_build = "\n  toolchain: zig" if zig else ""
+    zig_paths = (
+        f"\n  boost_include_dir: {_yaml_string(toolchain.get('boost_include_dir', ''))}"
+        if zig
+        else ""
+    )
     def local_source(name: str) -> Path:
         key = name.upper().replace("-", "_") + "_ROOT"
         if local_sources and key in local_sources:
@@ -232,13 +239,6 @@ validation:
         )
         core_enabled = not core_free
         python_enabled = _endpoint_python_enabled(required_capabilities, zig)
-        # Written only for Zig: an older Endpoint does not know these keys.
-        zig_build = "\n  toolchain: zig" if zig else ""
-        zig_paths = (
-            f"\n  boost_include_dir: {_yaml_string(toolchain['boost_include_dir'])}"
-            if zig
-            else ""
-        )
         content = f"""version: 1
 
 build:
@@ -272,11 +272,11 @@ paths:
 build:
   type: Release
   dir: {_yaml_string(build_dir)}
-  install_dir: {_yaml_string(prefix)}
+  install_dir: {_yaml_string(prefix)}{zig_build}
 
 paths:
   pdu_endpoint_root: {_yaml_string(prefix)}
-  vcpkg_root: {_yaml_string(vcpkg_root)}
+  vcpkg_root: {_yaml_string(vcpkg_root)}{zig_paths}
 """
     elif component_id == "hakoniwa-pdu-bridge-core":
         hakoniwa_app = required_capabilities.get("hakoniwa_app", True) is True
@@ -287,7 +287,7 @@ paths:
 build:
   type: Release
   dir: {_yaml_string(build_dir)}
-  parallel: 0
+  parallel: 0{zig_build}
 
 components:
   library: true
@@ -303,7 +303,7 @@ validation:
 paths:
   pdu_endpoint_root: {_yaml_string(prefix)}
   hakoniwa_core_root: {_yaml_string(prefix) if hakoniwa_app else '\"\"'}
-  vcpkg_root: {_yaml_string(vcpkg_root)}
+  vcpkg_root: {_yaml_string(vcpkg_root)}{zig_paths}
 """
     elif component_id == "hakoniwa-pdu-python":
         content = f"""version: 1

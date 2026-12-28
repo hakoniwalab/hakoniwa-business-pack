@@ -24,6 +24,8 @@ from foundation_lib import windows_preflight  # noqa: E402
 
 CORE = "hakoniwa-core-pro"
 ENDPOINT = "hakoniwa-pdu-endpoint"
+RPC = "hakoniwa-pdu-rpc"
+BRIDGE = "hakoniwa-pdu-bridge-core"
 
 
 class FoundationZigTest(unittest.TestCase):
@@ -111,7 +113,7 @@ class FoundationZigTest(unittest.TestCase):
     def test_a_foundation_keeps_the_compiler_of_its_first_build(self) -> None:
         zig = ("--zig", "--boost-include-dir", str(self.boost))
         vcpkg = ("--vcpkg-root", str(self.make_vcpkg()))
-        for component in (CORE, ENDPOINT):
+        for component in (CORE, ENDPOINT, RPC, BRIDGE):
             for built, same, other in (
                 ("C:/VS/bin/cl.exe", vcpkg, zig),
                 ("zig", zig, vcpkg),
@@ -136,16 +138,24 @@ class FoundationZigTest(unittest.TestCase):
         self.assertIn('  vcpkg_root: ""\n', endpoint)
         self.assertIn("  python: false\n", endpoint)
         self.assertIn("  python_import: false\n", endpoint)
+        for component in (RPC, BRIDGE):
+            with self.subTest(component=component):
+                manifest = self.manifest(component)
+                self.assertIn("  toolchain: zig\n", manifest)
+                self.assertIn(f"  boost_include_dir: {json.dumps(str(self.boost))}\n", manifest)
+                self.assertIn('  vcpkg_root: ""\n', manifest)
 
     def test_manifests_without_zig_do_not_have_its_keys(self) -> None:
         # Older checkouts of Core and Endpoint reject keys that they do not know.
         self.select("--vcpkg-root", str(self.make_vcpkg()))
         self.make_core()
         self.assertIn("  toolchain: auto\n", self.manifest(CORE))
-        endpoint = self.manifest(ENDPOINT)
-        self.assertNotIn("toolchain:", endpoint)
-        self.assertNotIn("boost_include_dir", endpoint)
-        self.assertIn("  python: true\n", endpoint)
+        for component in (ENDPOINT, RPC, BRIDGE):
+            with self.subTest(component=component):
+                manifest = self.manifest(component)
+                self.assertNotIn("toolchain:", manifest)
+                self.assertNotIn("boost_include_dir", manifest)
+        self.assertIn("  python: true\n", self.manifest(ENDPOINT))
 
     def test_core_without_zig_support_is_rejected(self) -> None:
         self.select_zig()
@@ -167,10 +177,10 @@ class FoundationZigTest(unittest.TestCase):
 
     def test_inspection_names_what_zig_cannot_build(self) -> None:
         self.select_zig()
-        result = self.inspect({CORE: {}, ENDPOINT: {"capabilities": {"hakoniwa_core": True}}})
+        result = self.inspect({CORE: {}, ENDPOINT: {"capabilities": {"hakoniwa_core": True}}, RPC: {}, BRIDGE: {}})
         self.assertEqual(result["status"], "SATISFIED")
         for requirements, reason in (
-            ({"hakoniwa-pdu-rpc": {}}, "hakoniwa-pdu-rpc cannot be built"),
+            ({"athrill-target-v850e2m": {}}, "athrill-target-v850e2m cannot be built"),
             ({ENDPOINT: {"capabilities": {"python_binding": True}}}, "python_binding"),
             ({ENDPOINT: {"capabilities": {"core_free_runtime": True}}}, "without Core"),
         ):

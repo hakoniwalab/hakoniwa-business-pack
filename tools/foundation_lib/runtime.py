@@ -28,7 +28,14 @@ VCPKG_COMPONENTS = frozenset(
 )
 # Components that the Foundation can build on Windows with Zig instead of
 # Visual Studio. Their C++ libraries cannot be linked with those of Visual Studio.
-ZIG_COMPONENTS = frozenset({"hakoniwa-core-pro", "hakoniwa-pdu-endpoint"})
+ZIG_COMPONENTS = frozenset(
+    {
+        "hakoniwa-core-pro",
+        "hakoniwa-pdu-endpoint",
+        "hakoniwa-pdu-rpc",
+        "hakoniwa-pdu-bridge-core",
+    }
+)
 ZIG_TOOLCHAIN_FILE = Path("share/hakoniwa/cmake/zig/zig-windows.cmake")
 
 
