@@ -136,7 +136,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/hakoniwa-sensor-adapter.git
-      revision: f91c1bc2e33c0e8328654413ab89adcc214e49b7
+      revision: 5404d9e44803f61bb9daf8bb110a2ab204827150
     required_artifacts:
       - path: include/hakoniwa/sensor_adapter/lidar_sensor_adapter.hpp
         kind: file
@@ -150,7 +150,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/hakoniwa-mujoco-sensors-pro.git
-      revision: 16bda1f42d05642e51529bde0918b41353d46897
+      revision: 0d07b7dca9a379946a3032afaff01b97c54e5748
     required_artifacts:
       - path: CMakeLists.txt
         kind: file
@@ -174,7 +174,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/hakoniwa-sensor-pro.git
-      revision: 01b57df1c559159132f4f847357ad57834e0658e
+      revision: a334e2954cef04998d38320576d0e61eb6973cac
     build:
       contract: hako_cli
       operations: [configure, build, install]
@@ -291,5 +291,5 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/hakoniwa-sensor-pro
     path: tools/hako.py
-    revision: 01b57df1c559159132f4f847357ad57834e0658e
+    revision: a334e2954cef04998d38320576d0e61eb6973cac
     description: The component operations this Recipe calls.
