@@ -3,13 +3,14 @@
 
     python tools/recipe/sensor_pro_release_tests.py configure   # Foundation (Hakoniwa core) and the pinned repositories
     python tools/recipe/sensor_pro_release_tests.py doctor
-    python tools/recipe/sensor_pro_release_tests.py fetch       # the v1.1.0 archive of this host and MuJoCo, SHA-256 checked
+    python tools/recipe/sensor_pro_release_tests.py fetch       # the v1.2.0 archive of this host and MuJoCo, SHA-256 checked
     python tools/recipe/sensor_pro_release_tests.py check       # the plugin finds every library it needs
     python tools/recipe/sensor_pro_release_tests.py test        # the release tests against the archive
 
 Everything it downloads stays under <work>/recipes/sensor-pro-release-tests/; the tests build under the
 hakoniwa-sensor-pro checkout's build/. macOS arm64, Linux x86_64 or Windows x64. No sudo; the host tools (CMake, a C++
-compiler, GoogleTest, GLFW) come from the host's package manager first.
+compiler, GoogleTest, GLFW) come from the host's package manager first. On Windows the compiler is Zig, for a
+Foundation built with Zig; GLFW and GoogleTest are built from pinned sources.
 """
 
 from __future__ import annotations
@@ -36,26 +37,26 @@ CATALOG = ROOT / "catalog/components/hakoniwa-sensor-pro.yaml"
 WORK = recipe_root(ROOT, RECIPE_ID)
 RUNTIME = WORK / "runtime"            # the native runtime root of the catalog profile: archive/, mujoco/, MUJOCO_VERSION.txt
 FOUNDATION = foundation_install(ROOT)
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 RELEASE = f"https://github.com/hakoniwalab/hakoniwa-sensor-pro/releases/download/v{VERSION}"
 MUJOCO = "4.2.0"
 MUJOCO_RELEASE = f"https://github.com/google-deepmind/mujoco/releases/download/{MUJOCO}"
 HOSTS = {
     ("Darwin", "arm64"): {
         "platform": "macos-arm64",
-        "archive_sha256": "ea7dc3ecade708c5fc8ada35251befcf9b0faa43aabc7b246d6b05fc901c7a0c",
+        "archive_sha256": "fac686f526c2bc73f16febc695e7aec3e899d068a825e5b300fbac3aaca10053",
         "mujoco": f"mujoco-{MUJOCO}-macos-arm64.dmg",
         "mujoco_sha256": "88957351b58ed052e06d1c905083f745796ea2b61119800ff3b32c311047f5bf",
     },
     ("Linux", "x86_64"): {
         "platform": "linux-x64",
-        "archive_sha256": "d664a0b6fc61f6a87c9db256d0c2f1c7849a2e2e6363207e320eda623e8a43aa",
+        "archive_sha256": "be6db7790d2f7d02ab6f20981d695b5b20b648b5211bc1023af95001c2af9791",
         "mujoco": f"mujoco-{MUJOCO}-linux-x86_64.tar.gz",
         "mujoco_sha256": "dcee29be206ff8a6505e976c92276943eefc5b7dc74a5ff3cd2522ef03df3152",
     },
     ("Windows", "AMD64"): {
         "platform": "windows-x64",
-        "archive_sha256": "b6c104534a93ce8da4655f67c5212661d0bdc5ff14b01617af0408ea81c9591b",
+        "archive_sha256": "d0945c38c77e1ebcbd4e8015fbb69c11852ea9abe8d2019417732a62f4ce0b06",
         "mujoco": f"mujoco-{MUJOCO}-windows-x86_64.zip",
         "mujoco_sha256": "3e423ba77687a34cdca54d25db443542708c746a46373e7e0673006c699872ff",
     },
@@ -169,11 +170,6 @@ def fetch(local_archive: str | None = None) -> int:
             raise RecipeError(f"{source.name}: SHA-256 {sha256(archive)} is not the pinned {h['archive_sha256']}")
         print(f"{archive.name}: OK (local, sha256 {h['archive_sha256'][:12]}...)")
     else:
-        if WINDOWS and not (downloads / f"{name}.zip").is_file():
-            raise RecipeError(
-                "Hakoniwa Sensor PRO no longer provides Windows binaries; run this Recipe in Ubuntu 24.04 on WSL2, "
-                "or pass an archive you already have with --archive"
-            )
         archive = download_checked(f"{RELEASE}/{name}.zip", downloads / f"{name}.zip", h["archive_sha256"])
     package = download_checked(f"{MUJOCO_RELEASE}/{h['mujoco']}", downloads / h["mujoco"], h["mujoco_sha256"])
     if RUNTIME.exists():
@@ -191,16 +187,22 @@ def fetch(local_archive: str | None = None) -> int:
     return 0
 
 
+def windows_dependencies() -> Path:
+    """GLFW and GoogleTest built with Zig by hakoniwa-sensor-pro's own tool, once, where its tests look for them."""
+    sensor_pro = dependency("hakoniwa-sensor-pro", "HAKONIWA_SENSOR_PRO_ROOT")
+    sys.path.insert(0, str(sensor_pro / "tools"))
+    import zig
+
+    return zig.build_dependencies(FOUNDATION, sensor_pro / "build/windows")
+
+
 def library_environment() -> dict[str, str]:
     """Where a host would find the plugin's libraries: the Foundation core, MuJoCo, and GLFW."""
     env = os.environ.copy()
     dirs = [str(FOUNDATION / "lib"), str(RUNTIME / "mujoco/lib")]
     if WINDOWS:
-        # The DLLs: MuJoCo's bin/, and GLFW from the bin/ of the host's package prefixes (for example vcpkg's
-        # installed/x64-windows); the Hakoniwa core is linked into the plugin.
-        dirs = [str(RUNTIME / "mujoco/bin")] + [
-            str(Path(p) / "bin") for p in env.get("CMAKE_PREFIX_PATH", "").split(os.pathsep)
-            if p and (Path(p) / "bin").is_dir()]
+        # The DLLs: the Foundation core (assets.dll, hako.dll), MuJoCo and GLFW.
+        dirs = [str(FOUNDATION / "bin"), str(RUNTIME / "mujoco/bin"), str(windows_dependencies() / "bin")]
         key = next((k for k in env if k.upper() == "PATH"), "PATH")
     elif platform.system() == "Darwin":
         dirs.append(str(RUNTIME / "mujoco"))  # @rpath/mujoco.framework/...
@@ -233,20 +235,23 @@ def check() -> int:
     # A core library of the right name can still be too old: every Hakoniwa core function the plugin
     # imports (MANIFEST.json runtime_dependencies) must be exported by the Foundation's libassets.
     manifest = json.loads((RUNTIME / "archive/MANIFEST.json").read_text(encoding="utf-8"))
-    needed = manifest["runtime_dependencies"][f"lib/{PLUGIN}"]["hakoniwa_core_functions"]
+    dependencies = manifest["runtime_dependencies"][f"lib/{PLUGIN}"]
     library = next(iter(sorted((FOUNDATION / "lib").glob("libassets.*"))), None)
     if WINDOWS:
-        # The Windows core is static (assets.lib): the plugin contains it and imports no core function.
-        assets = FOUNDATION / "lib/assets.lib"
-        ok = assets.is_file() and not needed
+        # The plugin takes the core from its DLLs. The Windows manifest names the DLLs, not the functions:
+        # a function that the core lacks shows when the tests load the plugin.
+        missing = [n for n in ("assets.dll", "hako.dll") if not (FOUNDATION / "bin" / n).is_file()]
+        ok = not missing and "assets.dll" in dependencies["shared_libraries"]
         print(f"[{'OK' if ok else 'NG'}] Hakoniwa core: "
-              + (f"linked into the plugin (static {assets.name}); the plugin imports no core function" if ok
-                 else f"expected the static {assets} and no imported core function, got {needed}"))
+              + ("the plugin takes it from the Foundation's assets.dll" if ok
+                 else f"missing in {FOUNDATION / 'bin'}: {', '.join(missing)}" if missing
+                 else "the plugin does not import assets.dll"))
         failed += 0 if ok else 1
     elif library is None:
         print(f"[NG] Hakoniwa core functions: no libassets in {FOUNDATION / 'lib'}")
         failed += 1
     else:
+        needed = dependencies["hakoniwa_core_functions"]
         flags = ["-gU"] if platform.system() == "Darwin" else ["-D", "--defined-only"]
         exported = {s.lstrip("_") for s in subprocess.run(["nm", *flags, str(library)], capture_output=True,
                                                           text=True, check=True).stdout.split()}
