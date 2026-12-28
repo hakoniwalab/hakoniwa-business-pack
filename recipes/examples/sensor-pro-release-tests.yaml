@@ -19,9 +19,17 @@ feasibility:
     - The plugin's load-time libraries are recorded in MANIFEST.json runtime_dependencies and declared in the catalog.
 validation:
   status: verified
-  verified_at: 2026-12-23
-  summary: The Recipe steps from an empty directory on macOS arm64, Linux x86_64 (WSL2, Ubuntu 24.04) and Windows x64 (MSVC), against the published v1.1.0 archives and the v1.0.0 archives. The first v1.1.0 run on Windows stopped in test discovery; with the tests pinned now it passes on the first run (see the notes).
+  verified_at: 2026-12-29
+  summary: The Recipe steps from an empty directory against the published archives - v1.2.0 on macOS arm64; v1.1.0 and v1.0.0 on macOS arm64, Linux x86_64 (WSL2, Ubuntu 24.04) and Windows x64 (MSVC). v1.2.0 on Linux and on Windows with Zig has not been run with this Recipe yet.
   steps:
+    - id: v1_2_0_published_release
+      status: verified
+      evidence:
+        - source: local-foundation-e2e
+          date: 2026-12-29
+      notes:
+        - "macOS arm64 from the published release v1.2.0 (fetch without --archive), empty directory, this branch at 60becf1: configure 142 s, fetch 18 s, check 1 s, test 30 s, every step rc 0; archive fac686f5... and MuJoCo 4.2.0 matched, MANIFEST matched, 329 of 329 passed. Warnings: the Core config file outside the prefix (by design), a duplicate library at a link of hakoniwa-core-pro, and hdiutil's deprecation notices."
+        - "Not run yet: Linux, and Windows with Zig, where the plugin takes the core from assets.dll. The release's own workflow passed on GitHub's Ubuntu 24.04 (323 of 323, without the plugin tests)."
     - id: v1_1_0_published_release
       status: verified
       evidence:
