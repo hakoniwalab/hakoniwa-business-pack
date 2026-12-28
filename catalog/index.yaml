@@ -60,6 +60,29 @@ components:
   - zephyr
   - nucleo
   catalog_path: components/athrill-studio.yaml
+- id: athrill-target-arm926
+  name: Athrill ARM926EJ-S Target
+  category: simulation-core
+  secondary_categories:
+  - simulator
+  - integration
+  maturity: experimental
+  distribution: oss
+  summary: ARM926EJ-S target of Athrill for A32 programs on the Devicetree-defined
+    EV3 board, with a plugin to a simulated robot.
+  recipe_roles:
+  - simulation_core
+  connects_to:
+  - athrill
+  - hakoniwalab-athrill-device
+  tags:
+  - athrill
+  - arm926
+  - armv5te
+  - ev3
+  - am1808
+  - emulator
+  catalog_path: components/athrill-target-arm926.yaml
 - id: athrill-target-armv8a
   name: Athrill Armv8-A Target
   category: simulation-core
