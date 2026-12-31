@@ -11,9 +11,9 @@ distribution:
     - Distributed under the TOPPERS License Agreement.
     - This repository is the CPU-independent core; runnable executables are built by target repositories.
 verification:
-  verified_at: 2026-11-18
-  source_revision: a63d4cd9b6bcbfea7ad411e590b5b3107b1ce41c
-  source_ref: master
+  verified_at: 2026-12-31
+  source_revision: 386a1735209bee7abf239ea5c8bb480611774d31
+  source_ref: v3.3.0
 summary: CPU-independent Athrill v3 emulator core for deterministic virtual-clock execution, embedded debugging, target composition, external devices, and optional Hakoniwa lockstep integration.
 category:
   primary: simulation-core
@@ -27,7 +27,7 @@ status:
   maturity: active
   catalog_confidence: high
   notes:
-    - Cataloged from the master README, reusable CMake contract, configuration reference, and EXDEV ABI at the verified revision.
+    - Cataloged from the v3.3.0 README, reusable CMake contract, configuration reference, and EXDEV ABI at the verified revision.
     - The core is not a standalone firmware target; CPU and board behavior come from a target repository and its device models.
 
 capabilities:
@@ -36,34 +36,40 @@ capabilities:
     evidence:
       - repository: toppers/athrill
         path: README.md
-        revision: a63d4cd9b6bcbfea7ad411e590b5b3107b1ce41c
+        revision: 386a1735209bee7abf239ea5c8bb480611774d31
       - repository: toppers/athrill
         path: cmake/AthrillCore.cmake
-        revision: a63d4cd9b6bcbfea7ad411e590b5b3107b1ce41c
+        revision: 386a1735209bee7abf239ea5c8bb480611774d31
   - name: Deterministic virtual-clock execution
     description: Advances one virtual clock per instruction, skips idle intervals, and repeats a run from the same inputs without depending on host wall-clock scheduling.
     evidence:
       - repository: toppers/athrill
         path: README.md
-        revision: a63d4cd9b6bcbfea7ad411e590b5b3107b1ce41c
+        revision: 386a1735209bee7abf239ea5c8bb480611774d31
   - name: Reusable target composition contract
     description: Exposes cmake/AthrillCore.cmake so target repositories can select address width, host platform support, Hakoniwa integration, GDB RSP support, and their CPU/device sources.
     evidence:
       - repository: toppers/athrill
         path: cmake/AthrillCore.cmake
-        revision: a63d4cd9b6bcbfea7ad411e590b5b3107b1ce41c
+        revision: 386a1735209bee7abf239ea5c8bb480611774d31
+  - name: Multiple machines in one process
+    description: Supports target builds with thread-local machine state. On macOS and Linux, CPU modules from the same core checkout allow different CPUs in one process.
+    evidence:
+      - repository: toppers/athrill
+        path: docs/multi-instance.md
+        revision: 386a1735209bee7abf239ea5c8bb480611774d31
   - name: Hakoniwa lockstep asset support
     description: Optionally links Hakoniwa Core and PDU Endpoint so a target can participate as a Hakoniwa asset and advance under coordinated simulation time.
     evidence:
       - repository: toppers/athrill
         path: cmake/AthrillCore.cmake
-        revision: a63d4cd9b6bcbfea7ad411e590b5b3107b1ce41c
+        revision: 386a1735209bee7abf239ea5c8bb480611774d31
   - name: External device ABI
     description: Defines the EXDEV descriptor and callbacks used by loadable device libraries for memory, interrupts, clock supply, transport helpers, and cleanup.
     evidence:
       - repository: toppers/athrill
         path: src/inc/athrill_exdev.h
-        revision: a63d4cd9b6bcbfea7ad411e590b5b3107b1ce41c
+        revision: 386a1735209bee7abf239ea5c8bb480611774d31
 
 limitations:
   - The core cannot run firmware without a compatible target repository that provides an instruction set, target CPU hooks, and device composition.
@@ -119,6 +125,18 @@ platforms:
     - Windows 11 x64
 
 connects_to:
+  - component_id: athrill-target-armv8a
+    direction: used_by
+    interface: CMake source composition / loader / bus
+    notes: The Armv8-A target uses the core for AArch64 execution.
+  - component_id: athrill-target-riscv
+    direction: used_by
+    interface: CMake source composition / loader / bus
+    notes: The RISC-V target uses the core for ESP32-C3 and Erbium.
+  - component_id: athrill-target-xtensa
+    direction: used_by
+    interface: CMake source composition / loader / bus
+    notes: The Xtensa target uses the core for the dual-core ESP32-S3.
   - component_id: athrill-target-stm32
     direction: used_by
     interface: CMake source composition / loader / bus / debugger / Hakoniwa adapter
@@ -159,7 +177,7 @@ demo_candidates:
     source_examples:
       - repository: toppers/athrill
         path: README.md
-        revision: a63d4cd9b6bcbfea7ad411e590b5b3107b1ce41c
+        revision: 386a1735209bee7abf239ea5c8bb480611774d31
 
 known_gaps:
   - A standalone Foundation Component Receipt is not applicable because the core is consumed as source by target builds.
@@ -168,15 +186,15 @@ known_gaps:
 source_refs:
   - repository: toppers/athrill
     path: README.md
-    revision: a63d4cd9b6bcbfea7ad411e590b5b3107b1ce41c
+    revision: 386a1735209bee7abf239ea5c8bb480611774d31
     description: Core/target split, supported instruction sets, deterministic virtual clock, host requirements, and license.
   - repository: toppers/athrill
     path: cmake/AthrillCore.cmake
-    revision: a63d4cd9b6bcbfea7ad411e590b5b3107b1ce41c
+    revision: 386a1735209bee7abf239ea5c8bb480611774d31
     description: Reusable build graph, platform sources, address width, Hakoniwa, and debugger feature gates.
   - repository: toppers/athrill
     path: src/inc/athrill_exdev.h
-    revision: a63d4cd9b6bcbfea7ad411e590b5b3107b1ce41c
+    revision: 386a1735209bee7abf239ea5c8bb480611774d31
     description: External-device ABI and host operation contract.
 
 tags:

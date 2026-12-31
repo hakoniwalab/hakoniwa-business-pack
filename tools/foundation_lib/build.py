@@ -396,27 +396,38 @@ paths:
   libyaml_root: {_yaml_string(libyaml_root)}
   vcpkg_root: {_yaml_string("" if libyaml_source else vcpkg_root)}
 """
-    elif component_id == "athrill-target-armv8a":
-        jit_enabled = required_capabilities.get("jit", True) is True
+    elif component_id in {"athrill-target-armv8a", "athrill-target-riscv", "athrill-target-xtensa"}:
+        chip = ""
+        if component_id == "athrill-target-armv8a":
+            feature = "jit"
+            siblings = ("athrill", "athrill-arm-common", "athrill-device", "sljit", "libyaml")
+        elif component_id == "athrill-target-riscv":
+            chip = "  chip: esp32c3\n"
+            feature = "jit"
+            siblings = ("athrill", "athrill-device", "sljit", "libyaml")
+        else:
+            feature = "multi_instance"
+            siblings = ("athrill", "athrill-device", "libyaml")
+        enabled = required_capabilities.get(feature, True) is True
+        roots = "\n".join(
+            f"  {name.replace('-', '_')}_root: {_yaml_string(local_source(name))}"
+            for name in siblings
+        )
         content = f"""version: 1
 
 build:
-  type: Release
+{chip}  type: Release
   dir: {_yaml_string(build_dir)}
   parallel: 0
 
 features:
-  jit: {str(jit_enabled).lower()}
+  {feature}: {str(enabled).lower()}
 
 validation:
   tests: true
 
 paths:
-  athrill_root: {_yaml_string(local_source("athrill"))}
-  athrill_arm_common_root: {_yaml_string(local_source("athrill-arm-common"))}
-  athrill_device_root: {_yaml_string(local_source("athrill-device"))}
-  sljit_root: {_yaml_string(local_source("sljit"))}
-  libyaml_root: {_yaml_string(local_source("libyaml"))}
+{roots}
 """
     elif component_id == "athrill-device":
         athrill_source = local_source("athrill")

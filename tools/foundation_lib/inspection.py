@@ -28,6 +28,8 @@ ARTIFACT_PROBES = {
     "athrill-target-v850e2m": ("bin/athrill2", "bin/athrill2.exe"),
     "athrill-target-stm32": ("bin/athrill3", "bin/athrill3.exe"),
     "athrill-target-armv8a": ("bin/athrill3-armv8a", "bin/athrill3-armv8a.exe"),
+    "athrill-target-riscv": ("bin/athrill3-esp32c3", "bin/athrill3-esp32c3.exe"),
+    "athrill-target-xtensa": ("bin/athrill3-esp32s3", "bin/athrill3-esp32s3.exe"),
     "athrill-device": ("lib/libhakotime.so", "lib/libhakotime.dylib", "bin/hakotime.dll"),
     "hakoniwa-core-pro": ("bin/hako-cmd", "bin/hako-cmd.exe"),
     "hakoniwa-pdu-endpoint": ("lib/cmake/hakoniwa_pdu_endpoint",),

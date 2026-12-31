@@ -11,10 +11,10 @@ distribution:
     - The repository is MIT; the parts of others in it name their own licences.
     - The Athrill core dependency is distributed under the TOPPERS License.
 verification:
-  verified_at: 2026-12-27
-  source_revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
-  source_ref: main
-summary: Armv8-A (AArch64) target of Athrill that runs bare-metal programs and the Linux of a Raspberry Pi 4 on a Devicetree-defined board.
+  verified_at: 2026-12-31
+  source_revision: 1bc75fdd858ea4140afd0469ece6bc826bf6a7c1
+  source_ref: v0.2.0
+summary: Athrill Armv8-A target for bare-metal programs and 64-bit Raspberry Pi OS on the Zero 2 W, Pi 4, and Pi 5.
 category:
   primary: simulation-core
   secondary:
@@ -25,8 +25,8 @@ status:
   maturity: active
   catalog_confidence: high
   notes:
-    - Cataloged from the README, the design and testing documents, and a build and smoke run on macOS.
-    - Execution is functional, not cycle-accurate.
+    - Cataloged from the v0.2.0 source tree. Foundation build validation is pending.
+    - Cores take turns by default. Experimental parallel execution on macOS and Linux can change timing and order.
 
 capabilities:
   - name: Armv8-A program execution
@@ -34,22 +34,23 @@ capabilities:
     evidence:
       - repository: hakoniwalab/athrill-target-armv8a
         path: docs/testing.md
-        revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
-  - name: Linux on a Raspberry Pi 4 board
-    description: Boots Raspberry Pi's Linux 6.12 to a shell on a board made from a Devicetree.
+        revision: 1bc75fdd858ea4140afd0469ece6bc826bf6a7c1
+  - name: Raspberry Pi OS from an SD card image
+    description: On macOS and Linux the launcher boots Raspberry Pi OS Lite from a copy of the card image. The Pi 4 also supports Linux 6.12.123 with BusyBox.
     evidence:
       - repository: hakoniwalab/athrill-target-armv8a
         path: README.md
-        revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+        revision: 1bc75fdd858ea4140afd0469ece6bc826bf6a7c1
   - name: Business Pack build lifecycle
     description: Provides manifest-driven doctor, configure, build, test, install, and smoke operations plus a Component Receipt; Windows builds with Zig.
     evidence:
       - repository: hakoniwalab/athrill-target-armv8a
         path: tools/hako.py
-        revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+        revision: 1bc75fdd858ea4140afd0469ece6bc826bf6a7c1
 
 limitations:
   - Functional models are not cycle-accurate or electrically accurate substitutes for hardware.
+  - Wi-Fi supports open networks only. The Pi 5 model lacks USB and display support.
   - The smoke test covers a bare-metal program only; it does not start Linux.
 
 interfaces:
@@ -57,6 +58,9 @@ interfaces:
     - name: AArch64 ELF program
       kind: file
       description: Bare-metal program or Linux image loaded by the emulator.
+    - name: Raspberry Pi OS card image
+      kind: file
+      description: Input to tools/raspberry_pi_os/boot.py on macOS and Linux.
     - name: Board Devicetree blob
       kind: file
       description: DTB that defines the board and selects its device models.
@@ -100,7 +104,7 @@ platforms:
     - Linux
     - Windows
   notes:
-    - The Recipe athrill-armv8a-build says which hosts it was run on.
+    - The v0.2.0 build uses source checkouts. The Raspberry Pi OS launcher targets macOS and Linux.
 
 connects_to:
   - component_id: athrill
@@ -131,7 +135,7 @@ demo_candidates:
     source_examples:
       - repository: hakoniwalab/athrill-target-armv8a
         path: test/hello
-        revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+        revision: 1bc75fdd858ea4140afd0469ece6bc826bf6a7c1
 
 operations:
   build:
@@ -182,12 +186,16 @@ source_refs:
     revision: main
     description: Foundation Recipe for the pinned build, hello smoke, installation, and Component Receipt.
   - repository: hakoniwalab/athrill-target-armv8a
+    path: versions.txt
+    revision: 1bc75fdd858ea4140afd0469ece6bc826bf6a7c1
+    description: Sibling source revisions for v0.2.0.
+  - repository: hakoniwalab/athrill-target-armv8a
     path: README.md
-    revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+    revision: 1bc75fdd858ea4140afd0469ece6bc826bf6a7c1
     description: Scope, status, build and options.
   - repository: hakoniwalab/athrill-target-armv8a
     path: docs/testing.md
-    revision: 643ded0c15c7c966e91a7519621ed9199afa7fb2
+    revision: 1bc75fdd858ea4140afd0469ece6bc826bf6a7c1
     description: How instructions, exceptions, translation, interrupts, cores and Linux are checked.
 
 tags:

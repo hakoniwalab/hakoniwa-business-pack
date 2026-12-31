@@ -1969,11 +1969,50 @@ class FoundationInspectorTest(unittest.TestCase):
                 f"  {key}: {json.dumps(str(source.parent / sibling))}", content
             )
 
+    def test_athrill_esp32_manifests_use_only_target_keys_and_restore_local_sources(self) -> None:
+        from foundation_lib.update import previous_local_sources
+        from native_runtime import load_simple_yaml
+
+        paths = foundation.resolve_workspace(self.root, "test")
+        common = {
+            "ATHRILL_ROOT": str(self.root / "core"),
+            "ATHRILL_DEVICE_ROOT": str(self.root / "devices"),
+            "LIBYAML_ROOT": str(self.root / "yaml"),
+        }
+        cases = (
+            ("athrill-target-riscv", {"chip": "esp32c3"}, "jit",
+             {**common, "SLJIT_ROOT": str(self.root / "jit")}),
+            ("athrill-target-xtensa", {}, "multi_instance", common),
+        )
+        for component, chip, feature, sources in cases:
+            for enabled in (True, False):
+                with self.subTest(component=component, enabled=enabled):
+                    required = {} if enabled else {"capabilities": {feature: False}}
+                    manifest = foundation.write_component_manifest(
+                        component, self.root / component, paths, required, local_sources=sources
+                    )
+                    self.assertEqual(load_simple_yaml(manifest), {
+                        "version": 1,
+                        "build": {
+                            **chip, "type": "Release", "parallel": 0,
+                            "dir": json.dumps(str(paths.foundation_build / component)),
+                        },
+                        "features": {feature: enabled},
+                        "validation": {"tests": True},
+                        "paths": {key.lower(): json.dumps(value) for key, value in sources.items()},
+                    })
+                    self.assertEqual(previous_local_sources(paths, component), sources)
+
     def test_athrill_libyaml_source_builds_with_zig_on_windows_and_needs_no_vcpkg(self) -> None:
         paths = foundation.resolve_workspace(self.root, "test")
         from foundation_lib import build, runtime
 
-        for component, wanted in (("athrill-target-stm32", {"libyaml_source": True}), ("athrill-target-armv8a", {})):
+        for component, wanted in (
+            ("athrill-target-stm32", {"libyaml_source": True}),
+            ("athrill-target-armv8a", {}),
+            ("athrill-target-riscv", {}),
+            ("athrill-target-xtensa", {}),
+        ):
             source = self.root / component
             source.mkdir()
             required = {component: {"capabilities": wanted}}

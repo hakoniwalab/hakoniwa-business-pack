@@ -29,6 +29,8 @@ PROFILE_FLAGS = {
     "athrill-target-v850e2m": {"exdev"},
     "athrill-target-stm32": {"exdev", "jit", "tick_skip", "gdb_rsp", "hakoniwa", "libyaml_source"},
     "athrill-target-armv8a": {"jit"},
+    "athrill-target-riscv": {"jit"},
+    "athrill-target-xtensa": {"multi_instance"},
 }
 CORE_DLL_NAMES = {"shakoc.dll", "hako.dll", "assets.dll"}
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
@@ -137,6 +139,14 @@ def previous_local_sources(paths: WorkspacePaths, name: str, required: bool = Tr
         "athrill-target-armv8a": {
             "athrill_root": "ATHRILL_ROOT", "athrill_device_root": "ATHRILL_DEVICE_ROOT",
             "athrill_arm_common_root": "ATHRILL_ARM_COMMON_ROOT", "sljit_root": "SLJIT_ROOT",
+            "libyaml_root": "LIBYAML_ROOT",
+        },
+        "athrill-target-riscv": {
+            "athrill_root": "ATHRILL_ROOT", "athrill_device_root": "ATHRILL_DEVICE_ROOT",
+            "sljit_root": "SLJIT_ROOT", "libyaml_root": "LIBYAML_ROOT",
+        },
+        "athrill-target-xtensa": {
+            "athrill_root": "ATHRILL_ROOT", "athrill_device_root": "ATHRILL_DEVICE_ROOT",
             "libyaml_root": "LIBYAML_ROOT",
         },
         "hakoniwa-zenoh-topology-viewer": {
