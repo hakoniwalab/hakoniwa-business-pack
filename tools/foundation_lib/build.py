@@ -399,16 +399,19 @@ paths:
     elif component_id in {"athrill-target-armv8a", "athrill-target-riscv", "athrill-target-xtensa"}:
         chip = ""
         if component_id == "athrill-target-armv8a":
-            feature = "jit"
+            features = ("jit",)
             siblings = ("athrill", "athrill-arm-common", "athrill-device", "sljit", "libyaml")
         elif component_id == "athrill-target-riscv":
             chip = "  chip: esp32c3\n"
-            feature = "jit"
+            features = ("jit",)
             siblings = ("athrill", "athrill-device", "sljit", "libyaml")
         else:
-            feature = "multi_instance"
-            siblings = ("athrill", "athrill-device", "libyaml")
-        enabled = required_capabilities.get(feature, True) is True
+            features = ("multi_instance", "jit")
+            siblings = ("athrill", "athrill-device", "libyaml", "sljit")
+        feature_lines = "\n".join(
+            f"  {name}: {str(required_capabilities.get(name, True) is True).lower()}"
+            for name in features
+        )
         roots = "\n".join(
             f"  {name.replace('-', '_')}_root: {_yaml_string(local_source(name))}"
             for name in siblings
@@ -421,7 +424,7 @@ build:
   parallel: 0
 
 features:
-  {feature}: {str(enabled).lower()}
+{feature_lines}
 
 validation:
   tests: true

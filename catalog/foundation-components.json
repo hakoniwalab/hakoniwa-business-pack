@@ -96,7 +96,7 @@
     "athrill-target-xtensa": {
       "source": "../athrill-target-xtensa",
       "repository": "https://github.com/hakoniwalab/athrill-target-xtensa.git",
-      "revision": "98bd8d4666d2a6a6b183b62eb4d073958e6e6502",
+      "revision": "a31950000b5c9a11372ae3e894483716182e3b49",
       "dependencies": [],
       "operations": ["doctor", "configure", "build", "install", "smoke"],
       "receipt": "share/hakoniwa/receipts/athrill-target-xtensa.yaml"

@@ -4,8 +4,8 @@ recipe_version: 0.1
 goal:
   user_request: Rebuild and reproducibly validate the Athrill ESP32-S3 (Xtensa LX7) emulator on a supported host.
   description: >
-    Build athrill3-esp32s3 from Xtensa v0.1.0 and three pinned sibling repositories.
-    The target CLI enables multi_instance, installs the emulator, writes a
+    Build athrill3-esp32s3 from Xtensa v0.2.0 and four pinned sibling repositories.
+    The target CLI enables multi_instance, the JIT, and the fast-forward of waiting loops, installs the emulator, writes a
     Component Receipt, and runs the bare-metal board smoke.
 feasibility:
   status: feasible
@@ -15,7 +15,7 @@ feasibility:
     - The checked-in board ELF, memory map, ESP32-S3 DTB, and expected output provide a dual-core smoke fixture.
 validation:
   status: partially_verified
-  summary: Build, smoke, and installation passed on macOS arm64 from an empty directory. Linux and Windows were not tried.
+  summary: Build, smoke, and installation of v0.2.0 passed on macOS arm64 and on Ubuntu (WSL2) x86-64, each from an empty directory. Windows was not tried.
   steps:
     - id: macos_foundation_build
       status: verified
@@ -24,12 +24,20 @@ validation:
           date: 2026-12-31
           description: >-
             macOS arm64 with AppleClang 21 and Python 3.12, from a directory with only the Business Pack.
-            The configure and doctor steps ran through tools/workspace.py run, the sources came from GitHub at the
-            pinned revisions, the emulator and its Receipt were installed, and doctor reported SATISFIED. The smoke matched the expected output of the dual-core board program up to the clock limit.
-            The separate CTest operation was not run.
+            The plan, configure, and doctor steps ran through tools/workspace.py run, the sources came from GitHub at
+            the pinned revisions, the emulator and its Receipt were installed, and doctor reported SATISFIED. The smoke
+            matched the expected output of the dual-core board program up to the clock limit, with the JIT running and
+            the tick skip on. The fast-forward was on but this program gave it no loop to skip. The build used four
+            parallel jobs. The separate CTest operation was not run.
     - id: linux_foundation_build
-      status: not_tested
-      evidence: []
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-31
+          description: >-
+            Ubuntu on WSL2, x86-64, with gcc 13.3.0 and Python 3.12.3, from an empty directory. The plan, configure,
+            and doctor steps ran through the Workspace and passed with Athrill v3.3.1 and the target v0.2.0, and
+            doctor reported SATISFIED. The separate CTest operation was not run.
     - id: windows_foundation_build
       status: not_tested
       evidence: []
@@ -76,11 +84,13 @@ foundation_contract:
 foundation_requirements:
   athrill-target-xtensa:
     version:
-      min: 0.1.0
+      min: 0.2.0
     capabilities:
       target_esp32s3: true
       usage_smoke: true
       multi_instance: true
+      poll_fast_forward: true
+      tick_skip: true
 recipe_local_requirements_schema_version: 1
 recipe_local_requirements:
   athrill:
@@ -91,7 +101,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/toppers/athrill.git
-      revision: 386a1735209bee7abf239ea5c8bb480611774d31
+      revision: 9423f9451219c19e05d217ac7c4fbd2b0423547f
     required_artifacts:
       - path: cmake/AthrillCore.cmake
         kind: file
@@ -120,6 +130,18 @@ recipe_local_requirements:
       revision: 1ebd83d894d4fc476a23977e85a2164c28aadf6b
     required_artifacts:
       - path: include/yaml.h
+        kind: file
+  sljit:
+    root:
+      default_path: ../sljit
+      override_env: SLJIT_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/zherczeg/sljit.git
+      revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
+    required_artifacts:
+      - path: sljit_src/sljitLir.c
         kind: file
 components:
   - id: athrill-target-xtensa
@@ -151,19 +173,23 @@ platform_notes:
   linux:
     - Uses the host C and C++ compilers. libyaml is built from its pinned sources.
 missing_pieces:
-  - End-to-end Foundation validation is pending on Linux and Windows.
+  - End-to-end Foundation validation is pending on Windows.
 demo:
-  prerequisites: []
+  prerequisites:
+    - This Recipe pins Athrill v3.3.1, while other Athrill Recipes pin other revisions of ../athrill. Use a separate folder for this Recipe, or point ATHRILL_ROOT at another checkout.
   steps:
+    - id: enter_workspace
+      command: python tools/workspace.py enter
+      expected: Start a managed Workspace shell for the following commands.
     - id: inspect_plan
       command: python tools/recipe.py plan --recipe recipes/examples/athrill-esp32s3-build.yaml
-      expected: Show the target Foundation component and all three pinned sibling source repositories in one materialization plan.
+      expected: Show the target Foundation component and all four pinned sibling source repositories in one materialization plan.
     - id: build_foundation
       command: python tools/recipe.py configure --recipe recipes/examples/athrill-esp32s3-build.yaml
       expected: Run doctor, configure, build, install, and smoke through tools/hako.py and check the Component Receipt.
     - id: inspect_install
       command: python tools/recipe.py doctor --recipe recipes/examples/athrill-esp32s3-build.yaml
-      expected: Report athrill-target-xtensa and all three pinned sibling source dependencies as SATISFIED.
+      expected: Report athrill-target-xtensa and all four pinned sibling source dependencies as SATISFIED.
   cleanup:
     expected_behavior:
       - No background process is left by the build or behavioral smoke test.
@@ -181,19 +207,19 @@ source_catalogs:
 source_artifacts:
   - repository: hakoniwalab/athrill-target-xtensa
     path: tools/hako.py
-    revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+    revision: a31950000b5c9a11372ae3e894483716182e3b49
     description: Build, smoke, install, and Receipt contract. The separate test operation builds and runs CTest.
   - repository: hakoniwalab/athrill-target-xtensa
     path: versions.txt
-    revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
-    description: Sibling source revisions for v0.1.0.
+    revision: a31950000b5c9a11372ae3e894483716182e3b49
+    description: Sibling source revisions for v0.2.0.
   - repository: hakoniwalab/athrill-target-xtensa
     path: test/board/board.elf
-    revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+    revision: a31950000b5c9a11372ae3e894483716182e3b49
     description: Bare-metal smoke program supplied by the target.
   - repository: toppers/athrill
     path: cmake/AthrillCore.cmake
-    revision: 386a1735209bee7abf239ea5c8bb480611774d31
+    revision: 9423f9451219c19e05d217ac7c4fbd2b0423547f
     description: Common Athrill source and CMake contract consumed by the target.
   - repository: hakoniwalab/athrill-device
     path: boards/esp32s3/esp32s3.dtb
@@ -203,3 +229,7 @@ source_artifacts:
     path: include/yaml.h
     revision: 1ebd83d894d4fc476a23977e85a2164c28aadf6b
     description: YAML reader of athrill-device, built from source and linked statically.
+  - repository: zherczeg/sljit
+    path: sljit_src/sljitLir.c
+    revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
+    description: JIT code-generation source selected by ATHRILL_SLJIT_DIR.
