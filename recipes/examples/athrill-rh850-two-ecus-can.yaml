@@ -11,7 +11,7 @@ feasibility:
   status: feasible
   confidence: high
   rationale:
-    - All machines use one revision of the Athrill core, 94b7bc8. The RH850 target's own checks and the athrill-armv8a-build Recipe use the same one. athrill-device is newer than in that Recipe because it needs the CAN bus.
+    - All machines use one revision of the Athrill core, 94b7bc8. The RH850 target's own checks use the same one. The athrill-armv8a-build Recipe uses newer revisions, which were not tried with this example.
     - The RH850 target builds athrill3 with RH850_ENABLE_DEVICE_BUS_CAN and the shared CAN frame code.
     - The Armv8-A module runs Linux on the Raspberry Pi 4 board. The board description connects its MCP2515 controller to the same can0 bus as the ECUs.
     - The example checks the three console records and compares repeated runs byte for byte.

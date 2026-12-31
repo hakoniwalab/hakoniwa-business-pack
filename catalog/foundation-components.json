@@ -80,10 +80,26 @@
     "athrill-target-armv8a": {
       "source": "../athrill-target-armv8a",
       "repository": "https://github.com/hakoniwalab/athrill-target-armv8a.git",
-      "revision": "643ded0c15c7c966e91a7519621ed9199afa7fb2",
+      "revision": "1bc75fdd858ea4140afd0469ece6bc826bf6a7c1",
       "dependencies": [],
       "operations": ["doctor", "configure", "build", "install", "smoke"],
       "receipt": "share/hakoniwa/receipts/athrill-target-armv8a.yaml"
+    },
+    "athrill-target-riscv": {
+      "source": "../athrill-target-riscv",
+      "repository": "https://github.com/hakoniwalab/athrill-target-riscv.git",
+      "revision": "b4e0ab5b3010a7fb3c0a6f3716714c96cb58a5b2",
+      "dependencies": [],
+      "operations": ["doctor", "configure", "build", "install", "smoke"],
+      "receipt": "share/hakoniwa/receipts/athrill-target-riscv.yaml"
+    },
+    "athrill-target-xtensa": {
+      "source": "../athrill-target-xtensa",
+      "repository": "https://github.com/hakoniwalab/athrill-target-xtensa.git",
+      "revision": "98bd8d4666d2a6a6b183b62eb4d073958e6e6502",
+      "dependencies": [],
+      "operations": ["doctor", "configure", "build", "install", "smoke"],
+      "receipt": "share/hakoniwa/receipts/athrill-target-xtensa.yaml"
     },
     "athrill-device": {
       "source": "../athrill-device",

@@ -1,0 +1,225 @@
+id: athrill-esp32c3-build
+title: Athrill ESP32-C3 Portable Build
+recipe_version: 0.1
+goal:
+  user_request: Rebuild and reproducibly validate the Athrill ESP32-C3 (RISC-V RV32IMC) emulator on a supported host.
+  description: >
+    Build athrill3-esp32c3 from RISC-V v0.3.0 and four pinned sibling repositories.
+    Foundation selects build.chip esp32c3. The target CLI installs the emulator,
+    writes a Component Receipt, and runs the bare-metal UART smoke.
+feasibility:
+  status: feasible
+  confidence: high
+  rationale:
+    - The component CLI uses cmake --fresh and the sibling paths on macOS, Linux, and native Windows.
+    - The checked-in UART test ELF, memory map, and ESP32-C3 DTB provide a single-core smoke fixture.
+validation:
+  status: partially_verified
+  summary: Build, smoke, and installation passed on macOS arm64 from an empty directory. Linux and Windows were not tried.
+  steps:
+    - id: macos_foundation_build
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-31
+          description: >-
+            macOS arm64 with AppleClang 21 and Python 3.12, from a directory with only the Business Pack.
+            The configure and doctor steps ran through tools/workspace.py run, the sources came from GitHub at the
+            pinned revisions, the emulator and its Receipt were installed, and doctor reported SATISFIED. The smoke printed the three expected UART0 lines, with the JIT running, up to the clock limit.
+            The separate CTest operation was not run.
+    - id: linux_foundation_build
+      status: not_tested
+      evidence: []
+    - id: windows_foundation_build
+      status: not_tested
+      evidence: []
+constraints:
+  - supported-host-cmake-toolchain
+  - pinned-sibling-sources
+  - esp32c3-chip-selection
+target_environment:
+  required_for: build-and-smoke
+  status: specified
+  os: macOS | Linux | Windows
+  os_version: current-supported-host
+  architecture: x64 | arm64
+  execution_mode: native
+  runtimes:
+    - name: Python
+      required: true
+      version: "3"
+      path: host
+  hakoniwa:
+    install_prefix: work/foundation/install
+    components_built:
+      - athrill-target-riscv
+execution_environment:
+  workspace:
+    mode: managed
+  required_for: build-and-smoke
+  status: specified
+  os: macOS | Linux | Windows
+  os_version: current-supported-host
+  architecture: x64 | arm64
+  execution_mode: native
+  gui:
+    required: false
+    status: disabled
+  shared_memory:
+    required: false
+    access: not-used
+  hakoniwa:
+    install_prefix: work/foundation/install
+    hako_cmd_access: not-required
+foundation_contract:
+  mode: required
+  reason: Foundation owns the resolved manifest, install prefix, Component Receipt, and compatibility inspection.
+foundation_requirements:
+  athrill-target-riscv:
+    version:
+      min: 0.3.0
+    capabilities:
+      target_esp32c3: true
+      usage_smoke: true
+      poll_fast_forward: true
+recipe_local_requirements_schema_version: 1
+recipe_local_requirements:
+  athrill:
+    root:
+      default_path: ../athrill
+      override_env: ATHRILL_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/toppers/athrill.git
+      revision: 386a1735209bee7abf239ea5c8bb480611774d31
+    required_artifacts:
+      - path: cmake/AthrillCore.cmake
+        kind: file
+  athrill-device:
+    root:
+      default_path: ../athrill-device
+      override_env: ATHRILL_DEVICE_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/hakoniwalab/athrill-device.git
+      revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
+    required_artifacts:
+      - path: cmake/zig-windows.cmake
+        kind: file
+      - path: boards/esp32c3/esp32c3.dtb
+        kind: file
+  sljit:
+    root:
+      default_path: ../sljit
+      override_env: SLJIT_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/zherczeg/sljit.git
+      revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
+    required_artifacts:
+      - path: sljit_src/sljitLir.c
+        kind: file
+  libyaml:
+    root:
+      default_path: ../libyaml
+      override_env: LIBYAML_ROOT
+      relative_to: recipe_repository
+    source:
+      type: git
+      url: https://github.com/yaml/libyaml.git
+      revision: 1ebd83d894d4fc476a23977e85a2164c28aadf6b
+    required_artifacts:
+      - path: include/yaml.h
+        kind: file
+components:
+  - id: athrill-target-riscv
+    roles:
+      - simulation_core
+connections: []
+data_flow:
+  - Foundation requirement -> resolved component manifest -> host CMake build -> athrill3-esp32c3 executable and Component Receipt
+time_model:
+  mode: instruction-emulation
+  notes:
+    - The CLI runs test/prebuilt/esp32c3-uart-test.elf on one hart with test/esp32c3/memory.txt, a 160 MHz simulation clock, and polling fast-forward.
+    - 'The smoke requires "Hello from RV32IMC on UART0", "1 to 5 squared: 55", and "SELFTEST PASS" on separate lines.'
+    - The emulator must report the 6000000-clock limit and exit with status 1.
+    - The CLI checks for executed JIT blocks when JIT is enabled. The Receipt records the effective JIT setting.
+artifact_sets: {}
+artifacts:
+  - id: athrill3_esp32c3_posix
+    kind: executable
+    path: work/foundation/install/bin/athrill3-esp32c3
+    platforms: [macos, linux]
+  - id: athrill3_esp32c3_windows
+    kind: executable
+    path: work/foundation/install/bin/athrill3-esp32c3.exe
+    platforms: [windows]
+platform_notes:
+  windows:
+    - Uses Zig and Ninja on PATH with the athrill-device toolchain file. libyaml is built from source.
+    - The CLI disables JIT on Windows. Doctor still requires the sljit checkout.
+  macos:
+    - Uses the host C and C++ compilers. libyaml is built from its pinned sources.
+  linux:
+    - Uses the host C and C++ compilers. libyaml is built from its pinned sources.
+missing_pieces:
+  - End-to-end Foundation validation is pending on Linux and Windows.
+demo:
+  prerequisites: []
+  steps:
+    - id: inspect_plan
+      command: python tools/recipe.py plan --recipe recipes/examples/athrill-esp32c3-build.yaml
+      expected: Show the target Foundation component and all four pinned sibling source repositories in one materialization plan.
+    - id: build_foundation
+      command: python tools/recipe.py configure --recipe recipes/examples/athrill-esp32c3-build.yaml
+      expected: Run doctor, configure, build, install, and smoke through tools/hako.py and check the Component Receipt.
+    - id: inspect_install
+      command: python tools/recipe.py doctor --recipe recipes/examples/athrill-esp32c3-build.yaml
+      expected: Report athrill-target-riscv and all four pinned sibling source dependencies as SATISFIED.
+  cleanup:
+    expected_behavior:
+      - No background process is left by the build or behavioral smoke test.
+    verification_checks:
+      - Confirm no athrill3 process remains after the clock-limit exit.
+      - Preserve work/foundation/install and its Receipt for inspection.
+    cautions:
+      - Removing work/foundation discards the managed install and build evidence.
+expected_result: >
+  The platform-native athrill3-esp32c3 executable exists
+  under work/foundation/install, the behavioral smoke passes, and Foundation
+  reports the installed athrill-target-riscv Receipt as SATISFIED.
+source_catalogs:
+  - component_id: athrill-target-riscv
+source_artifacts:
+  - repository: hakoniwalab/athrill-target-riscv
+    path: tools/hako.py
+    revision: b4e0ab5b3010a7fb3c0a6f3716714c96cb58a5b2
+    description: Build, smoke, install, and Receipt contract. The separate test operation builds and runs CTest.
+  - repository: hakoniwalab/athrill-target-riscv
+    path: versions.txt
+    revision: b4e0ab5b3010a7fb3c0a6f3716714c96cb58a5b2
+    description: Sibling source revisions for v0.3.0.
+  - repository: hakoniwalab/athrill-target-riscv
+    path: test/prebuilt/esp32c3-uart-test.elf
+    revision: b4e0ab5b3010a7fb3c0a6f3716714c96cb58a5b2
+    description: Bare-metal smoke program supplied by the target.
+  - repository: toppers/athrill
+    path: cmake/AthrillCore.cmake
+    revision: 386a1735209bee7abf239ea5c8bb480611774d31
+    description: Common Athrill source and CMake contract consumed by the target.
+  - repository: hakoniwalab/athrill-device
+    path: boards/esp32c3/esp32c3.dtb
+    revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
+    description: Board Devicetree used by the smoke test.
+  - repository: zherczeg/sljit
+    path: sljit_src/sljitLir.c
+    revision: 23d64b71b8f5fa51d774a01459770f7e1b68d371
+    description: JIT code-generation source selected by ATHRILL_SLJIT_DIR.
+  - repository: yaml/libyaml
+    path: include/yaml.h
+    revision: 1ebd83d894d4fc476a23977e85a2164c28aadf6b
+    description: YAML reader of athrill-device, built from source and linked statically.

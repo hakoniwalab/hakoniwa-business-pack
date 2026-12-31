@@ -1,0 +1,196 @@
+id: athrill-target-xtensa
+name: Athrill Xtensa Target
+repository:
+  owner: hakoniwalab
+  name: athrill-target-xtensa
+  url: https://github.com/hakoniwalab/athrill-target-xtensa
+  visibility: public
+distribution:
+  channel: oss
+  notes:
+    - Target code uses MIT. Generated instruction tables use Apache-2.0 WITH LLVM-exception.
+    - The Athrill core dependency is distributed under the TOPPERS License.
+verification:
+  verified_at: 2026-12-31
+  source_revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+  source_ref: v0.1.0
+summary: Athrill Xtensa LX7 target for the dual-core ESP32-S3 with Devicetree-defined peripherals.
+category:
+  primary: simulation-core
+  secondary:
+    - simulator
+    - integration
+
+status:
+  maturity: active
+  catalog_confidence: high
+  notes:
+    - Source build. The Foundation build and smoke passed on macOS arm64. Linux and Windows were not tried.
+    - The CLI enables multi_instance for several machines in one process.
+    - The Receipt records target_esp32s3, usage_smoke, and multi_instance.
+
+capabilities:
+  - name: ESP32-S3 program execution
+    description: Runs two Xtensa LX7 cores with register windows, interrupts, timers, and single-precision floating point. Core 0 starts core 1 on the board.
+    evidence:
+      - repository: hakoniwalab/athrill-target-xtensa
+        path: README.md
+        revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+  - name: ESP32-S3 board smoke
+    description: Compares the S3 output lines with test/board/board.expected and checks exit status 1 at 60000000 clocks.
+    evidence:
+      - repository: hakoniwalab/athrill-target-xtensa
+        path: tools/hako.py
+        revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+  - name: Business Pack build lifecycle
+    description: Provides manifest-driven doctor, configure, build, test, install, and smoke operations plus a Component Receipt; Windows builds with Zig.
+    evidence:
+      - repository: hakoniwalab/athrill-target-xtensa
+        path: tools/hako.py
+        revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+
+limitations:
+  - The emulator stops on 128-bit PIE instructions. External RAM, cache, and Bluetooth are absent.
+  - Wi-Fi requires boards/esp32s3/esp32s3-wifi.dtb and an open network. Passwords are unsupported.
+  - Flash boot requires a separately supplied mask ROM and flash image. The smoke uses a bare-metal ELF.
+
+interfaces:
+  inputs:
+    - name: ESP32-S3 program
+      kind: file
+      description: ELF and memory map for the selected chip.
+    - name: Board Devicetree blob
+      kind: file
+      description: The smoke uses boards/esp32s3/esp32s3.dtb from athrill-device.
+  outputs:
+    - name: athrill3-esp32s3 executable
+      kind: command
+      description: Host-native ESP32-S3 emulator installed with a Component Receipt.
+  protocols: []
+  configuration:
+    - path: hakoniwa-build.yaml
+      description: Release build, multi-instance support, validation, and sibling roots.
+
+dependencies:
+  required:
+    - name: Athrill core
+      type: repository
+      notes: Supplies common CPU execution, loader, and host runtime infrastructure under the TOPPERS License.
+    - name: Hakoniwalab Athrill Devicetree device framework
+      type: repository
+      notes: Supplies Devicetree boards, device models, and the Zig toolchain file for Windows.
+    - name: libyaml
+      type: repository
+      notes: Built from source and linked statically.
+    - name: Python 3, CMake and a C/C++ compiler
+      type: tool
+      notes: The CLI uses cmake --fresh, Zig and Ninja on Windows, and host compilers on macOS and Linux.
+  optional: []
+
+platforms:
+  supported:
+    - macOS
+    - Linux
+    - Windows
+  notes:
+    - The CLI builds with multi_instance enabled by default.
+
+connects_to:
+  - component_id: athrill
+    direction: uses
+    interface: CPU-independent emulator core / loader / bus
+    notes: The target composes Athrill core sources with Xtensa execution.
+  - component_id: hakoniwalab-athrill-device
+    direction: uses
+    interface: board DTB / device model framework
+    notes: The target builds its board from athrill-device.
+
+recipe_roles:
+  - role: simulation_core
+    description: Emulates the ESP32-S3 CPU and board devices.
+
+typical_usecases:
+  - Run ESP32-S3 firmware without the physical board.
+  - Build the emulator the same way on macOS, Linux, and native Windows.
+
+anti_usecases:
+  - Cycle-accurate, electrical, or safety validation.
+
+demo_candidates:
+  - name: ESP32-S3 dual-core board
+    description: Run the board program with timers and interrupts on both cores.
+    required_components:
+      - athrill-target-xtensa
+    source_examples:
+      - repository: hakoniwalab/athrill-target-xtensa
+        path: test/board/board.elf
+        revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+
+operations:
+  build:
+    commands:
+      - python tools/hako.py doctor
+      - python tools/hako.py build
+    notes:
+      - Expects athrill, athrill-device and libyaml next to the repository.
+  test:
+    commands:
+      - python tools/hako.py smoke
+      - python tools/hako.py test
+    notes:
+      - The smoke runs the checked-in board program. The separate test operation builds and runs CTest.
+
+runtime_checks:
+  - id: build-readiness
+    kind: doctor
+    platforms: [macos, linux, windows]
+    command: [python, tools/hako.py, doctor]
+    working_directory: repository
+    output: text
+  - id: esp32s3-smoke
+    kind: smoke-test
+    platforms: [macos, linux, windows]
+    command: [python, tools/hako.py, smoke]
+    working_directory: repository
+    output: text
+
+hako_cli:
+  contract_version: "1.1"
+  path: tools/hako.py
+  common_options:
+    - --config
+  commands:
+    - doctor
+    - configure
+    - build
+    - test
+    - install
+    - smoke
+
+known_gaps:
+  - Foundation build and smoke validation is pending on Linux and Windows.
+
+source_refs:
+  - repository: hakoniwalab/hakoniwa-business-pack
+    path: recipes/examples/athrill-esp32s3-build.yaml
+    revision: main
+    description: Foundation Recipe for the pinned build, board smoke, installation, and Component Receipt.
+  - repository: hakoniwalab/athrill-target-xtensa
+    path: versions.txt
+    revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+    description: Sibling source revisions for v0.1.0.
+  - repository: hakoniwalab/athrill-target-xtensa
+    path: README.md
+    revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+    description: Scope, status, build and options.
+  - repository: hakoniwalab/athrill-target-xtensa
+    path: tools/hako.py
+    revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+    description: Build manifest, smoke checks, installation, and Receipt capabilities.
+
+tags:
+  - athrill
+  - xtensa
+  - esp32s3
+  - emulator
+  - zig

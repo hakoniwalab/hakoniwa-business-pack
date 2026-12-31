@@ -11,10 +11,10 @@ distribution:
     - MIT; the libfdt subset is BSD-2-Clause.
     - Not the same repository as toppers/athrill-device (the athrill-device component, Athrill EXDEV libraries).
 verification:
-  verified_at: 2026-11-18
-  source_revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
-  source_ref: main
-summary: Devicetree-defined Athrill boards and device models (Pixhawk 4, Pixhawk 6C, NUCLEO-F767ZI, NUCLEO-H743ZI, Erbium) and the Hakoniwa sensor device, used by the Athrill STM32 and RISC-V targets.
+  verified_at: 2026-12-31
+  source_revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
+  source_ref: v0.3.0
+summary: Devicetree board descriptions, peripheral models, and a Hakoniwa sensor device for Athrill. Boards include Pixhawk, Nucleo, LEGO EV3, Erbium, ESP32-C3, and ESP32-S3.
 category:
   primary: simulation-core
   secondary:
@@ -24,52 +24,65 @@ status:
   maturity: active
   catalog_confidence: high
   notes:
-    - Cataloged from the repository README, board READMEs, model tests, CMake configuration, and the current Athrill STM32 integration at the source revision.
+    - Cataloged from the v0.3.0 framework, board descriptions, model sources, and CMake configuration.
 
 capabilities:
   - name: Devicetree device graph and checked-in boards
-    description: Parses a board DTB and builds its device models for an Athrill target; checked-in boards are Pixhawk 4, Pixhawk 6C, NUCLEO-F767ZI, NUCLEO-H743ZI and Erbium. An enabled node without a model stops the build.
+    description: Validates the DTB, resolves models and plugins, and constructs devices in dependency order. An enabled non-structural node without a model or target owner stops construction.
     evidence:
       - repository: hakoniwalab/athrill-device
         path: README.md
-        revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
+        revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
+      - repository: hakoniwalab/athrill-device
+        path: src/athrill_device.c
+        revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
+  - name: ESP32 board models
+    description: Supplies UARTs, timers, GPIO, and interrupt matrices for ESP32-C3 and ESP32-S3. The S3 board also controls the start of core 1.
+    evidence:
+      - repository: hakoniwalab/athrill-device
+        path: boards/esp32c3/README.md
+        revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
+      - repository: hakoniwalab/athrill-device
+        path: boards/esp32s3/README.md
+        revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
   - name: Zephyr Nucleo board descriptions
     description: The Nucleo boards include Zephyr's own nucleo_f767zi and nucleo_h743zi board files unchanged; Zephyr's hello_world, synchronization and philosophers samples run on both.
     evidence:
       - repository: hakoniwalab/athrill-device
         path: boards/nucleo-f767zi/README.md
-        revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
+        revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
       - repository: hakoniwalab/athrill-device
         path: boards/nucleo-h743zi/README.md
-        revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
+        revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
   - name: Pixhawk DShot ESC and motor-fault path
     description: Models DShot600 ESCs, KISS telemetry, scheduled motor stop, and the Pixhawk 4 asset-board wiring used by PX4 motor-failure detection demos.
     evidence:
       - repository: hakoniwalab/athrill-device
         path: boards/pixhawk4/README.md
-        revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
+        revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
       - repository: hakoniwalab/athrill-device
         path: tests/test_esc_fault_plugin.c
-        revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
+        revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
   - name: Opt-in watchdog reset and deterministic evidence
     description: The STM32 IWDG model can request a target system reset when explicitly enabled and emits an IWDG_RESET underflow record suitable for corroborating a firmware reset verdict.
     evidence:
       - repository: hakoniwalab/athrill-device
         path: src/models/stm32_iwdg.c
-        revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
+        revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
       - repository: hakoniwalab/athrill-device
         path: tests/test_iwdg.c
-        revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
+        revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
   - name: Release-oriented static libyaml option
-    description: ATHRILL_DEVICE_STATIC_YAML links libyaml statically, and the bindings are found next to the executable, so a released athrill3 runs away from its source tree.
+    description: ATHRILL_DEVICE_STATIC_YAML selects static linkage. ATHRILL_DEVICE_YAML_SOURCE_DIR builds libyaml from source. The bindings loader checks the environment override, then the directory beside the executable, then the build-time default.
     evidence:
       - repository: hakoniwalab/athrill-device
         path: CMakeLists.txt
-        revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
+        revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
 
 limitations:
   - The models are functional register-level models of what the checked firmware uses, not complete peripherals.
-  - A board's unmodelled peripherals are switched off or stubbed in its Devicetree layer (for example DAC1 and the Ethernet MAC on the Nucleo boards).
+  - Both ESP32 boards have separate Wi-Fi DTBs for open networks only. Passwords are unsupported.
+  - The Nucleo boards disable DAC1 and the Ethernet MAC. Some ESP32 peripherals only store register values.
   - Watchdog-triggered target reset is gated off by default and is validation evidence, not proof of real-hardware timing or safety.
 
 interfaces:
@@ -80,13 +93,13 @@ interfaces:
   outputs:
     - name: Checked-in board Devicetrees
       kind: file
-      description: DTBs for Pixhawk 4, Pixhawk 6C, NUCLEO-F767ZI, NUCLEO-H743ZI and Erbium.
+      description: DTBs include Pixhawk 4, 6C and 6X, NUCLEO-F767ZI, NUCLEO-H743ZI, LEGO EV3, Erbium, and standard and Wi-Fi variants for both ESP32 boards.
 
 dependencies:
   required:
     - name: Athrill core
       type: repository
-      notes: The targets that build the models (athrill-target-stm32, athrill-target-riscv) supply the CPU and core.
+      notes: Target builds supply the CPU and core. The standalone Windows build uses the core's compatibility headers.
   optional:
     - name: Hakoniwa Drone
       type: runtime
@@ -96,12 +109,25 @@ platforms:
   supported:
     - macOS arm64
     - Linux x86_64
+    - Windows x64
 
 connects_to:
   - component_id: athrill-target-stm32
     direction: used_by
     interface: board DTB files and device models
     notes: The STM32 target builds its boards only from these Devicetrees.
+  - component_id: athrill-target-armv8a
+    direction: used_by
+    interface: board DTB files and device models
+    notes: The Armv8-A target uses the framework for Raspberry Pi devices.
+  - component_id: athrill-target-riscv
+    direction: used_by
+    interface: board DTB files and device models
+    notes: Supplies the ESP32-C3 and Erbium board descriptions.
+  - component_id: athrill-target-xtensa
+    direction: used_by
+    interface: board DTB files and device models
+    notes: Supplies the ESP32-S3 board description and peripheral models.
   - component_id: athrill
     direction: related
     interface: target/device callback ABI
@@ -127,18 +153,22 @@ demo_candidates:
     source_examples:
       - repository: hakoniwalab/athrill-device
         path: boards/nucleo-f767zi/README.md
-        revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
+        revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
 
 source_refs:
   - repository: hakoniwalab/athrill-device
     path: README.md
-    revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
+    revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
     description: Framework scope, the checked-in boards and the build.
   - repository: hakoniwalab/athrill-device
     path: boards/nucleo-f767zi/README.md
-    revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
+    revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
     description: The Nucleo board layer over Zephyr's board file, what is not modelled, and how the DTB is built.
   - repository: hakoniwalab/athrill-device
+    path: boards/pixhawk6x/README.md
+    revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
+    description: Pixhawk 6X board revisions and sensor wiring.
+  - repository: hakoniwalab/athrill-device
     path: src/bindings.c
-    revision: b9736e7a1c654bfb5d7e25f938b4b4299d64204f
+    revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
     description: Where a released athrill3 finds the bindings.

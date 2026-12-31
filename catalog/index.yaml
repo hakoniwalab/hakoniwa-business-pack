@@ -91,8 +91,8 @@ components:
   - integration
   maturity: active
   distribution: oss
-  summary: Armv8-A (AArch64) target of Athrill that runs bare-metal programs and the
-    Linux of a Raspberry Pi 4 on a Devicetree-defined board.
+  summary: Athrill Armv8-A target for bare-metal programs and 64-bit Raspberry Pi
+    OS on the Zero 2 W, Pi 4, and Pi 5.
   recipe_roles:
   - simulation_core
   connects_to:
@@ -107,6 +107,28 @@ components:
   - emulator
   - zig
   catalog_path: components/athrill-target-armv8a.yaml
+- id: athrill-target-riscv
+  name: Athrill RISC-V Target
+  category: simulation-core
+  secondary_categories:
+  - simulator
+  - integration
+  maturity: active
+  distribution: oss
+  summary: Athrill RISC-V target for ESP32-C3 (RV32IMC) and Erbium (RV64). The Business
+    Pack build selects ESP32-C3.
+  recipe_roles:
+  - simulation_core
+  connects_to:
+  - athrill
+  - hakoniwalab-athrill-device
+  tags:
+  - athrill
+  - riscv
+  - esp32c3
+  - emulator
+  - zig
+  catalog_path: components/athrill-target-riscv.yaml
 - id: athrill-target-stm32
   name: Athrill STM32 Target
   category: simulation-core
@@ -160,6 +182,28 @@ components:
   - emulator
   - msvc
   catalog_path: components/athrill-target-v850e2m.yaml
+- id: athrill-target-xtensa
+  name: Athrill Xtensa Target
+  category: simulation-core
+  secondary_categories:
+  - simulator
+  - integration
+  maturity: active
+  distribution: oss
+  summary: Athrill Xtensa LX7 target for the dual-core ESP32-S3 with Devicetree-defined
+    peripherals.
+  recipe_roles:
+  - simulation_core
+  connects_to:
+  - athrill
+  - hakoniwalab-athrill-device
+  tags:
+  - athrill
+  - xtensa
+  - esp32s3
+  - emulator
+  - zig
+  catalog_path: components/athrill-target-xtensa.yaml
 - id: athrill
   name: Athrill CPU Emulator Core
   category: simulation-core
@@ -178,6 +222,9 @@ components:
   - integration_boundary
   - time_sync
   connects_to:
+  - athrill-target-armv8a
+  - athrill-target-riscv
+  - athrill-target-xtensa
   - athrill-target-stm32
   - athrill-target-v850e2m
   - athrill-device
@@ -1230,13 +1277,16 @@ components:
   - integration
   maturity: active
   distribution: oss
-  summary: Devicetree-defined Athrill boards and device models (Pixhawk 4, Pixhawk
-    6C, NUCLEO-F767ZI, NUCLEO-H743ZI, Erbium) and the Hakoniwa sensor device, used
-    by the Athrill STM32 and RISC-V targets.
+  summary: Devicetree board descriptions, peripheral models, and a Hakoniwa sensor
+    device for Athrill. Boards include Pixhawk, Nucleo, LEGO EV3, Erbium, ESP32-C3,
+    and ESP32-S3.
   recipe_roles:
   - data_model
   connects_to:
   - athrill-target-stm32
+  - athrill-target-armv8a
+  - athrill-target-riscv
+  - athrill-target-xtensa
   - athrill
   tags: []
   catalog_path: components/hakoniwalab-athrill-device.yaml

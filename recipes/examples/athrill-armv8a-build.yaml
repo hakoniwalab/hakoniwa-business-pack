@@ -4,22 +4,29 @@ recipe_version: 0.1
 goal:
   user_request: Rebuild and reproducibly validate the Athrill Armv8-A (64-bit Arm) emulator on a supported host.
   description: >
-    Materialize the five pinned sibling source repositories, then build,
-    behaviorally smoke-test, and install athrill3-armv8a through the component-owned
+    Build from the v0.2.0 target sources and five pinned sibling repositories,
+    smoke-test, and install athrill3-armv8a through the component-owned
     cross-platform hako.py lifecycle while preserving a Component Receipt.
 feasibility:
   status: feasible
   confidence: high
   rationale:
-    - The component-owned CLI maps the existing CMake feature and sibling-path contract on macOS, Linux, or native Windows.
+    - The component CLI uses cmake --fresh and the sibling paths on macOS, Linux, and native Windows.
     - The checked-in hello ELF, its memory map, and the expected output made by QEMU provide a deterministic behavioral smoke fixture.
 validation:
-  status: not_tested
-  summary: The Foundation end-to-end Recipe has not yet been run from an empty directory.
+  status: partially_verified
+  summary: Build, smoke, and installation passed on macOS arm64 from an empty directory. Linux and Windows were not tried.
   steps:
     - id: macos_foundation_build
-      status: not_tested
-      evidence: []
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-31
+          description: >-
+            macOS arm64 with AppleClang 21 and Python 3.12, from a directory with only the Business Pack.
+            The configure and doctor steps ran through tools/workspace.py run, the sources came from GitHub at the
+            pinned revisions, the emulator and its Receipt were installed, and doctor reported SATISFIED. The smoke compared the hello output with the QEMU fixture, with the JIT running, up to the clock limit.
+            The separate CTest operation was not run.
     - id: linux_foundation_build
       status: not_tested
       evidence: []
@@ -28,7 +35,7 @@ validation:
       evidence: []
 constraints:
   - supported-host-cmake-toolchain
-  - sibling-sources-pinned-as-in-athrill-stm32-build
+  - pinned-sibling-sources
 target_environment:
   required_for: build-and-smoke
   status: specified
@@ -69,7 +76,7 @@ foundation_contract:
 foundation_requirements:
   athrill-target-armv8a:
     version:
-      min: 0.1.0
+      min: 0.2.0
     capabilities:
       target_armv8a: true
       usage_smoke: true
@@ -84,7 +91,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/toppers/athrill.git
-      revision: 94b7bc863d58d08f4bdafc982b347fa9bf0ad25b
+      revision: 386a1735209bee7abf239ea5c8bb480611774d31
     required_artifacts:
       - path: cmake/AthrillCore.cmake
         kind: file
@@ -96,7 +103,7 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-arm-common.git
-      revision: 1225e7d270e16dab9670965c62f49321e17a3b3e
+      revision: b55cedb37b1cfeb1b226fce385ed9b43648ed1af
     required_artifacts:
       - path: include/arm_common/a64_profile.h
         kind: file
@@ -108,9 +115,9 @@ recipe_local_requirements:
     source:
       type: git
       url: https://github.com/hakoniwalab/athrill-device.git
-      revision: 67e9eef90fec4d6982b09e58a98795b396c66399
+      revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
     required_artifacts:
-      - path: include/athrill_device_if.h
+      - path: cmake/zig-windows.cmake
         kind: file
   sljit:
     root:
@@ -146,7 +153,7 @@ data_flow:
 time_model:
   mode: instruction-emulation
   notes:
-    - The behavioral smoke runs the hello program with the JIT to a 3000000-clock timeout and compares its output with QEMU's.
+    - The smoke checks the hello output against the QEMU fixture, requires JIT activity, and expects exit status 1 at the 3000000-clock limit.
 artifact_sets: {}
 artifacts:
   - id: athrill3_armv8a_posix
@@ -159,14 +166,14 @@ artifacts:
     platforms: [windows]
 platform_notes:
   windows:
-    - Builds with Zig (0.17.1 tried) and Ninja, both on PATH. Visual Studio and vcpkg are not needed.
+    - Uses Zig and Ninja on PATH with the athrill-device toolchain file. libyaml is built from source. Visual Studio and vcpkg are not needed.
     - The path of the workspace must have ASCII letters only.
   macos:
-    - Uses the host AppleClang toolchain. libyaml is built from its pinned sources.
+    - Uses the host C and C++ compilers. libyaml is built from its pinned sources.
   linux:
-    - Uses the host GCC or Clang toolchain. libyaml is built from its pinned sources.
+    - Uses the host C and C++ compilers. libyaml is built from its pinned sources.
 missing_pieces:
-  - The native Windows build of this Recipe has not been run from an empty directory yet.
+  - End-to-end Foundation validation is pending on Linux and Windows.
 demo:
   prerequisites: []
   steps:
@@ -175,7 +182,7 @@ demo:
       expected: Show the target Foundation component and all five pinned sibling source repositories in one materialization plan.
     - id: build_foundation
       command: python tools/recipe.py configure --recipe recipes/examples/athrill-armv8a-build.yaml
-      expected: Materialize the pinned sources, then build, install, behaviorally smoke-test, and verify the target Receipt with the host toolchain.
+      expected: Run doctor, configure, build, install, and smoke through tools/hako.py and check the Component Receipt.
     - id: inspect_install
       command: python tools/recipe.py doctor --recipe recipes/examples/athrill-armv8a-build.yaml
       expected: Report athrill-target-armv8a and all five pinned sibling source dependencies as SATISFIED.
@@ -194,17 +201,25 @@ expected_result: >
 source_catalogs:
   - component_id: athrill-target-armv8a
 source_artifacts:
+  - repository: hakoniwalab/athrill-target-armv8a
+    path: tools/hako.py
+    revision: 1bc75fdd858ea4140afd0469ece6bc826bf6a7c1
+    description: Build, smoke, install, and Receipt contract. The separate test operation builds and runs CTest.
+  - repository: hakoniwalab/athrill-target-armv8a
+    path: versions.txt
+    revision: 1bc75fdd858ea4140afd0469ece6bc826bf6a7c1
+    description: Sibling source revisions for v0.2.0.
   - repository: toppers/athrill
     path: cmake/AthrillCore.cmake
-    revision: 94b7bc863d58d08f4bdafc982b347fa9bf0ad25b
+    revision: 386a1735209bee7abf239ea5c8bb480611774d31
     description: Common Athrill source and JIT CMake contract consumed by the target.
   - repository: hakoniwalab/athrill-arm-common
     path: include/arm_common/a64_profile.h
-    revision: 1225e7d270e16dab9670965c62f49321e17a3b3e
+    revision: b55cedb37b1cfeb1b226fce385ed9b43648ed1af
     description: Shared A64 execution support consumed by the Armv8-A target.
   - repository: hakoniwalab/athrill-device
     path: CMakeLists.txt
-    revision: 67e9eef90fec4d6982b09e58a98795b396c66399
+    revision: 377ec5551d47aa7fa215d393f4c28a45e0f1a7a3
     description: Devicetree device framework, libyaml from source, and the Zig toolchain file.
   - repository: zherczeg/sljit
     path: sljit_src/sljitLir.c

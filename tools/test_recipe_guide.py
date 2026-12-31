@@ -821,6 +821,8 @@ class RecipeGuideTest(unittest.TestCase):
     ATHRILL_MANIFEST_CASES = (
         ("athrill-stm32-build.yaml", "athrill-target-stm32"),
         ("athrill-armv8a-build.yaml", "athrill-target-armv8a"),
+        ("athrill-esp32c3-build.yaml", "athrill-target-riscv"),
+        ("athrill-esp32s3-build.yaml", "athrill-target-xtensa"),
         ("athrill-pixhawk-px4-hakoniwa-x500.yaml", "athrill-target-stm32"),
         ("athrill-v850e2m-build.yaml", "athrill-target-v850e2m"),
         ("athrill-v850e2m-baremetal-hello.yaml", "athrill-target-v850e2m"),
@@ -828,7 +830,7 @@ class RecipeGuideTest(unittest.TestCase):
     )
     ATHRILL_INPUT_ENVS = (
         "HAKONIWA_FOUNDATION_SOURCE_ROOT", "ATHRILL_ROOT", "ATHRILL_ARM_COMMON_ROOT",
-        "ATHRILL_DEVICE_ROOT", "SLJIT_ROOT",
+        "ATHRILL_DEVICE_ROOT", "SLJIT_ROOT", "LIBYAML_ROOT",
     )
 
     def _athrill_manifest(self, recipe: str, component: str, workspace: Path, local) -> str:

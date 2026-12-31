@@ -1,0 +1,199 @@
+id: athrill-target-riscv
+name: Athrill RISC-V Target
+repository:
+  owner: hakoniwalab
+  name: athrill-target-riscv
+  url: https://github.com/hakoniwalab/athrill-target-riscv
+  visibility: public
+distribution:
+  channel: oss
+  notes:
+    - Target code uses MIT. Generated decoders include BSD-3-Clause data from riscv-opcodes.
+    - The Athrill core dependency is distributed under the TOPPERS License.
+verification:
+  verified_at: 2026-12-31
+  source_revision: b4e0ab5b3010a7fb3c0a6f3716714c96cb58a5b2
+  source_ref: v0.3.0
+summary: Athrill RISC-V target for ESP32-C3 (RV32IMC) and Erbium (RV64). The Business Pack build selects ESP32-C3.
+category:
+  primary: simulation-core
+  secondary:
+    - simulator
+    - integration
+
+status:
+  maturity: active
+  catalog_confidence: high
+  notes:
+    - Source build. The Foundation build and smoke passed on macOS arm64. Linux and Windows were not tried.
+    - The separate rv64 configuration installs athrill3-rv64 for Erbium.
+    - The ESP32-C3 Receipt records target_esp32c3, poll_fast_forward, usage_smoke, and the effective jit setting.
+
+capabilities:
+  - name: ESP32-C3 program execution
+    description: Runs RV32IMC firmware on one hart with interrupts, firmware-selected CPU frequency, and software and watchdog resets.
+    evidence:
+      - repository: hakoniwalab/athrill-target-riscv
+        path: README.md
+        revision: b4e0ab5b3010a7fb3c0a6f3716714c96cb58a5b2
+  - name: ESP32-C3 board smoke
+    description: Checks UART0 output including SELFTEST PASS, exit status 1 at 6000000 clocks, and JIT activity when enabled.
+    evidence:
+      - repository: hakoniwalab/athrill-target-riscv
+        path: tools/hako.py
+        revision: b4e0ab5b3010a7fb3c0a6f3716714c96cb58a5b2
+  - name: Business Pack build lifecycle
+    description: Provides manifest-driven doctor, configure, build, test, install, and smoke operations plus a Component Receipt; Windows builds with Zig.
+    evidence:
+      - repository: hakoniwalab/athrill-target-riscv
+        path: tools/hako.py
+        revision: b4e0ab5b3010a7fb3c0a6f3716714c96cb58a5b2
+
+limitations:
+  - Windows disables the JIT. The CLI still checks the sljit checkout.
+  - Wi-Fi requires boards/esp32c3/esp32c3-wifi.dtb and an open network. Passwords are unsupported.
+  - Flash boot requires a separately supplied mask ROM and flash image. The smoke uses a bare-metal ELF.
+
+interfaces:
+  inputs:
+    - name: ESP32-C3 program
+      kind: file
+      description: ELF and memory map for the selected chip.
+    - name: Board Devicetree blob
+      kind: file
+      description: The smoke uses boards/esp32c3/esp32c3.dtb from athrill-device.
+  outputs:
+    - name: athrill3-esp32c3 executable
+      kind: command
+      description: Host-native ESP32-C3 emulator installed with a Component Receipt.
+  protocols: []
+  configuration:
+    - path: hakoniwa-build.yaml
+      description: Release build, chip selection and JIT, validation, and sibling roots.
+
+dependencies:
+  required:
+    - name: Athrill core
+      type: repository
+      notes: Supplies common CPU execution, loader, and host runtime infrastructure under the TOPPERS License.
+    - name: Hakoniwalab Athrill Devicetree device framework
+      type: repository
+      notes: Supplies Devicetree boards, device models, and the Zig toolchain file for Windows.
+    - name: sljit
+      type: repository
+      notes: JIT code generator. The CLI checks this source even on Windows.
+    - name: libyaml
+      type: repository
+      notes: Built from source and linked statically.
+    - name: Python 3, CMake and a C/C++ compiler
+      type: tool
+      notes: The CLI uses cmake --fresh, Zig and Ninja on Windows, and host compilers on macOS and Linux.
+  optional: []
+
+platforms:
+  supported:
+    - macOS
+    - Linux
+    - Windows
+  notes:
+    - The JIT defaults to on for macOS and Linux. Windows uses the interpreter.
+
+connects_to:
+  - component_id: athrill
+    direction: uses
+    interface: CPU-independent emulator core / loader / bus
+    notes: The target composes Athrill core sources with RISC-V execution.
+  - component_id: hakoniwalab-athrill-device
+    direction: uses
+    interface: board DTB / device model framework
+    notes: The target builds its board from athrill-device.
+
+recipe_roles:
+  - role: simulation_core
+    description: Emulates the ESP32-C3 CPU and board devices.
+
+typical_usecases:
+  - Run ESP32-C3 firmware without the physical board.
+  - Build the emulator the same way on macOS, Linux, and native Windows.
+
+anti_usecases:
+  - Cycle-accurate, electrical, or safety validation.
+
+demo_candidates:
+  - name: ESP32-C3 UART0
+    description: Run the UART self-test on one hart.
+    required_components:
+      - athrill-target-riscv
+    source_examples:
+      - repository: hakoniwalab/athrill-target-riscv
+        path: test/prebuilt/esp32c3-uart-test.elf
+        revision: b4e0ab5b3010a7fb3c0a6f3716714c96cb58a5b2
+
+operations:
+  build:
+    commands:
+      - python tools/hako.py doctor
+      - python tools/hako.py build
+    notes:
+      - Expects athrill, athrill-device, sljit and libyaml next to the repository.
+  test:
+    commands:
+      - python tools/hako.py smoke
+      - python tools/hako.py test
+    notes:
+      - The smoke runs the UART program with polling fast-forward. The separate test operation builds and runs CTest.
+
+runtime_checks:
+  - id: build-readiness
+    kind: doctor
+    platforms: [macos, linux, windows]
+    command: [python, tools/hako.py, doctor]
+    working_directory: repository
+    output: text
+  - id: esp32c3-smoke
+    kind: smoke-test
+    platforms: [macos, linux, windows]
+    command: [python, tools/hako.py, smoke]
+    working_directory: repository
+    output: text
+
+hako_cli:
+  contract_version: "1.1"
+  path: tools/hako.py
+  common_options:
+    - --config
+  commands:
+    - doctor
+    - configure
+    - build
+    - test
+    - install
+    - smoke
+
+known_gaps:
+  - Foundation build and smoke validation is pending on Linux and Windows.
+
+source_refs:
+  - repository: hakoniwalab/hakoniwa-business-pack
+    path: recipes/examples/athrill-esp32c3-build.yaml
+    revision: main
+    description: Foundation Recipe for the pinned build, board smoke, installation, and Component Receipt.
+  - repository: hakoniwalab/athrill-target-riscv
+    path: versions.txt
+    revision: b4e0ab5b3010a7fb3c0a6f3716714c96cb58a5b2
+    description: Sibling source revisions for v0.3.0.
+  - repository: hakoniwalab/athrill-target-riscv
+    path: README.md
+    revision: b4e0ab5b3010a7fb3c0a6f3716714c96cb58a5b2
+    description: Scope, status, build and options.
+  - repository: hakoniwalab/athrill-target-riscv
+    path: tools/hako.py
+    revision: b4e0ab5b3010a7fb3c0a6f3716714c96cb58a5b2
+    description: Build manifest, smoke checks, installation, and Receipt capabilities.
+
+tags:
+  - athrill
+  - riscv
+  - esp32c3
+  - emulator
+  - zig
