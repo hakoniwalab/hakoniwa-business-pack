@@ -14,12 +14,21 @@ feasibility:
     - The component CLI uses cmake --fresh and the sibling paths on macOS, Linux, and native Windows.
     - The checked-in board ELF, memory map, ESP32-S3 DTB, and expected output provide a dual-core smoke fixture.
 validation:
-  status: not_tested
-  summary: Foundation validation of v0.2.0 is pending on all three hosts.
+  status: partially_verified
+  summary: Build, smoke, and installation of v0.2.0 passed on macOS arm64 from an empty directory. Linux and Windows were not tried with v0.2.0.
   steps:
     - id: macos_foundation_build
-      status: not_tested
-      evidence: []
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-31
+          description: >-
+            macOS arm64 with AppleClang 21 and Python 3.12, from a directory with only the Business Pack.
+            The plan, configure, and doctor steps ran through tools/workspace.py run, the sources came from GitHub at
+            the pinned revisions, the emulator and its Receipt were installed, and doctor reported SATISFIED. The smoke
+            matched the expected output of the dual-core board program up to the clock limit, with the JIT running and
+            the tick skip on. The fast-forward was on but this program gave it no loop to skip. The build used four
+            parallel jobs. The separate CTest operation was not run.
     - id: linux_foundation_build
       status: not_tested
       evidence: []
@@ -158,7 +167,7 @@ platform_notes:
   linux:
     - Uses the host C and C++ compilers. libyaml is built from its pinned sources.
 missing_pieces:
-  - End-to-end Foundation validation is pending on macOS, Linux, and Windows.
+  - End-to-end Foundation validation is pending on Linux and Windows.
 demo:
   prerequisites: []
   steps:
