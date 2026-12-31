@@ -15,7 +15,7 @@ feasibility:
     - The checked-in board ELF, memory map, ESP32-S3 DTB, and expected output provide a dual-core smoke fixture.
 validation:
   status: partially_verified
-  summary: Build, smoke, and installation passed on macOS arm64 from an empty directory. Linux and Windows were not tried.
+  summary: Build, smoke, and installation passed on macOS arm64 and on Ubuntu (WSL2) x86-64, each from an empty directory. Windows was not tried.
   steps:
     - id: macos_foundation_build
       status: verified
@@ -28,8 +28,14 @@ validation:
             pinned revisions, the emulator and its Receipt were installed, and doctor reported SATISFIED. The smoke matched the expected output of the dual-core board program up to the clock limit.
             The separate CTest operation was not run.
     - id: linux_foundation_build
-      status: not_tested
-      evidence: []
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-31
+          description: >-
+            Ubuntu on WSL2, x86-64, with gcc 13.3.0, CMake 3.28.3, and Python 3.12.3, from an empty directory with
+            a clone of the Business Pack at main c0c96829. The configure step (build, smoke, and installation) and
+            the doctor step passed. The separate CTest operation was not run.
     - id: windows_foundation_build
       status: not_tested
       evidence: []
@@ -151,10 +157,13 @@ platform_notes:
   linux:
     - Uses the host C and C++ compilers. libyaml is built from its pinned sources.
 missing_pieces:
-  - End-to-end Foundation validation is pending on Linux and Windows.
+  - End-to-end Foundation validation is pending on Windows.
 demo:
   prerequisites: []
   steps:
+    - id: enter_workspace
+      command: python tools/workspace.py enter
+      expected: Start a managed Workspace shell for the following commands.
     - id: inspect_plan
       command: python tools/recipe.py plan --recipe recipes/examples/athrill-esp32s3-build.yaml
       expected: Show the target Foundation component and all three pinned sibling source repositories in one materialization plan.

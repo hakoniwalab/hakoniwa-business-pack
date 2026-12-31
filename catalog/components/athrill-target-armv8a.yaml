@@ -25,7 +25,7 @@ status:
   maturity: active
   catalog_confidence: high
   notes:
-    - Cataloged from the v0.2.0 source tree. The Foundation build and smoke passed on macOS arm64. Linux and Windows were not tried.
+    - Cataloged from the v0.2.0 source tree. The Foundation build and smoke passed on macOS arm64 and on Ubuntu (WSL2) x86-64. Windows was not tried.
     - Cores take turns by default. Experimental parallel execution on macOS and Linux can change timing and order.
 
 capabilities:
