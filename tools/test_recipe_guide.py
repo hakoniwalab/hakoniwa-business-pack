@@ -555,7 +555,8 @@ class RecipeGuideTest(unittest.TestCase):
     def test_update_revision_preserves_concurrent_edit(self):
         old = "a" * 40
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "robot.yaml"
+            # update_revision() resolves the path, and TEMP can be an 8.3 name on Windows.
+            path = Path(tmp).resolve() / "robot.yaml"
             path.write_text("id: robot\nfoundation_requirements:\n  hakoniwa-core-pro:\n"
                             f"    source:\n      revision: {old}\n")
             load = guide.load_recipe
@@ -1704,7 +1705,7 @@ class RecipeGuideTest(unittest.TestCase):
                     str(python), "-m", "hakoniwa_pdu.apps.launcher.hako_launcher",
                 ])
                 self.assertEqual(call.kwargs["env"]["RUN_DIRECTORY"], str(session))
-                self.assertEqual(call.kwargs["env"]["HAKO_CONFIG_PATH"], str(session / "core.json"))
+                self.assertEqual(Path(call.kwargs["env"]["HAKO_CONFIG_PATH"]), session / "core.json")
                 inspect.assert_any_call(recipe, data, session=session)
 
     def test_qemu_launcher_is_unavailable_without_rx_rust(self) -> None:
@@ -1728,7 +1729,7 @@ class RecipeGuideTest(unittest.TestCase):
             )
             with self.subTest(platform=platform), mock.patch.object(
                 guide.sys, "platform", platform
-            ), mock.patch.object(
+            ), mock.patch.object(guide.os, "pathsep", ":"), mock.patch.object(
                 guide, "load_workspace_module", return_value=workspace
             ), mock.patch.object(
                 guide, "_runtime_context", return_value=({"RECIPE_INSTALL": "/recipe/install"}, None)
