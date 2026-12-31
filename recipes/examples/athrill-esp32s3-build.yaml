@@ -15,7 +15,7 @@ feasibility:
     - The checked-in board ELF, memory map, ESP32-S3 DTB, and expected output provide a dual-core smoke fixture.
 validation:
   status: partially_verified
-  summary: Build, smoke, and installation of v0.2.0 passed on macOS arm64 from an empty directory. Linux and Windows were not tried with v0.2.0.
+  summary: Build, smoke, and installation of v0.2.0 passed on macOS arm64 and on Ubuntu (WSL2) x86-64, each from an empty directory. Windows was not tried.
   steps:
     - id: macos_foundation_build
       status: verified
@@ -30,8 +30,14 @@ validation:
             the tick skip on. The fast-forward was on but this program gave it no loop to skip. The build used four
             parallel jobs. The separate CTest operation was not run.
     - id: linux_foundation_build
-      status: not_tested
-      evidence: []
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-31
+          description: >-
+            Ubuntu on WSL2, x86-64, with gcc 13.3.0 and Python 3.12.3, from an empty directory. The plan, configure,
+            and doctor steps ran through the Workspace and passed with Athrill v3.3.1 and the target v0.2.0, and
+            doctor reported SATISFIED. The separate CTest operation was not run.
     - id: windows_foundation_build
       status: not_tested
       evidence: []
@@ -167,9 +173,10 @@ platform_notes:
   linux:
     - Uses the host C and C++ compilers. libyaml is built from its pinned sources.
 missing_pieces:
-  - End-to-end Foundation validation is pending on Linux and Windows.
+  - End-to-end Foundation validation is pending on Windows.
 demo:
-  prerequisites: []
+  prerequisites:
+    - This Recipe pins Athrill v3.3.1, while other Athrill Recipes pin other revisions of ../athrill. Use a separate folder for this Recipe, or point ATHRILL_ROOT at another checkout.
   steps:
     - id: enter_workspace
       command: python tools/workspace.py enter
