@@ -14,12 +14,19 @@ feasibility:
     - The component CLI uses cmake --fresh and the sibling paths on macOS, Linux, and native Windows.
     - The checked-in hello ELF, its memory map, and the expected output made by QEMU provide a deterministic behavioral smoke fixture.
 validation:
-  status: not_tested
-  summary: Foundation build, smoke, and installation validation is pending on all three hosts.
+  status: partially_verified
+  summary: Build, smoke, and installation passed on macOS arm64 from an empty directory. Linux and Windows were not tried.
   steps:
     - id: macos_foundation_build
-      status: not_tested
-      evidence: []
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2026-12-31
+          description: >-
+            macOS arm64 with AppleClang 21 and Python 3.12, from a directory with only the Business Pack.
+            The configure and doctor steps ran through tools/workspace.py run, the sources came from GitHub at the
+            pinned revisions, the emulator and its Receipt were installed, and doctor reported SATISFIED. The smoke compared the hello output with the QEMU fixture, with the JIT running, up to the clock limit.
+            The separate CTest operation was not run.
     - id: linux_foundation_build
       status: not_tested
       evidence: []
@@ -166,7 +173,7 @@ platform_notes:
   linux:
     - Uses the host C and C++ compilers. libyaml is built from its pinned sources.
 missing_pieces:
-  - End-to-end Foundation validation is pending on macOS, Linux, and Windows.
+  - End-to-end Foundation validation is pending on Linux and Windows.
 demo:
   prerequisites: []
   steps:

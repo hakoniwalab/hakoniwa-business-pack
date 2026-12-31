@@ -25,7 +25,7 @@ status:
   maturity: active
   catalog_confidence: high
   notes:
-    - Source build. Foundation validation is pending.
+    - Source build. The Foundation build and smoke passed on macOS arm64. Linux and Windows were not tried.
     - The separate rv64 configuration installs athrill3-rv64 for Erbium.
     - The ESP32-C3 Receipt records target_esp32c3, poll_fast_forward, usage_smoke, and the effective jit setting.
 
@@ -171,7 +171,7 @@ hako_cli:
     - smoke
 
 known_gaps:
-  - Foundation build and smoke validation is pending on all hosts.
+  - Foundation build and smoke validation is pending on Linux and Windows.
 
 source_refs:
   - repository: hakoniwalab/hakoniwa-business-pack

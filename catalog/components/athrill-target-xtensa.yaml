@@ -25,7 +25,7 @@ status:
   maturity: active
   catalog_confidence: high
   notes:
-    - Source build. Foundation validation is pending.
+    - Source build. The Foundation build and smoke passed on macOS arm64. Linux and Windows were not tried.
     - The CLI enables multi_instance for several machines in one process.
     - The Receipt records target_esp32s3, usage_smoke, and multi_instance.
 
@@ -168,7 +168,7 @@ hako_cli:
     - smoke
 
 known_gaps:
-  - Foundation build and smoke validation is pending on all hosts.
+  - Foundation build and smoke validation is pending on Linux and Windows.
 
 source_refs:
   - repository: hakoniwalab/hakoniwa-business-pack
