@@ -1980,14 +1980,15 @@ class FoundationInspectorTest(unittest.TestCase):
             "LIBYAML_ROOT": str(self.root / "yaml"),
         }
         cases = (
-            ("athrill-target-riscv", {"chip": "esp32c3"}, "jit",
+            ("athrill-target-riscv", {"chip": "esp32c3"}, ("jit",),
              {**common, "SLJIT_ROOT": str(self.root / "jit")}),
-            ("athrill-target-xtensa", {}, "multi_instance", common),
+            ("athrill-target-xtensa", {}, ("multi_instance", "jit"),
+             {**common, "SLJIT_ROOT": str(self.root / "jit")}),
         )
-        for component, chip, feature, sources in cases:
+        for component, chip, features, sources in cases:
             for enabled in (True, False):
                 with self.subTest(component=component, enabled=enabled):
-                    required = {} if enabled else {"capabilities": {feature: False}}
+                    required = {} if enabled else {"capabilities": dict.fromkeys(features, False)}
                     manifest = foundation.write_component_manifest(
                         component, self.root / component, paths, required, local_sources=sources
                     )
@@ -1997,7 +1998,7 @@ class FoundationInspectorTest(unittest.TestCase):
                             **chip, "type": "Release", "parallel": 0,
                             "dir": json.dumps(str(paths.foundation_build / component)),
                         },
-                        "features": {feature: enabled},
+                        "features": dict.fromkeys(features, enabled),
                         "validation": {"tests": True},
                         "paths": {key.lower(): json.dumps(value) for key, value in sources.items()},
                     })

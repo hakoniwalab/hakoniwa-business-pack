@@ -12,8 +12,8 @@ distribution:
     - The Athrill core dependency is distributed under the TOPPERS License.
 verification:
   verified_at: 2026-12-31
-  source_revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
-  source_ref: v0.1.0
+  source_revision: a31950000b5c9a11372ae3e894483716182e3b49
+  source_ref: v0.2.0
 summary: Athrill Xtensa LX7 target for the dual-core ESP32-S3 with Devicetree-defined peripherals.
 category:
   primary: simulation-core
@@ -25,9 +25,9 @@ status:
   maturity: active
   catalog_confidence: high
   notes:
-    - Source build. The Foundation build and smoke passed on macOS arm64 and on Ubuntu (WSL2) x86-64. Windows was not tried.
-    - The CLI enables multi_instance for several machines in one process.
-    - The Receipt records target_esp32s3, usage_smoke, and multi_instance.
+    - Source build. Foundation validation of v0.2.0 is pending.
+    - The CLI enables multi_instance for several machines in one process, the JIT, the fast-forward of waiting loops, and the tick skip.
+    - The Receipt records target_esp32s3, poll_fast_forward, tick_skip, usage_smoke, multi_instance, and the effective jit setting.
 
 capabilities:
   - name: ESP32-S3 program execution
@@ -35,21 +35,29 @@ capabilities:
     evidence:
       - repository: hakoniwalab/athrill-target-xtensa
         path: README.md
-        revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+        revision: a31950000b5c9a11372ae3e894483716182e3b49
   - name: ESP32-S3 board smoke
-    description: Compares the S3 output lines with test/board/board.expected and checks exit status 1 at 60000000 clocks.
+    description: Compares the S3 output lines with test/board/board.expected and checks exit status 1 at 60000000 clocks, and that the tick skip, the fast-forward, and the JIT when enabled were used.
     evidence:
       - repository: hakoniwalab/athrill-target-xtensa
         path: tools/hako.py
-        revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+        revision: a31950000b5c9a11372ae3e894483716182e3b49
+  - name: JIT and fast-forward of waiting loops
+    description: A JIT for the host and a fast-forward of loops that poll the UART, each switched on in the device configuration. The console, clocks, interrupts, and snapshots are the same as without them.
+    evidence:
+      - repository: hakoniwalab/athrill-target-xtensa
+        path: README.md
+        revision: a31950000b5c9a11372ae3e894483716182e3b49
   - name: Business Pack build lifecycle
     description: Provides manifest-driven doctor, configure, build, test, install, and smoke operations plus a Component Receipt; Windows builds with Zig.
     evidence:
       - repository: hakoniwalab/athrill-target-xtensa
         path: tools/hako.py
-        revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+        revision: a31950000b5c9a11372ae3e894483716182e3b49
 
 limitations:
+  - A snapshot saved with v0.1.0 is refused by v0.2.0. Save it again.
+  - Windows builds without the JIT. The CLI still checks the sljit checkout.
   - The emulator stops on 128-bit PIE instructions. External RAM, cache, and Bluetooth are absent.
   - Wi-Fi requires boards/esp32s3/esp32s3-wifi.dtb and an open network. Passwords are unsupported.
   - Flash boot requires a separately supplied mask ROM and flash image. The smoke uses a bare-metal ELF.
@@ -69,7 +77,7 @@ interfaces:
   protocols: []
   configuration:
     - path: hakoniwa-build.yaml
-      description: Release build, multi-instance support, validation, and sibling roots.
+      description: Release build, multi-instance support and JIT, validation, and sibling roots.
 
 dependencies:
   required:
@@ -82,6 +90,9 @@ dependencies:
     - name: libyaml
       type: repository
       notes: Built from source and linked statically.
+    - name: sljit
+      type: repository
+      notes: JIT code generator. The CLI checks this source even on Windows.
     - name: Python 3, CMake and a C/C++ compiler
       type: tool
       notes: The CLI uses cmake --fresh, Zig and Ninja on Windows, and host compilers on macOS and Linux.
@@ -93,7 +104,7 @@ platforms:
     - Linux
     - Windows
   notes:
-    - The CLI builds with multi_instance enabled by default.
+    - The CLI builds with multi_instance and the JIT by default. Windows uses the interpreter.
 
 connects_to:
   - component_id: athrill
@@ -124,7 +135,7 @@ demo_candidates:
     source_examples:
       - repository: hakoniwalab/athrill-target-xtensa
         path: test/board/board.elf
-        revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+        revision: a31950000b5c9a11372ae3e894483716182e3b49
 
 operations:
   build:
@@ -132,7 +143,7 @@ operations:
       - python tools/hako.py doctor
       - python tools/hako.py build
     notes:
-      - Expects athrill, athrill-device and libyaml next to the repository.
+      - Expects athrill, athrill-device, sljit and libyaml next to the repository.
   test:
     commands:
       - python tools/hako.py smoke
@@ -168,7 +179,7 @@ hako_cli:
     - smoke
 
 known_gaps:
-  - Foundation build and smoke validation is pending on Windows.
+  - Foundation build and smoke validation is pending on macOS, Linux, and Windows.
 
 source_refs:
   - repository: hakoniwalab/hakoniwa-business-pack
@@ -177,15 +188,15 @@ source_refs:
     description: Foundation Recipe for the pinned build, board smoke, installation, and Component Receipt.
   - repository: hakoniwalab/athrill-target-xtensa
     path: versions.txt
-    revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
-    description: Sibling source revisions for v0.1.0.
+    revision: a31950000b5c9a11372ae3e894483716182e3b49
+    description: Sibling source revisions for v0.2.0.
   - repository: hakoniwalab/athrill-target-xtensa
     path: README.md
-    revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+    revision: a31950000b5c9a11372ae3e894483716182e3b49
     description: Scope, status, build and options.
   - repository: hakoniwalab/athrill-target-xtensa
     path: tools/hako.py
-    revision: 98bd8d4666d2a6a6b183b62eb4d073958e6e6502
+    revision: a31950000b5c9a11372ae3e894483716182e3b49
     description: Build manifest, smoke checks, installation, and Receipt capabilities.
 
 tags:
