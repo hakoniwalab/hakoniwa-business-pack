@@ -14,8 +14,8 @@ feasibility:
     - The component-owned CLI maps the existing CMake feature and sibling-path contract on macOS, Linux, or native Windows.
     - The checked-in hello ELF, memory map, and Pixhawk 4 Devicetree provide a deterministic behavioral smoke fixture.
 validation:
-  status: not_tested
-  summary: The Foundation end-to-end Recipe has not yet been run from an empty directory.
+  status: partially_verified
+  summary: Build, smoke, and installation passed on native Windows x64 from an empty directory. macOS and Linux were not tried.
   steps:
     - id: macos_foundation_build
       status: not_tested
@@ -24,8 +24,17 @@ validation:
       status: not_tested
       evidence: []
     - id: windows_foundation_build
-      status: not_tested
-      evidence: []
+      status: verified
+      evidence:
+        - source: local-e2e
+          date: 2027-01-01
+          description: >-
+            Windows 11 x64 (10.0.26300) with Zig 0.17.1, Python 3.12.7, and the CMake (3.31.6-msvc6) and Ninja
+            bundled with Visual Studio 2022 on PATH, from an empty directory with a short ASCII path and a clone of
+            the Business Pack at main 71f4116. The plan, configure (build, smoke, and
+            installation), and doctor steps passed, run from Git Bash outside a managed Workspace. The sources came
+            from GitHub at the pinned revisions, and doctor reported the target and all five dependencies as SATISFIED.
+            The separate CTest operation was not run.
 constraints:
   - supported-host-cmake-toolchain
   - sibling-sources-pinned-to-versions-txt
@@ -173,7 +182,8 @@ platform_notes:
   linux:
     - Uses the host GCC or Clang toolchain. libyaml is built from its pinned sources.
 missing_pieces:
-  - The native Windows build of this Recipe has not been run from an empty directory yet.
+  - End-to-end Foundation validation is pending on macOS and Linux.
+  - The native Windows run was outside a managed Workspace; a run inside one is pending.
 demo:
   prerequisites: []
   steps:
