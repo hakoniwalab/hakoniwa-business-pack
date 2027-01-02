@@ -227,6 +227,23 @@ jobs:
           run_operator start
           run_operator status
           run_operator smoke --timeout-sec 90
+
+          # The finite headless show writes its summary before the launcher
+          # finishes shutting down. Avoid sending stop while the control
+          # socket is closing. Still require stop to succeed on every run.
+          python - <<'PY'
+          import json
+          import os
+          import time
+          from pathlib import Path
+
+          session = Path(os.environ["RECIPE_WORK"]) / "runtime" / "launcher-session.json"
+          deadline = time.monotonic() + 5
+          while time.monotonic() < deadline:
+              if json.loads(session.read_text())["state"] in ("TERMINATED", "FAILED"):
+                  break
+              time.sleep(0.1)
+          PY
           run_operator stop
           trap - EXIT
 
